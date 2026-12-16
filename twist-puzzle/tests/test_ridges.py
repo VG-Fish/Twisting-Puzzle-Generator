@@ -104,7 +104,7 @@ def test_the_model_has_picture_a_on_the_slopes_and_b_on_the_walls(p, layers):
     data = puzzle_glb(p, a, layers, walls=b)
     scene, names = read(data)
     tree = json.loads(data[20:20 + int.from_bytes(data[12:16], "little")])
-    assert tree["scenes"][0]["extras"]["ridges"] == {"seat": SEAT, "height": pytest.approx(shape(p).height)} and len(tree["images"]) == 2
+    assert tree["scenes"][0]["extras"]["ridges"] == {"seat": SEAT, "away": AWAY, "height": pytest.approx(shape(p).height)} and len(tree["images"]) == 2
     flat_scene, flat_names = read(puzzle_glb(p, a, layers))
     assert names - flat_names == {f"tile_{r}_{c}_steep_face" for r, c in itertools.product(range(p.rows), range(p.cols))}
     below = "plate" if layers else "body"

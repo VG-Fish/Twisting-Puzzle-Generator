@@ -19,11 +19,77 @@ What was tried, what happened and what was decided. Newest first.
 
 **Open questions**
 
-- How to print saw-blade tiles, and how to colour them, including the saw-shaped ends of the ridges.
+- Whether printed vinyl on saw-blade caps looks good enough. It is the cheapest sharp-looking way found to colour them, and is not tried yet.
 - Whether to try the sliding film on paper before making print files for saw-blade tiles. It keeps tiles flat and works from straight above, but it is a loose part.
 - An eight-picture batch has not yet run to the end; the one tried was stopped with five finished.
 - The app uses picture no. 9, but no. 7 was the one approved.
 - No licence has been chosen for the code.
+
+## 16 December: how to make saw-blade tiles, and the cost (Read about)
+
+For one 4 × 4 puzzle, prices seen on 16 December 2026, for a buyer in the US. Totals are estimates from published rates, and hours are guesses.
+
+| Way | Picture | Risk | Work by hand | Cost with a filament printer | Cost without |
+| --- | --- | --- | --- | --- | --- |
+| **One-colour caps with printed vinyl on them** | Sharp, thin seams | Fiddly | 7–9 h | **$35–55** | $55–160, printed at a library |
+| Caps in four mixed filament colours | Grainy | Unproven | 2–3 h | $15–20, if it prints four colours | About $920 |
+| **Caps in full-colour resin, ordered** | Best | Thin tips may break or be refused | 3 h | **$280–315** | $290–370 |
+| Whole puzzle in full-colour resin | Best | Hinges likely to fail | 2 h | $830 or more | $830 or more |
+
+**First choice: vinyl on separate caps.** Print the hinge tiles and the ridged tops apart, both in one colour. Print the pictures on vinyl, and cover each ridge with its own small piece, folded once
+at the top. One long folded strip for a whole tile would add up 15 folding errors.
+
+**If quality matters more: the same hinge tiles with resin caps.** Held on with thin tape, so the vinyl caps can be swapped for them later.
+
+**What would change in the model** (not built)
+
+- Caps as their own parts, on a 1.5 mm base, with the plate cut from 3 to 1.5 mm and two pegs to line them up.
+- Caps 49.2 mm wide, not 49.6. Vinyl on two facing walls would otherwise close the 0.4 mm gap. Tried in the viewer: both pictures stay clean (2% and 1% wrong), but the seams between tiles show more. Black plastic
+  should hide them better.
+- The long folded strip would be 170 mm, not the 172 mm noted below.
+- Only the front ends of the ridges show from the seat, so 16 end pieces are enough, not 32.
+
+**Why not the others.** Coloured resin needs [1.5 mm around moving parts](https://jlc3dp.com/help/article/wjp-products-design-guidelines), and these hinges have 0.2–0.5 mm. Printing ink straight onto the ridges blurs
+below the tips, and can't reach a wall that leans out. Heat transfer would soften the plastic.
+
+**Weakest figure:** the resin price, $0.754 per cm³, is what [one figurine seller says it pays JLC3DP](https://nendo.world/articles/custom-figurine-cost). [FacFox](https://facfox.com/docs/kb/full-color-3d-printing-showdown-5-technologies-compared)
+lists $1.20–1.50, which would make resin caps about $430–560. Both include [40% US duty](https://jlc3dp.com/help/article/us-tariff-policy-faq), last updated in March.
+
+**Cheapest test, under $5:** print one cap of each mirror type, cover them with vinyl or paper, and turn them by hand.
+
+The full report, with every source, is `twist-puzzle/projects/default/research/fabrication.md`.
+
+## 16 December: the best angle for saw-blade tiles (Built)
+
+**Viewing angle**, beside the 3D puzzle, has sliders for how far down you look and how far to the side you sit. It marks the good angles, where at most 5% of either view is the wrong
+picture, and says how much shows from the angle you are at. It works this out by drawing the slopes red and the walls blue and counting dots, for an eye 550 mm away.
+
+For the default tiles the best angle is **45° down, straight on**. Anything from 30° to 47° down, or up to about 7° to either side, is good.
+
+| Looking down, straight on | Wrong picture before | Wrong picture after |
+| --- | --- | --- |
+| 30° | 4.9% | 0.3% |
+| 40° | 2.8% | 0.3% |
+| **45°** | **2.1%** | **0.9%** |
+| 50° | 1.6% | 7.4% |
+| 60° | 1.0% | 34.5% |
+| 90°, straight above | 0.5% | 99.3% |
+
+**It gets bad quickly above about 48°,** because you then look over the walls at the slopes behind them. Below 45° it gets worse slowly. So if in doubt, sit lower.
+
+**The ridges change it**
+
+| Ridges | Best angle | Good angles | Wrong picture at the best |
+| --- | --- | --- | --- |
+| Height 1.3 times the width | 42° | 27–45° | 2% and 1% |
+| Height 1.5, walls leaning 8° (the default) | 45° | 30–47° | 2% and 1% |
+| Height 2.5 | 55° | 40–57° | 2% and 1% |
+| Height 1.5, walls leaning 15° | 37° | 20–42° | Under 1% in both |
+| Height 1.5, upright walls | 45° | None | 9% and under 1% |
+
+- **Walls leaning 15° are the cleanest found,** and forgive sitting up to 10° to the side. But the pictures are still laid out for 45°, so they would look a little jagged from 37°. Not looked at by eye.
+- **A 400 mm sheet has no good angle** from 550 mm away: 10% and 8% at best. At 200 mm, 4 × 4 and 8 × 8 tiles are equally good.
+- **A slip on the way:** the first count gave 2.2% after the twist at 45°, not 0.9%. The ridges lined up with the rows of dots. Tipping the drawing fixed it, and a count with six times finer dots agrees.
 
 ## 16 December: saw-blade tiles in the app (Built)
 
@@ -130,7 +196,7 @@ overlap between 0° and 90°. Rubbing and pins were not checked.
 
 **Still open**
 
-- **Printing:** tiles print face down today, which ridges rule out. Print them another way up, or print the ridges as a cap and glue it on.
+- **Printing:** tiles print face down today, which ridges rule out. Print them another way up, or print the ridges as a cap and glue it on. (See the entry on cost above.)
 - **Colour:** one folded paper strip per tile with strips of A and B in turn (about 172 × 50 mm for a 50 mm tile), or several filament colours.
 - **Size:** ridges add 9.3 mm, so a tile is 24.3 mm thick, not 15 mm.
 

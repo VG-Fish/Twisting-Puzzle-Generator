@@ -17,6 +17,19 @@
         <label class="check" id="lid-box" hidden><input type="checkbox" id="lid" checked> Lid</label>
         <label class="spread">Spread layers <input type="range" id="spread" min="0" max="100" value="0"></label>
       </div>
+      <details id="seat" class="seat" open hidden>
+        <summary>Viewing angle</summary>
+        <label for="seat-down">Looking down <output id="seat-down-is" for="seat-down"></output></label>
+        <input type="range" id="seat-down" min="10" max="90" step="1">
+        <div class="good" aria-hidden="true"><i></i><b></b></div>
+        <label for="seat-aside">From the side <output id="seat-aside-is" for="seat-aside"></output></label>
+        <input type="range" id="seat-aside" min="-60" max="60" step="1">
+        <div class="good" aria-hidden="true"><i></i><b></b></div>
+        <p><i class="key"></i>good angles <b class="key"></b>the best</p>
+        <p id="seat-strays"></p>
+        <p id="seat-note"></p>
+        <button type="button" id="seat-best">Go to the best angle</button>
+      </details>
       <p id="notice" class="notice" role="status"></p>
       <p id="sizes" class="sizes"></p>
     </section>

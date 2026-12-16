@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { direction, Seats } from "./seat.js";
 import { pose, sizes } from "./twist.js";
 
 const MAT = "#1d5c55";
@@ -35,6 +36,7 @@ export class Viewer {
     this.pins = true;
     this.lid = true;
     this.tilt = 0; // how far the front view leans back from straight above, in radians
+    this.aside = 0; // how far round the table the camera is, in degrees. Kept for when it is straight above
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
     this.resize();
   }
@@ -54,8 +56,6 @@ export class Viewer {
     }
     this.model = model;
     this.puzzle = model.userData.puzzle;
-    // Saw-blade tiles only work from a seat at the table. Flat ones are clearest from straight above.
-    this.tilt = model.userData.ridges ? THREE.MathUtils.degToRad(90 - model.userData.ridges.seat) : 0;
     this.tiles = [];
     this.lids = [];
     model.traverse((node) => {
@@ -66,6 +66,12 @@ export class Viewer {
       if (node.isMesh) this.prepare(node);
     });
     this.scene.add(model);
+    // Saw-blade tiles only work from a seat at the table. Flat ones are clearest from straight above.
+    const { ridges } = model.userData;
+    this.seats?.discard();
+    this.seats = ridges ? new Seats(this.renderer, this.tiles, this.puzzle, ridges) : null;
+    this.best = this.seats?.best(ridges.seat) ?? null;
+    this.tilt = this.best ? THREE.MathUtils.degToRad(90 - this.best.down) : 0;
     this.place();
     if (!before) {
       this.camera.position.setFromSphericalCoords(this.distance(), Math.PI / 2 + this.tilt, 0);
@@ -150,7 +156,24 @@ export class Viewer {
   // Where the picture is clearest: straight above flat tiles, or a seat at the table for saw-blade ones.
   front() {
     if (!this.puzzle) return;
+    this.aside = 0;
     this.turnTo(0, Math.PI / 2 + this.tilt);
+  }
+
+  // The camera's seat at the table, in degrees: how far down it looks, and how far round to the right it is.
+  seat() {
+    const { x, y, z } = this.camera.position.clone().sub(this.controls.target).normalize();
+    if (Math.hypot(x, y) > 1e-4) this.aside = THREE.MathUtils.radToDeg(Math.atan2(x, -y));
+    return { down: THREE.MathUtils.radToDeg(Math.asin(Math.min(1, Math.max(-1, z)))), aside: this.aside };
+  }
+
+  // Go to a seat at once, no nearer and no further away.
+  sit({ down, aside }) {
+    this.glide = null;
+    this.aside = aside;
+    const far = this.camera.position.distanceTo(this.controls.target);
+    this.camera.position.copy(direction(down, aside)).multiplyScalar(far).add(this.controls.target);
+    this.controls.update();
   }
 
   fromBehind() {

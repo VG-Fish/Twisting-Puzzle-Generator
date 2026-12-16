@@ -1,4 +1,5 @@
 import { ask } from "./api.js";
+import { GOOD } from "./seat.js";
 import { get, groupsFor, parse, put, same, spoken } from "./settings.js";
 import { sizes } from "./twist.js";
 import { Viewer } from "./viewer.js";
@@ -451,7 +452,7 @@ function largeAndSmall(kept, across) {
 }
 
 const SAW_BLADE = "Both pictures show whole from a seat at the table, looking down at about 45°. From straight above, B is scrambled. " +
-  "Drag the puzzle to see for yourself. There are no print files or paper proof for these tiles yet.";
+  "Try it with Viewing angle, beside the puzzle. There are no print files or paper proof for these tiles yet.";
 
 async function showFit(signal) {
   const key = pictureKey(), { image_a, image_b } = config.picture;
@@ -488,8 +489,62 @@ function showSizes() {
   const { closed, open, thick, pins } = sizes(viewer.puzzle);
   const { lid: cover, ridges } = viewer.model.userData;
   $("lid-box").hidden = !cover;
+  $("seat").hidden = !ridges;
+  showGood();
+  showSeat();
   $("sizes").textContent = `${closed.map(tidy).join(" × ")} mm closed, ${cover ? `${cover.outside.map(tidy).join(" × ")} mm with its frame, ` : ""}${open.map(Math.ceil).map(tidy).join(" × ")} mm at its widest, ${tidy(thick + (ridges?.height ?? 0))} mm thick${ridges ? ` with its ridges` : ""}, ${pins} pins`;
 }
+
+// ---- The viewing angle, for saw-blade tiles
+
+const SLIDERS = [["seat-down", "down", "downs"], ["seat-aside", "aside", "asides"]];
+
+// Mark the good angles under each slider, and the best one.
+function showGood() {
+  if (!viewer.best) return;
+  for (const [id, , range] of SLIDERS) {
+    const { min, max } = $(id), share = (angle) => `${((angle - min) / (max - min)) * 100}%`;
+    const [bar, mark] = $(id).nextElementSibling.children, good = viewer.best[range];
+    bar.hidden = !good;
+    if (good) Object.assign(bar.style, { left: share(good[0]), width: `${((good[1] - good[0]) / (max - min)) * 100}%` });
+    mark.style.left = share(range === "downs" ? viewer.best.down : 0);
+  }
+}
+
+
+// Follow the camera, however it was moved, and say how much of the wrong picture shows from there.
+function showSeat() {
+  if (!viewer.best) return;
+  const seat = viewer.seat(), down = Math.round(seat.down), aside = Math.round(seat.aside);
+  $("seat-down").value = down;
+  $("seat-aside").value = aside;
+  $("seat-down-is").textContent = `${down}°`;
+  $("seat-aside-is").textContent = aside ? `${Math.abs(aside)}° ${aside > 0 ? "right" : "left"}` : "0°";
+  const behind = seat.down <= 0;
+  $("seat-strays").hidden = behind;
+  if (behind) {
+    $("seat-note").textContent = "You are looking at the back.";
+    return;
+  }
+  const [{ a, b }] = viewer.seats.strays([seat]), [badA, badB] = [a, b].map((share) => Math.round(share * 100) > GOOD * 100);
+  const percent = (share) => (share < 0.005 ? "under 1%" : `${Math.round(share * 100)}%`);
+  $("seat-strays").textContent = `Wrong picture: ${percent(a)} in A, ${percent(b)} in B`;
+  $("seat-note").textContent = !viewer.best.downs ? "No angle is clean for both." : badA && badB ? "Each is mixed with the other." :
+    badA ? "Too much of B shows in A." : badB ? "Too much of A shows in B." : "Both pictures look clean.";
+}
+
+let seatWaiting = false;
+viewer.controls.addEventListener("change", () => { // at most once for each frame drawn
+  if (seatWaiting || !viewer.best) return;
+  seatWaiting = true;
+  requestAnimationFrame(() => { seatWaiting = false; showSeat(); });
+});
+for (const [id, part] of SLIDERS) $(id).addEventListener("input", (event) => viewer.sit({ ...viewer.seat(), [part]: Number(event.target.value) }));
+$("seat-best").addEventListener("click", () => viewer.front());
+const narrow = window.matchMedia("(max-width: 1250px)"); // where it would cover the puzzle, so it starts folded
+const fold = () => { $("seat").open = !narrow.matches; };
+narrow.addEventListener("change", fold);
+fold();
 
 // ---- Twisting
 

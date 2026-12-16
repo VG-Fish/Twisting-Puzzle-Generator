@@ -121,10 +121,13 @@ Each candidate keeps its lid's pictures as `lid-a.png` and `lid-b.png`.
 - The top of each tile is a row of ridges. Their slopes carry picture A, and their steep walls carry picture B. Before the
   twist you look along the ridges and see only slopes. After it, every wall faces you and hides the slopes.
 - **It works from a seat at the table, looking down at about 45°.** From straight above, B is scrambled. So **Show A** and
-  **Show B** tilt the 3D view to that seat. Drag the puzzle to try other angles.
+  **Show B** tilt the 3D view to that seat.
+- **Viewing angle**, beside the puzzle, has a slider for how far down you look and one for how far to the side you sit. Green marks the good
+  angles and white the best one. It also says how much of the wrong picture shows from there, worked out for an eye 550 mm away. The best angle
+  depends on the ridges, and **Show A**, **Show B** and **Go to the best angle** all go to it.
 - Both pictures are cropped to the sheet, and about 2% is lost at the left and right edges. Nothing else is changed. The generator isn't used, so the touch-up has to be 0. Each
   candidate in a batch tries another crop. Scores say little, because each view shows your picture as it is.
-- More tiles don't make it clearer, so the default 4 × 4 of 50 mm is fine.
+- More tiles don't make it clearer, so the default 4 × 4 of 50 mm is fine. A sheet 400 mm wide is too big to look clean from 550 mm away.
 - **Saw-blade tiles**, under Advanced, has three settings. They only change the solids, so you can change them after picking a picture.
 
 | Setting | Default | What it does |

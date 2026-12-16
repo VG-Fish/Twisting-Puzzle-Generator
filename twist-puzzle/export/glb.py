@@ -15,7 +15,7 @@ from trimesh.visual.texture import TextureVisuals
 
 from core.lid import build_plug, frame_parts, outside
 from core.params import Puzzle
-from core.ridges import SEAT, seen_at, shape
+from core.ridges import AWAY, SEAT, seen_at, shape
 from core.tiles import build_pin, build_tile, hinges
 from core.twist import pose, sign
 from export.print3d import to_mesh
@@ -44,7 +44,7 @@ def puzzle_glb(p, picture, layers=False, lid=None, walls=None):
     scene = trimesh.Scene()
     scene.metadata["puzzle"] = asdict(p)
     if walls:
-        scene.metadata["ridges"] = {"seat": SEAT, "height": shape(p).height}
+        scene.metadata["ridges"] = {"seat": SEAT, "away": AWAY, "height": shape(p).height}
     solids = {kind: _tile_parts(_tile_settings(p), *kind, layers, bool(walls)) for kind in ((0, 0), (0, 1), (1, 0), (1, 1))}
     for kind, (parts, *_) in solids.items():
         for name, mesh in parts.items():
