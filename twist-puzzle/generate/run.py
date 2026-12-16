@@ -94,16 +94,19 @@ class Candidate:
         """The two given pictures joined patch by patch, then each view lightly repainted on its own. Every
         patch is taken from its owner's repaint: averaging the two would smear the detail away."""
         p, grid = self.picture, (self.puzzle.rows, self.puzzle.cols)
-        a, b = (to_array(self.given[v]) for v in "ab")
-        owner, _ = fit.share_out(a, b, *grid, p.balance)
-        sheet = fit.join(a, b, owner, *grid)
+        a, b = (to_array(self.given[v][:, :3]) for v in "ab")
+        if p.insets:
+            owner, join = fit.owner_of(to_array(self.given[p.smaller][:, 3:]), *grid, p.smaller), fit.lay
+        else:
+            owner, join = fit.share_out(a, b, *grid, p.balance)[0], fit.join
+        sheet = join(a, b, owner, *grid)
         if p.touch_up:
             views = {"a": sheet, "b": reference_twist(sheet, *grid)}
             steps = max(p.clean_steps, math.ceil(1.01 / p.touch_up))  # enough for at least one to be used
             a, b = (to_array(self.model.repaint(
                 to_tensor(views[v]).to(self.model.device), self.prompts[v], self.avoid, p.touch_up, p.clean_guidance, steps,
                 seed=self.seed * 1000 + (v == "b"))) for v in "ab")
-            sheet = fit.join(a, b, owner, *grid)
+            sheet = join(a, b, owner, *grid)
         return to_tensor(sheet).to(self.model.device)
 
     def mixed(self):
@@ -222,7 +225,8 @@ def given_pictures(folder):
     for view in "ab":
         if (Path(folder) / f"given-{view}.png").exists():
             with Image.open(Path(folder) / f"given-{view}.png") as file:
-                found[view] = to_tensor(fit.pixels(file))
+                parts = [fit.pixels(file)] + ([fit.solid(file)] if file.mode == "RGBA" else [])
+                found[view] = to_tensor(np.concatenate(parts, 2))
     return found
 
 
@@ -252,7 +256,8 @@ def work(folder, model, save_every=50, log=print, stop_at=None, progress=lambda 
             write(folder / "preview.png", lambda f: side_by_side(views.values()).save(f))
             if c.done == c.picture.rough_steps:
                 write(folder / "rough.png", lambda f: side_by_side(views.values()).save(f))
-            write(folder / "state.pt", lambda f: torch.save(c.state(), f))
+            if c.picture.paints:  # otherwise it is quicker to start again
+                write(folder / "state.pt", lambda f: torch.save(c.state(), f))
             now = time.perf_counter()
             stage = "rough-in" if c.done <= c.picture.rough_steps else "clean-up"
             log(f"{stage} {c.done}/{c.total}  ({now - last:.0f} s since the last save)")
@@ -278,7 +283,7 @@ def estimate(config, model, steps=20):
         return (time.perf_counter() - start) / times
 
     if p.keeps:
-        c.given = {v: pixels.detach() for v, pixels in c.views().items()}
+        c.given = {v: torch.cat([pixels.detach(), pixels.detach()[:, :1]], 1) for v, pixels in c.views().items()}
         return {"rough-in": 0, "clean-up": timed(c.join_given, 1) if p.touch_up else 0}
     rough = timed(lambda: c.learn(c.rough_loss()), steps) if p.rough_steps else 0
     if rough and (p.image_a or p.image_b):  # the given pictures are copied onto the canvas first

@@ -2,8 +2,10 @@ import json
 
 import pytest
 
-from core.config import Config, Making, Picture, changed, load, save
+from core.config import SHARP, Config, Making, Picture, changed, load, save
 from core.params import Puzzle
+
+TWO = dict(image_a="0123456789abcdef.png", image_b="fedcba9876543210.png")
 
 
 def test_saving_and_loading_gives_the_same_settings(tmp_path):
@@ -94,7 +96,8 @@ def test_values_that_cannot_be_saved_again_are_refused(tmp_path, text):
 
 def test_settings_for_own_pictures_only_count_when_there_are_some():
     then = Config()
-    for change in ({"evenness": 0.2}, {"contrast": 0.5}, {"strength_own": 0.9}, {"own": "redraw"}, {"apart": 1.0}, {"touch_up": 0.5}):
+    for change in ({"evenness": 0.2}, {"contrast": 0.5}, {"strength_own": 0.9}, {"own": "redraw"}, {"own": "keep"}, {"smaller": "a"},
+                   {"inset_size": 0.5}, {"centred": 1.0}, {"apart": 1.0}, {"touch_up": 0.5}):
         assert changed(then, Config(picture=Picture(**change))) == []
         one, two = Picture(image_a="0123456789abcdef.png"), Picture(image_a="0123456789abcdef.png", **change)
         assert changed(Config(picture=one), Config(picture=two)) == [f"picture.{name}" for name in change]
@@ -104,16 +107,38 @@ def test_settings_for_own_pictures_only_count_when_there_are_some():
 
 @pytest.mark.parametrize("change, said", [
     (dict(evenness=1.1), "from 0 to 1"), (dict(contrast=-0.1), "from 0 to 1"), (dict(strength_own=0.0), "above 0"),
-    (dict(own="copy"), '"keep" or "redraw"'), (dict(apart=-1.0), "from 0 to 10"), (dict(apart=11.0), "from 0 to 10"),
+    (dict(own="copy"), '"inset", "keep" or "redraw"'), (dict(smaller="c"), '"a" or "b"'), (dict(smaller=""), '"a" or "b"'),
+    (dict(inset_size=0.05), "from 0.1 to 0.7"), (dict(inset_size=0.8), "from 0.1 to 0.7"), (dict(inset_size=float("nan")), "from 0.1 to 0.7"),
+    (dict(centred=-0.1), "from 0 to 5"), (dict(centred=5.1), "from 0 to 5"),
+    (dict(apart=-1.0), "from 0 to 10"), (dict(apart=11.0), "from 0 to 10"),
     (dict(touch_up=0.01), "0.05 to 1"), (dict(touch_up=1.5), "0.05 to 1"), (dict(image_a="cat.png"), "in the app"), (dict(image_b="../../secret"), "in the app")])
 def test_bad_picture_settings_are_explained(change, said):
     assert any(said in problem for problem in Config(picture=Picture(**change)).problems())
 
 
 def test_pictures_are_only_kept_when_there_are_two():
-    one, two = "0123456789abcdef.png", "fedcba9876543210.png"
-    assert Picture(image_a=one, image_b=two).keeps
-    assert not any(p.keeps for p in (Picture(), Picture(image_a=one), Picture(image_a=one, image_b=two, own="redraw")))
+    assert Picture(**TWO).keeps and Picture(**TWO, own="keep").keeps
+    assert not any(p.keeps for p in (Picture(), Picture(image_a=TWO["image_a"]), Picture(**TWO, own="redraw")))
+
+
+def test_one_is_made_small_unless_told_otherwise():
+    assert Picture(**TWO).insets and Picture(**TWO).smaller == "b"
+    assert not any(p.insets for p in (Picture(), Picture(image_a=TWO["image_a"]), Picture(**TWO, own="keep"), Picture(**TWO, own="redraw")))
+
+
+def test_the_image_model_is_only_needed_to_paint():
+    assert not Picture(**TWO).paints and not Picture(**TWO, own="keep").paints
+    assert all(p.paints for p in (Picture(), Picture(image_a=TWO["image_a"]), Picture(**TWO, own="redraw"),
+                                  Picture(**TWO, touch_up=0.2), Picture(**TWO, own="keep", touch_up=0.2)))
+
+
+@pytest.mark.parametrize("rows, cols", [(4, 4), (6, 6), (8, 8), (3, 5)])
+def test_a_small_picture_is_sharper_when_no_image_model_is_used(rows, cols):
+    grid = Puzzle(rows=rows, cols=cols)
+    usual, sharp = Picture().tile_px(grid), Picture(**TWO).tile_px(grid)
+    assert sharp % 8 == 0 and sharp > 2 * usual and 0.8 < (sharp * sharp * rows * cols) / SHARP**2 < 1.2
+    for change in (dict(touch_up=0.2), dict(own="keep"), dict(own="redraw"), dict(image_b="")):
+        assert Picture(**(TWO | change)).tile_px(grid) == usual
 
 
 @pytest.mark.parametrize("change", [dict(batch=0), dict(batch=101), dict(paper="a5")])

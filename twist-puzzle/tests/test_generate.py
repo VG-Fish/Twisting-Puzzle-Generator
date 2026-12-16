@@ -263,10 +263,11 @@ def test_even_the_lightest_touch_up_has_a_step_to_do(tmp_path, touch_up, clean_s
     assert len(asked) == 2 and min(asked) >= 1
 
 
-def test_the_image_model_is_only_loaded_when_there_is_something_to_paint(tmp_path, monkeypatch):
+@pytest.mark.parametrize("own", ["inset", "keep"])
+def test_the_image_model_is_only_loaded_when_there_is_something_to_paint(tmp_path, monkeypatch, own):
     from generate import model
     monkeypatch.setattr(model, "Model", lambda name: f"loaded {name}")
-    config = with_pictures(tmp_path, own="keep")
+    config = with_pictures(tmp_path, own=own)
     stand_in = model.painter(config.picture)
     assert isinstance(stand_in, model.NoModel)
     folder = run.start(config, seed=3, root=tmp_path / "candidates")
@@ -276,11 +277,82 @@ def test_the_image_model_is_only_loaded_when_there_is_something_to_paint(tmp_pat
         assert model.painter(picture).startswith("loaded")
 
 
-def test_the_estimate_for_kept_pictures_is_only_the_touch_up(tmp_path):
+@pytest.mark.parametrize("own", ["inset", "keep"])
+def test_the_estimate_for_kept_pictures_is_only_the_touch_up(tmp_path, own):
     model = FakeModel()
-    parts = run.estimate(with_pictures(tmp_path, own="keep", touch_up=0.25), model, steps=2)
+    parts = run.estimate(with_pictures(tmp_path, own=own, touch_up=0.25), model, steps=2)
     assert parts["rough-in"] == 0 < parts["clean-up"] and model.repaints
-    assert sum(run.estimate(with_pictures(tmp_path, own="keep", touch_up=0.0), FakeModel()).values()) == 0
+    assert sum(run.estimate(with_pictures(tmp_path, own=own, touch_up=0.0), FakeModel()).values()) == 0
+
+
+# ---- One large, one small
+
+@pytest.fixture
+def modest(monkeypatch):
+    """Fewer pixels than the app uses, so these are quick."""
+    monkeypatch.setattr("core.config.SHARP", 192)
+
+
+def inset(project, grid=(4, 4), **changes):
+    return replace(with_pictures(project, own="inset", **changes), puzzle=Puzzle(rows=grid[0], cols=grid[1]))
+
+
+def views_of(folder):
+    return {v: np.asarray(run.Image.open(folder / f"{v}.png")) for v in "ab"}
+
+
+@pytest.mark.parametrize("smaller", ["a", "b"])
+@pytest.mark.parametrize("grid", [(4, 4), (3, 5), (6, 6)])
+def test_a_finished_inset_is_what_the_app_showed_first(tmp_path, modest, grid, smaller):
+    config, model = inset(tmp_path, grid, smaller=smaller), FakeModel()
+    folder = run.start(config, seed=4, root=tmp_path / "candidates")  # a multiple of 4, so it uses the best place
+    run.work(folder, model, log=lambda *_: None)
+    seen, (sheet, _) = views_of(folder), inputs.mixed(config, tmp_path)
+    assert model.repaints == [] and run.finished(folder) and not (folder / "state.pt").exists()
+    assert np.array_equal(reference(seen["a"], *grid), seen["b"])
+    assert np.abs(seen["a"].astype(int) - np.asarray(sheet)).max() <= 1
+    with run.Image.open(folder / f"given-{smaller}.png") as small_one:
+        assert small_one.mode == "RGBA" and 0 < np.asarray(small_one.getchannel("A")).mean() < 128
+
+
+def test_seeds_in_a_row_put_the_small_picture_in_different_places(tmp_path, modest):
+    boxes = set()
+    for seed in range(4):
+        folder = run.start(inset(tmp_path, (6, 6)), seed=seed, root=tmp_path / "candidates")
+        with run.Image.open(folder / "given-b.png") as file:
+            boxes.add(file.getchannel("A").getbbox())
+    assert len(boxes) == 4
+
+
+@pytest.mark.parametrize("when", ["before", "during the last save"])
+def test_an_interrupted_inset_still_finishes(tmp_path, modest, when):
+    config, quiet = inset(tmp_path), dict(log=lambda *_: None)
+    whole, broken = (run.start(config, seed=seed, root=tmp_path / "candidates") for seed in (4, 8))
+    run.work(whole, FakeModel(), **quiet)
+    def stop(*_):
+        raise KeyboardInterrupt
+    with pytest.raises(KeyboardInterrupt):
+        run.work(broken, FakeModel(), **(dict(quiet, stop_at=0) if when == "before" else dict(log=stop)))
+    assert not run.finished(broken) and not (broken / "state.pt").exists()
+    run.work(broken, FakeModel(), **quiet)
+    assert (whole / "a.png").read_bytes() == (broken / "a.png").read_bytes()
+
+
+@pytest.mark.parametrize("smaller", ["a", "b"])
+def test_an_inset_can_be_touched_up_too(tmp_path, modest, smaller):
+    """Both views are repainted, and each pixel is still taken from its owner's repaint."""
+    config, model = inset(tmp_path, smaller=smaller, touch_up=0.25), FakeModel()
+    folder = run.start(config, seed=4, root=tmp_path / "candidates")
+    run.work(folder, model, log=lambda *_: None)
+    seen, before = views_of(folder), np.asarray(inputs.mixed(config, tmp_path)[0])
+    assert [s for s, _ in model.repaints] == [0.25, 0.25] and (folder / "state.pt").exists()
+    assert seen["a"].shape == (64, 64, 3) and np.array_equal(reference(seen["a"], 4, 4), seen["b"])
+    with run.Image.open(folder / f"given-{smaller}.png") as file:
+        solid = np.asarray(file.getchannel("A"))[..., None]
+    share_a = (solid if smaller == "a" else 255 - reference(solid, 4, 4, back=True))[..., 0]
+    for mine, colour in ((share_a == 255, (255, 0, 0)), (share_a == 0, (0, 0, 255))):
+        assert mine.mean() > 0.02
+        assert np.abs(seen["a"][mine] - (0.75 * before[mine] + 0.25 * np.array(colour))).max() <= 2
 
 
 def test_a_missing_picture_is_explained_before_anything_is_made(tmp_path):

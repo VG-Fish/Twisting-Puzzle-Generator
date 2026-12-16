@@ -1,4 +1,5 @@
-// What each setting is called on the page. A setting missing from this list still appears, under its own name.
+// What each setting is called on the page, and in the middle of a sentence if its label doesn't suit one.
+// A setting missing from this list still appears, under its own name.
 const mm = { unit: "mm", step: 0.1 };
 const whole = { step: 1, whole: true };
 const words = { text: true };
@@ -10,7 +11,9 @@ export const GROUPS = [
     "picture.prompt_b": { label: "Character B, at 90°", ...words },
     "picture.image_b": { label: "Picture of B", picture: true },
     "picture.style": { label: "Style and colours, for both", ...words },
-    "picture.own": { label: "With two pictures of your own", choices: { keep: "Change them as little as possible", redraw: "Paint a new picture like them" } },
+    "picture.own": { label: "With two pictures of your own", spoken: "how your two pictures are used", choices: {
+      inset: "One large, one small", keep: "Both the same size, side by side", redraw: "Paint a new picture like them" } },
+    "picture.smaller": { label: "If one is small, it is", spoken: "which picture is small", choices: { a: "Character A", b: "Character B" } },
   } },
   { place: "make-settings", fields: {
     "making.batch": { label: "Pictures in a batch", ...whole },
@@ -45,9 +48,11 @@ export const GROUPS = [
     "picture.model": { label: "Image model", ...words, line: true },
     "picture.size": { label: "Working size", unit: "px", ...whole, step: 8 },
     "picture.balance": { label: "Share of the work for A", step: 0.05 },
-    "picture.evenness": { label: "Colour matching, own pictures only", step: 0.1 },
-    "picture.apart": { label: "Space between own pictures, kept as they are", step: 0.5 },
-    "picture.touch_up": { label: "Touch-up of own pictures, kept as they are", step: 0.05 },
+    "picture.inset_size": { label: "Size of the small picture, as a share of the puzzle", step: 0.05 },
+    "picture.centred": { label: "Pull of the small picture to the middle", step: 0.1 },
+    "picture.apart": { label: "Space between own pictures of the same size", step: 0.5 },
+    "picture.touch_up": { label: "Touch-up of own pictures, not redrawn", step: 0.05 },
+    "picture.evenness": { label: "Colour matching, own pictures of the same size or redrawn", step: 0.1 },
     "picture.contrast": { label: "Contrast boost, own pictures redrawn", step: 0.1 },
     "picture.rough_steps": { label: "Rough-in steps", ...whole, step: 50 },
     "picture.guidance": { label: "Rough-in guidance", step: 5 },
@@ -72,8 +77,9 @@ export function put(config, path, value) {
 
 export const same = (one, two) => JSON.stringify(one) === JSON.stringify(two);
 
-export const label = (path) =>
-  GROUPS.map((group) => group.fields[path]).find(Boolean)?.label ?? path.split(".")[1].replaceAll("_", " ");
+const find = (path) => GROUPS.map((group) => group.fields[path]).find(Boolean);
+export const label = (path) => find(path)?.label ?? path.split(".")[1].replaceAll("_", " ");
+export const spoken = (path) => find(path)?.spoken ?? label(path)[0].toLowerCase() + label(path).slice(1);
 
 // The groups to show, with any setting this page doesn't know about added at the end.
 export function groupsFor(config) {

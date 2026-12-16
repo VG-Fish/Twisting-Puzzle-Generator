@@ -205,13 +205,13 @@ def test_a_see_through_background_takes_the_other_pictures_colour(tmp_path):
     clear = blob((300, 300), (150, 150), 90, "navy", (0, 0, 0, 0), "RGBA")
     solid = blob((300, 300), (150, 150), 90, "maroon", "orange")
     names = [inputs.add(tmp_path, saved(i)) for i in (clear, solid)]
-    given, agreement = inputs.fitted(Config(picture=Picture(image_a=names[0], image_b=names[1], evenness=0)), tmp_path)
+    given, found = inputs.fitted(Config(picture=Picture(image_a=names[0], image_b=names[1], evenness=0, own="keep")), tmp_path)
     corner = np.asarray(given["a"])[3, 3].astype(int)
-    assert np.abs(corner - [255, 165, 0]).max() < 12 and agreement > 0.2
+    assert np.abs(corner - [255, 165, 0]).max() < 12 and found["agreement"] > 0.2
 
 
 def test_one_picture_alone_is_fitted_too(tmp_path):
     name = inputs.add(tmp_path, saved(blob((500, 300), (130, 150), 80)))
-    given, agreement = inputs.fitted(Config(Puzzle(rows=3, cols=5), Picture(image_b=name)), tmp_path)
-    assert set(given) == {"b"} and agreement is None and given["b"].size == (5 * 136, 3 * 136)
-    assert inputs.fitted(Config(), tmp_path) == ({}, None)
+    given, found = inputs.fitted(Config(Puzzle(rows=3, cols=5), Picture(image_b=name)), tmp_path)
+    assert set(given) == {"b"} and found == {} and given["b"].size == (5 * 136, 3 * 136)
+    assert inputs.fitted(Config(), tmp_path) == ({}, {})

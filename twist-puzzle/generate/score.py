@@ -60,7 +60,11 @@ def score(folder, judge):
         characters = {}
         for v in "ab":
             with Image.open(folder / f"given-{v}.png") as file:
-                characters[v] = judge.picture(file)
+                given = file.convert("RGB")
+                where = file.getchannel("A").getbbox() if file.mode == "RGBA" else None
+            if where:  # a small picture counts only where it is; the rest of its view belongs to the large one
+                given, views[v] = given.crop(where), views[v].crop(where)
+            characters[v] = judge.picture(given)
     else:
         characters = {"a": judge.words(picture.prompt_a), "b": judge.words(picture.prompt_b)}
     found = margins(judge, views, characters)

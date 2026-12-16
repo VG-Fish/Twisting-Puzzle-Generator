@@ -63,7 +63,7 @@ export async function openChrome(address, width = 1280, height = 860) {
     // Type into a box the way a person would, so the page hears about it.
     type: (id, value) => page.run(`(() => { const box = document.getElementById(${JSON.stringify(id)});
       box.value = ${JSON.stringify(String(value))};
-      box.dispatchEvent(new Event(box.tagName === "SELECT" ? "change" : "input", { bubbles: true })); })()`),
+      for (const kind of box.tagName === "SELECT" ? ["input", "change"] : ["input"]) box.dispatchEvent(new Event(kind, { bubbles: true })); })()`),
     // Pick a file, as the person would in the file window.
     async file(id, path) {
       const { result } = await send("Runtime.evaluate", { expression: `document.getElementById(${JSON.stringify(id)})` });

@@ -6,6 +6,9 @@ best without cutting the subjects off, then evens out their colours. It needs no
 
 It can also join the two as they are: each patch of the sheet shows one of the pictures, untouched, and
 they are placed so that the important parts of one fall where the other has little to show.
+
+Or one picture fills the sheet and the other is small, on a few tiles the big one can spare. Every piece of a
+picture shows in both views, so the smaller one of them is, the less of it is left over in the other's view.
 """
 from functools import lru_cache
 from typing import NamedTuple
@@ -19,6 +22,7 @@ THUMB = 256       # longest side of the pictures while searching
 MARGIN = 0.5      # how far past the picture's edges a crop may reach, as a share of its size
 ZOOMS = np.geomspace(0.8, 2.2, 10)  # 1 is the largest crop that fits inside the picture
 PLACES = np.linspace(-0.45, 0.45, 13)
+CLEAR = 0.75      # a small picture is cut out of its background if its subject has this share of the detail
 PLAIN = (235, 230, 220)  # what goes behind a see-through picture when nothing better is known
 
 
@@ -44,6 +48,11 @@ FROM_TONE = np.linalg.inv(TO_TONE).astype(np.float32)
 
 def pixels(image):
     return np.asarray(image.convert("RGB"), np.float32) / 255
+
+
+def solid(image):
+    """Where a picture isn't see-through, from 0 to 1."""
+    return np.asarray(image.getchannel("A"), np.float32)[..., None] / 255
 
 
 def flatten(image, background=PLAIN):
@@ -75,7 +84,9 @@ def subject(image):
 
     Background colours are those found along at least two of the top, left and right edges, so a
     subject that runs off one edge still counts as the subject."""
-    few = image.convert("RGB").filter(ImageFilter.GaussianBlur(2)).quantize(24, kmeans=2)
+    size, image = image.size, image.convert("RGB")
+    image.thumbnail((640, 640))  # enough to find it, and much quicker
+    few = image.filter(ImageFilter.GaussianBlur(2)).quantize(24, kmeans=2)
     index = np.asarray(few)
     colours = np.array(few.getpalette()[:72], np.float32).reshape(-1, 3) / 255
     alike = np.exp(-(np.linalg.norm(colours[:, None] - colours[None], axis=2) / 0.12) ** 2)
@@ -83,7 +94,8 @@ def subject(image):
     shares = np.array([alike @ np.bincount(rim, minlength=len(colours)) / rim.size for rim in rims])
     background = np.clip(np.sort(shares, axis=0)[1] / 0.12, 0, 1)  # the second edge has it too
     found = Image.fromarray(((1 - background)[index] * 255).astype(np.uint8))
-    return np.asarray(found.filter(ImageFilter.GaussianBlur(max(image.size) / 40)), np.float32) / 255
+    found = found.filter(ImageFilter.GaussianBlur(max(image.size) / 40))
+    return np.asarray(found if found.size == size else found.resize(size, Image.Resampling.BILINEAR), np.float32) / 255
 
 
 @lru_cache(maxsize=32)
@@ -220,10 +232,121 @@ def fit(a, b, rows, cols, px, evenness=0.7, choice=0, apart=0.0):
     return Fit(to_image(one), to_image(two), agreement(one, two, rows, cols), crops)
 
 
+def best_one(image, rows, cols):
+    crops, _, worth, _ = look(image, rows, cols, back=False)
+    return crops[int(worth.argmax())]
+
+
 def fit_one(image, rows, cols, px):
     """The best crop of a single picture."""
-    crops, _, worth, _ = look(image, rows, cols, back=False)
-    return crop(image, crops[int(worth.argmax())], (cols * px, rows * px))
+    return crop(image, best_one(image, rows, cols), (cols * px, rows * px))
+
+
+class Inset(NamedTuple):
+    big: Image.Image    # the size of the sheet
+    small: Image.Image  # the same size, in its own view. See-through where the big picture's pieces show
+    place: tuple        # the first row and column of the small picture, and how many tiles it is across
+    kept: float         # share of the big picture's subject and detail that still shows
+
+
+def needed(image):
+    """What a large picture can't spare, adding up to 1: half for its fine detail and half for the area of its
+    subject. By detail alone, a smooth nose or a flat drawing would count as empty."""
+    return sum(p / (p.sum() + 1e-6) for p in (importance(image), subject(image))) / 2
+
+
+def spot(big, rows, cols, across, centred=0.3, choice=0):
+    """Where to put the two: a window on the big picture, and the row and column of a square of tiles that takes
+    little from it. The higher centred is, the more it counts to have the square in the middle of the sheet. A
+    higher choice gives the next best square that is clearly somewhere else."""
+    image = big.copy()
+    image.thumbnail((THUMB, THUMB))
+    w, h, n = image.width, image.height, cell(rows, cols)
+    edge = [(round(m * MARGIN),) * 2 for m in (h, w)]
+    matters = Image.fromarray(np.pad(needed(image), edge).astype(np.float32))
+    smear = np.pad(subject(image), edge, mode="edge")  # past the picture's edges, what stands out there is only drawn out
+    smear[edge[0][0]:edge[0][0] + h, edge[1][0]:edge[1][0] + w] = 0
+    smear, total = Image.fromarray(smear), np.asarray(matters).sum() + 1e-6
+    down, along = rows - across + 1, cols - across + 1
+    off = np.maximum(*np.meshgrid(*(np.abs(np.linspace(-1, 1, m)) if m > 1 else np.zeros(1) for m in (down, along)), indexing="ij"))
+    found, scores = [], []  # covering the big picture costs a little more than leaving the same part out of the frame
+    for c in windows(image, rows, cols):
+        box = [(c.left + MARGIN) * w, (c.top + MARGIN) * h, (c.right + MARGIN) * w, (c.bottom + MARGIN) * h]
+        box = [min(max(0, v), top) for v, top in zip(box, (matters.width, matters.height) * 2)]
+        inside = max(0, min(1, c.right) - max(0, c.left)) * max(0, min(1, c.bottom) - max(0, c.top))
+        empty = 1 - inside / ((c.right - c.left) * (c.bottom - c.top))
+        if empty > 0.2:
+            continue
+        drawn_out = np.asarray(smear.resize((cols, rows), Image.Resampling.BOX, box)).mean()
+        seen = np.asarray(matters.resize((cols * n, rows * n), Image.Resampling.BOX, box))
+        tiles = seen.reshape(rows, n, cols, n).mean((1, 3)) * (box[2] - box[0]) * (box[3] - box[1]) / (rows * cols * total)
+        sums = np.pad(tiles, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+        lost = sums[across:, across:] - sums[:-across, across:] - sums[across:, :-across] + sums[:-across, :-across]
+        found.append(c)
+        scores.append(4 * tiles.sum() - 6 * lost - 5 * empty - 15 * drawn_out - centred * off)
+    score = np.array(scores)
+    for n in range(choice + 1):
+        at, row, col = np.unravel_index(score.argmax(), score.shape)
+        near = max(1, across / 2)
+        rest = score.copy()
+        rest[:, (np.abs(np.arange(down)[:, None] - row) < near) & (np.abs(np.arange(along)[None] - col) < near)] = -np.inf
+        if not np.isfinite(rest).any():
+            break
+        score = rest
+    return found[at], int(row), int(col)
+
+
+def ramp(p, low, high):
+    return np.clip((p - low) / (high - low), 0, 1)
+
+
+def backdrop(p, stands_out):
+    """The background of a picture, carried on softly behind its subject."""
+    far = p.shape[0] / 6
+    behind = (1 - np.clip(1.5 * stands_out, 0, 1) + 1e-4).astype(np.float32)
+    return blur(p * behind, far) / blur(behind, far)
+
+
+def inset(big, small, rows, cols, px, share=0.4, centred=0.3, choice=0, back=False):
+    """One picture over the whole sheet, untouched, and the other cut into a square of tiles about share of the
+    sheet across. The small one's background takes the big one's colour, so that only its subject is left over in
+    the big one's view. back is True when the twist goes from the small picture's view to the big one's."""
+    across = min(rows, cols, max(1, round(share * min(rows, cols))))
+    window, row, col = spot(big, rows, cols, across, centred, choice)
+    size, box = (cols * px, rows * px), np.s_[row * px:(row + across) * px, col * px:(col + across) * px]
+    mask = lambda image: Image.fromarray((subject(image) * 255).astype(np.uint8)).convert("RGB")
+    whole = crop(big, window, size)
+    ground, mine = pixels(whole)[box], pixels(crop(mask(big), window, size))[..., :1]
+    under = twist(mine, rows, cols, back)[box]  # where the big one's subject lands in the small one's view
+
+    piece = crop(small, best_one(small, 1, 1), (max(THUMB, across * px),) * 2)
+    stands_out = np.asarray(mask(piece).resize((across * px,) * 2, Image.Resampling.LANCZOS), np.float32)[..., :1] / 255
+    p = pixels(piece.resize((across * px,) * 2, Image.Resampling.LANCZOS))
+    own = ramp(stands_out, 0.03, 0.3)
+    detail = ((p - blur(p, across * px / 64)) ** 2).sum(2, keepdims=True)
+    if (detail * own).sum() < CLEAR * detail.sum() or own.mean() > 0.95:
+        own = np.ones_like(own)  # no plain background to cut the subject out of, so it stays a whole square
+    else:
+        plain = mine[box][..., 0] < 0.3
+        if plain.mean() > 0.05:
+            p = p + (1 - ramp(stands_out, 0.15, 0.7)) * (np.median(ground[plain], 0) - backdrop(p, stands_out))
+        own = np.maximum(own, ramp(under, 0.05, 0.3))
+
+    sheet = np.zeros((size[1], size[0], 4), np.float32)
+    sheet[box] = np.concatenate([np.clip(p, 0, 1), own], 2)
+    matters = twist(needed(whole)[..., None], rows, cols, back)
+    kept = 1 - float((matters * sheet[..., 3:]).sum() / (matters.sum() + 1e-6))
+    return Inset(whole, Image.fromarray((sheet * 255).round().astype(np.uint8), "RGBA"), (row, col, across), kept)
+
+
+def owner_of(solid, rows, cols, smaller):
+    """Who owns each pixel of the sheet, from 0 (B) to 1 (A), from where the small picture is solid."""
+    return solid if smaller == "a" else 1 - twist(solid, rows, cols, back=True)
+
+
+def lay(a, b, owner, rows, cols):
+    """One sheet, as view A, with each pixel from its owner."""
+    return owner * a + (1 - owner) * twist(b, rows, cols, back=True)
 
 
 def blend(a, b, rows, cols, balance=0.5):

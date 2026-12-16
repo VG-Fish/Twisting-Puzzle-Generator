@@ -73,6 +73,31 @@ def test_kept_pictures_are_scored_against_themselves_not_the_words(project):
     assert marks["a"] == pytest.approx(100 * float(look("a.png") @ look("given-a.png") - look("a.png") @ look("given-b.png")), abs=0.01)
 
 
+@pytest.mark.parametrize("smaller", ["a", "b"])
+def test_a_small_picture_is_scored_only_where_it_shows(project, monkeypatch, smaller):
+    monkeypatch.setattr("core.config.SHARP", 192)
+    seen = []
+
+    class Watching(FakeJudge):
+        def picture(self, image):
+            seen.append(image.size)
+            return super().picture(image)
+
+    config = with_pictures(project, own="inset", touch_up=0.0, smaller=smaller)
+    save(Config(Puzzle(rows=4, cols=4), config.picture), project / "config.json")
+    seed, = batch.plan(project, 1)
+    assert batch.run_batch(project, [seed], Tidy(), Watching(), quiet) == {}
+    folder, other = project / "candidates" / str(seed), "b" if smaller == "a" else "a"
+    where = Image.open(folder / f"given-{smaller}.png").getchannel("A").getbbox()
+    size = (where[2] - where[0], where[3] - where[1])
+    assert max(size) <= 96 and sorted(seen) == sorted([(192, 192)] * 2 + [size] * 2)  # both the view and the given picture
+    marks = json.loads((folder / "score.json").read_text())
+    look = lambda name, box=None: FakeJudge().picture(Image.open(folder / name).convert("RGB").crop(box))
+    view, own = look(f"{smaller}.png", where), look(f"given-{smaller}.png", where)
+    assert marks["against"] == "pictures" and marks["worst"] == min(marks["a"], marks["b"])
+    assert marks[smaller] == pytest.approx(100 * float(view @ own - view @ look(f"given-{other}.png")), abs=0.01)
+
+
 def test_the_whole_batch_keeps_the_settings_it_started_with(project):
     seeds = batch.plan(project, 2)
     save(Config(Puzzle(rows=3, cols=3)), project / "config.json")

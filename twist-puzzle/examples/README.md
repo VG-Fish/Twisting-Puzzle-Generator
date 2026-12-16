@@ -1,7 +1,8 @@
 # Example pictures
 
-Two pairs of public-domain paintings to try in the app. Each pair has the same pose and a similar dark
-background, which is what the twist needs. These are reduced copies, downloaded on 15 December 2026. The edge of
+Two pairs of public-domain paintings to try in the app. Each pair has a similar pose and a plain dark
+background, which suits every way of joining two pictures. For the default, one large and one small, set 8 rows, 8 columns
+and a tile size of 25 mm. These are reduced copies, downloaded on 15 December 2026. The edge of
 the frame was trimmed off *Study of a Young Woman*. Nothing else about them was changed.
 
 | File | Painting | Source | Licence given there |

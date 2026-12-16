@@ -80,4 +80,4 @@ class NoModel:
 
 def painter(picture):
     """The image model these settings need."""
-    return NoModel() if picture.keeps and not picture.touch_up else Model(picture.model)
+    return Model(picture.model) if picture.paints else NoModel()

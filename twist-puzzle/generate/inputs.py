@@ -87,12 +87,12 @@ def get(project, name):
 
 
 def fitted(config, project, choice=0):
-    """The given pictures, scaled, placed and toned for the sheet: {"a": ..., "b": ...}, and their
-    agreement if there are two. Empty if the project uses words alone."""
+    """The given pictures, scaled, placed and toned for the sheet: {"a": ..., "b": ...}, and how well that went.
+    Empty if the project uses words alone."""
     p, puzzle = config.picture, config.puzzle
     given = {v: get(project, name) for v, name in (("a", p.image_a), ("b", p.image_b)) if name}
     if not given:
-        return {}, None
+        return {}, {}
     # A see-through background takes the other picture's background, so the two start out alike.
     solid = [i for i in given.values() if i.mode == "RGB"]
     behind = fit.edge_colour(solid[0]) if solid else fit.PLAIN
@@ -100,21 +100,30 @@ def fitted(config, project, choice=0):
     px = p.tile_px(puzzle)
     if len(given) == 1:
         (view, image), = given.items()
-        return {view: fit.fit_one(image, puzzle.rows, puzzle.cols, px)}, None
+        return {view: fit.fit_one(image, puzzle.rows, puzzle.cols, px)}, {}
+    if p.insets:
+        small, big = p.smaller, "a" if p.smaller == "b" else "b"
+        found = fit.inset(given[big], given[small], puzzle.rows, puzzle.cols, px, p.inset_size, p.centred, choice, back=small == "a")
+        return {big: found.big, small: found.small}, {"kept": found.kept, "across": found.place[2]}
     found = fit.fit(given["a"], given["b"], puzzle.rows, puzzle.cols, px, p.evenness, choice, p.apart if p.keeps else 0)
-    return {"a": found.a, "b": found.b}, found.agreement
+    return {"a": found.a, "b": found.b}, {"agreement": found.agreement}
 
 
 def mixed(config, project):
     """The two given pictures made into one sheet, as view A, with no generator. A quick look at how well they
-    go together. Returns the sheet, and how well: their agreement, and the share of detail both keep if joined."""
+    go together. Returns the sheet, and how well: their agreement, the share of detail kept (by both, or by the large
+    one), and how many tiles across the small one is."""
     p, puzzle = config.picture, config.puzzle
     if not (p.image_a and p.image_b):
         raise ValueError("Add a picture of each character first.")
-    given, alike = fitted(config, project)
+    given, found = fitted(config, project)
+    found = {"agreement": None, "kept": None, "across": None} | found
+    if p.insets:
+        owner = fit.owner_of(fit.solid(given[p.smaller]), puzzle.rows, puzzle.cols, p.smaller)
+        return fit.to_image(fit.lay(*(fit.pixels(given[v]) for v in "ab"), owner, puzzle.rows, puzzle.cols)), found
     if p.keeps:
         a, b = fit.pixels(given["a"]), fit.pixels(given["b"])
         owner, kept = fit.share_out(a, b, puzzle.rows, puzzle.cols, p.balance)
-        return fit.to_image(fit.join(a, b, owner, puzzle.rows, puzzle.cols)), {"agreement": alike, "kept": min(kept)}
+        return fit.to_image(fit.join(a, b, owner, puzzle.rows, puzzle.cols)), found | {"kept": min(kept)}
     sheet = fit.blend(given["a"], given["b"], puzzle.rows, puzzle.cols, p.balance)
-    return fit.to_image(fit.lift(fit.pixels(sheet), p.contrast)), {"agreement": alike, "kept": None}
+    return fit.to_image(fit.lift(fit.pixels(sheet), p.contrast)), found

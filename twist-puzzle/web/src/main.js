@@ -1,5 +1,5 @@
 import { ask } from "./api.js";
-import { get, groupsFor, label, parse, put, same } from "./settings.js";
+import { get, groupsFor, parse, put, same, spoken } from "./settings.js";
 import { sizes } from "./twist.js";
 import { Viewer } from "./viewer.js";
 
@@ -186,7 +186,7 @@ function showCandidates() {
     `No. ${candidate} was made for a different grid, so this shows the test picture. Click no. ${candidate} to see it on its own grid.` :
     entry && !entry.fits ? `No. ${candidate} is shown on the ${gridOf(entry.run)} grid it was made for. To use it, go back to the settings of its run.` :
     entry?.changed.length ? `No. ${candidate} is outdated: the settings have changed since it was made (${list(entry.changed)}).` :
-    candidate === MINE && usable ? "Your two pictures laid over each other, with no repainting. Make pictures to turn them into clean characters." :
+    candidate === MINE && usable ? combined() :
     ready.some((one) => one.score) ? "Best first in each run. The score is a rough guide to how clearly the weaker view shows its own character. Below 0, look at that view closely." : "";
   const inUse = project.chosen !== null && candidate === project.chosen;
   $("choose").disabled = inUse || !entry?.fits || usable === null;
@@ -198,6 +198,14 @@ function showCandidates() {
   }
 }
 
+// What the owner's two pictures look like together, and what making pictures adds.
+function combined() {
+  const { own, touch_up } = config.picture;
+  if (own === "redraw") return "Your two pictures laid over each other, with no repainting. Make pictures to turn them into clean characters.";
+  const how = own === "keep" ? "Your two pictures side by side" : "One of your pictures large and the other small";
+  return `${how}, with no repainting. Make pictures to try ${touch_up ? "other places for them and touch them up" : "other places for them"}.`;
+}
+
 // The list is rebuilt on every change, so this finds the same button again afterwards.
 function focusIn(list) {
   const at = document.activeElement;
@@ -206,7 +214,7 @@ function focusIn(list) {
 }
 
 // The names of some settings, to go inside a sentence
-const list = (paths) => paths.map(label).map((name) => name[0].toLowerCase() + name.slice(1)).join(", ");
+const list = (paths) => paths.map(spoken).join(", ");
 
 const opened = new Map(); // the runs opened or closed by hand
 const runOf = (first) => runs.find((run) => run.first === first);
@@ -419,9 +427,18 @@ async function update(wait = 0) {
 
 // What the combined pictures depend on.
 const pictureKey = () => JSON.stringify([config.puzzle.rows, config.puzzle.cols,
-  ...["image_a", "image_b", "size", "balance", "evenness", "contrast", "own", "apart", "touch_up"].map((name) => config.picture[name])]);
+  ...["image_a", "image_b", "size", "balance", "evenness", "contrast", "own", "smaller", "inset_size", "centred", "apart", "touch_up"].map((name) => config.picture[name])]);
 
 let fitted = ""; // what the note about the two pictures was worked out from
+
+function largeAndSmall(kept, across) {
+  const { rows, cols } = config.puzzle, { centred } = config.picture;
+  const lower = [centred > 0 && "the pull to the middle", across > 1 && "the size of the small picture"].filter(Boolean).join(" or ");
+  return `The large picture keeps about ${Math.round(kept * 100)}% of its subject and detail. The small one is ${across} ${across === 1 ? "tile" : "tiles"} across. ` +
+    "Pieces of each show in the other's view." +
+    `${kept < 0.85 && lower ? ` To cover less of the large one, lower ${lower}, under Making the picture.` : ""}` +
+    `${Math.min(rows, cols) < 6 ? " With more tiles, such as 8 × 8, those pieces are smaller and look more like a pattern." : ""}`;
+}
 
 async function showFit(signal) {
   const key = pictureKey(), { image_a, image_b } = config.picture;
@@ -430,14 +447,15 @@ async function showFit(signal) {
   let text = image_a || image_b ? `${remind} The character without a picture is made from its description alone.` : "";
   if (bothMine()) {
     try {
-      const { agreement, kept } = await ask("POST", "fit", { config }, signal);
+      const { agreement, kept, across } = await ask("POST", "fit", { config }, signal);
       const verdict = kept !== null ? "" : agreement >= 0.35 ? "These two go together well." :
         agreement >= 0.22 ? "These two go together fairly well. Some pictures in a batch should work." :
         "These two have little in common, so one may show through the other. Similar poses and plain backgrounds work best.";
-      text = kept === null ? `${verdict} They agree ${agreement.toFixed(2)}, where 1 is a perfect match. ${remind}` :
+      text = across !== null ? largeAndSmall(kept, across) : kept !== null ?
         `Each view keeps about ${Math.round(kept * 100)}% of its picture's detail. The other picture's pieces fill the rest.` +
-        `${kept < 0.85 ? " For more, raise the space between your pictures, under Making the picture." : ""}` +
-        `${config.picture.touch_up ? ` ${remind}` : ""}`;
+        `${kept < 0.85 ? " For more, raise the space between your pictures, under Making the picture." : ""}` :
+        `${verdict} They agree ${agreement.toFixed(2)}, where 1 is a perfect match.`;
+      if (kept === null || config.picture.touch_up) text += ` ${remind}`;
     } catch (error) {
       if (error.name === "AbortError") throw error;
       return say($("fit-note"), error.message, true);

@@ -113,11 +113,11 @@ def create_app(project, page=PAGE):
         p = config.picture
         refuse([x for x in problems(config) if {"puzzle.rows", "puzzle.cols", "picture.size", "picture.image_a", "picture.image_b",
                                                 "picture.evenness", "picture.contrast", "picture.balance", "picture.own",
-                                                "picture.apart"} & set(x["settings"])])
+                                                "picture.smaller", "picture.inset_size", "picture.centred", "picture.apart"} & set(x["settings"])])
         try:  # only what matters to the result, so changing anything else uses the remembered one
             return mix(Config(Puzzle(rows=config.puzzle.rows, cols=config.puzzle.cols), Picture(
                 image_a=p.image_a, image_b=p.image_b, size=p.size, balance=p.balance, evenness=p.evenness, contrast=p.contrast,
-                own=p.own, apart=p.apart)))
+                own=p.own, smaller=p.smaller, inset_size=p.inset_size, centred=p.centred, apart=p.apart)))
         except ValueError as e:
             raise HTTPException(409, str(e)) from None
 

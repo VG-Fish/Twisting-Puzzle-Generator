@@ -127,7 +127,7 @@ progress { width: 100%; height: 8px; margin-top: 12px; display: block; }
 .field input[type="number"] { width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
 .field .unit { display: flex; align-items: center; gap: 6px; }
 .field .unit span:empty { display: none; }
-.field .unit span { width: 22px; color: var(--soft); font-size: 14px; }
+.field .unit span { width: 25px; color: var(--soft); font-size: 14px; }
 .field.wide { grid-template-columns: minmax(0, 1fr); }
 .panel input:not([type="range"]), .panel select, .panel textarea { padding: 6px 8px; border: 1px solid #8fa39d; border-radius: 6px; background: var(--field); }
 .panel textarea, .panel select, .field.wide input { width: 100%; }

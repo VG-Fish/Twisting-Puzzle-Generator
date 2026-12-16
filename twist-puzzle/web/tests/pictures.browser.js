@@ -1,7 +1,7 @@
 // The owner's own pictures, batches, picking and the paper proof, used the way a person would.
 // Run by tests/test_viewer.py on a made-up project with a stand-in for the real batch.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { openChrome, pause } from "./chrome.js";
@@ -100,12 +100,14 @@ test("two pictures go on the puzzle straight away, with a word on how well they 
   assert.equal(await page.run("document.querySelector('[data-seed=mine]')"), null);
   await add("b", "two.jpg");
   await pressed("mine");
-  await says("fit-note", "Each view keeps about");
-  const choose = (way) => page.run(`{ const own = document.getElementById("picture-own"); own.value = "${way}"; own.dispatchEvent(new Event("input", { bubbles: true })); own.dispatchEvent(new Event("change", { bubbles: true })); } 0`);
-  await choose("redraw");
+  await says("fit-note", "The large picture keeps about");
+  await says("picture-note", "One of your pictures large and the other small, with no repainting.");
+  await page.type("picture-own", "redraw");
   await says("fit-note", "They agree");
-  await choose("keep");
+  await says("picture-note", "laid over each other");
+  await page.type("picture-own", "keep");
   await says("fit-note", "Each view keeps about");
+  await says("picture-note", "Your two pictures side by side, with no repainting.");
   await page.until("document.getElementById('notice').textContent === ''");
   assert.equal(await slots(), "[true,true]");
   assert.ok(await page.run("document.getElementById('choose').disabled"), "the mix isn't a finished picture");
@@ -167,6 +169,130 @@ test("half-typed settings survive adding a picture, and undo takes the pictures 
   await page.until("document.querySelectorAll('.slot img').length === 0");
   assert.equal(await page.run("document.querySelector('[data-seed=mine]')"), null);
   await pressed(3); // what was on show before the pictures were added
+  await says("saved", "All settings are saved.");
+});
+
+// What is on the model: how much of it is navy (picture one) and maroon (picture two), and how far the middle of
+// the maroon is from the middle of the puzzle, where 1 is the edge.
+const seen = async () => JSON.parse(await page.run(`(() => {
+  let map;
+  viewer.model.traverse((node) => { if (node.name.endsWith("_face")) map ??= node.material.map; });
+  const n = 240, paint = Object.assign(document.createElement("canvas"), { width: n, height: n }).getContext("2d");
+  paint.drawImage(map.image, 0, 0, n, n);
+  const { data } = paint.getImageData(0, 0, n, n), near = (at, colour) => colour.every((v, c) => Math.abs(data[at + c] - v) < 45);
+  let navy = 0, maroon = 0, x = 0, y = 0;
+  for (let at = 0; at < data.length; at += 4) {
+    if (near(at, [0, 0, 128])) navy += 1;
+    if (near(at, [128, 0, 0])) { maroon += 1; x += (at / 4) % n; y += Math.floor(at / 4 / n); }
+  }
+  return JSON.stringify({ navy: navy / n / n, maroon: maroon / n / n, off: Math.max(Math.abs(x / maroon / n - 0.5), Math.abs(y / maroon / n - 0.5)) * 2 });
+})()`));
+const built = async (change) => { // make a change, and wait for the model built from it. The note follows it.
+  await page.run("window.old = viewer.model; document.getElementById('fit-note').textContent = ''; 0");
+  await change();
+  await page.until("viewer.model !== window.old", "a new model");
+  return seen();
+};
+const WHOLE = (110 * 130) / 260 ** 2; // how much of a square sheet the shape in these pictures covers when nothing hides it
+const picks = (id) => page.run(`[...document.getElementById("${id}").options].map((one) => one.textContent).join(" / ")`);
+const across = async () => Number(/The small one is (\d+) tiles? across/.exec(await text("fit-note"))?.[1]);
+
+test("one picture fills the puzzle and the other is small, and either can be the small one", async () => {
+  assert.equal(await picks("picture-own"), "One large, one small / Both the same size, side by side / Paint a new picture like them");
+  assert.equal(await picks("picture-smaller"), "Character A / Character B");
+  await add("a", "one.png");
+  await says("fit-note", "from its description alone");
+  const small = await built(async () => { await add("b", "two.jpg"); await pressed("mine"); });
+  await says("fit-note", "The small one is 2 tiles across.");
+  assert.equal(await page.run("document.getElementById('picture-own').value + document.getElementById('picture-smaller').value"), "insetb");
+  assert.ok(small.navy > 0.85 * WHOLE && small.navy > 1.3 * small.maroon && small.maroon > 0, JSON.stringify(small));
+
+  const swapped = await built(() => page.type("picture-smaller", "a"));
+  await page.until("document.getElementById('notice').textContent === ''");
+  assert.ok(swapped.maroon > 0.85 * WHOLE && swapped.maroon > 1.3 * swapped.navy && swapped.navy > 0, JSON.stringify(swapped));
+  const back = await built(() => page.type("picture-smaller", "b"));
+  assert.deepEqual(back, small);
+});
+
+test("the size of the small picture can be changed", async () => {
+  const before = await seen();
+  const bigger = await built(() => page.type("picture-inset_size", 0.7));
+  await says("fit-note", "The small one is 3 tiles across.");
+  assert.ok(bigger.maroon > 1.5 * before.maroon, `${before.maroon} to ${bigger.maroon}`);
+  await built(() => page.type("picture-inset_size", 0.25));
+  await says("fit-note", "The small one is 1 tile across.");
+  await page.type("picture-inset_size", 0.9);
+  await says("picture-inset_size-wrong", "from 0.1 to 0.7");
+  await built(() => page.type("picture-inset_size", 0.5));
+  await says("fit-note", "The small one is 2 tiles across.");
+  assert.equal(await text("picture-inset_size-wrong"), "");
+});
+
+test("the small picture can be pulled to the middle, and the note says what that costs", async () => {
+  // A large picture with fine detail all over its middle, so that covering it shows.
+  const busy = await page.run(`(() => {
+    const paint = Object.assign(document.createElement("canvas"), { width: 300, height: 300 }).getContext("2d");
+    paint.fillStyle = "ivory";
+    paint.fillRect(0, 0, 300, 300);
+    for (let n = 0; n < 25 * 43; n += 1) {
+      paint.fillStyle = \`rgb(\${(n * 37) % 90}, \${120 + ((n * 61) % 130)}, \${(n * 97) % 255})\`;
+      paint.fillRect(75 + (n % 25) * 6, 42 + Math.floor(n / 25) * 6, 6, 6);
+    }
+    return paint.canvas.toDataURL("image/png").split(",")[1];
+  })()`);
+  writeFileSync(join(PICTURES, "busy.png"), Buffer.from(busy, "base64"));
+  const kept = async () => {
+    await says("fit-note", "The large picture keeps about");
+    return Number(/keeps about (\d+)%/.exec(await text("fit-note"))[1]);
+  };
+  await built(() => add("a", "busy.png"));
+  const loose = await built(() => page.type("picture-centred", 0)), most = await kept();
+  const middle = await built(() => page.type("picture-centred", 5)), least = await kept();
+  assert.ok(middle.off < 0.25 && loose.off > middle.off + 0.2, `${loose.off} to ${middle.off}`);
+  assert.ok(least < 85 && most > least, `${most}% to ${least}%`);
+  await says("fit-note", "To cover less of the large one, lower the pull to the middle or the size of the small picture, under Making the picture.");
+  await built(() => page.type("picture-centred", 0)); // with no pull left, only the size can help
+  await built(() => page.type("picture-inset_size", 0.7));
+  assert.ok((await kept()) < 85);
+  await says("fit-note", "To cover less of the large one, lower the size of the small picture, under");
+  await page.type("picture-inset_size", 0.5);
+  await says("fit-note", "The small one is 2 tiles across.");
+});
+
+test("the note suggests more tiles on a small grid only", async () => {
+  const more = "With more tiles, such as 8 × 8";
+  await says("fit-note", more);
+  await page.type("puzzle-rows", 8);
+  await page.type("puzzle-cols", 8);
+  await grid(8, 8);
+  await page.until(`!document.getElementById("fit-note").textContent.includes("${more}")`);
+  await says("fit-note", "The large picture keeps about");
+  assert.equal(await across(), 4); // half of 8
+  await page.type("puzzle-rows", 4);
+  await page.type("puzzle-cols", 4);
+  await grid(4, 4);
+  await says("fit-note", more);
+});
+
+test("a run with one large and one small picture is listed, and its settings come back", async () => {
+  const [image_a, image_b] = JSON.parse(await page.run("JSON.stringify([...document.querySelectorAll('.slot img')].map((one) => one.src.split('/').pop()))"));
+  const folder = join(PROJECT, "candidates", "90"), saved = JSON.parse(readFileSync(join(PROJECT, "config.json")));
+  cpSync(join(PROJECT, "candidates", "2"), folder, { recursive: true });
+  writeFileSync(join(folder, "config.json"), JSON.stringify({ ...saved, picture: { ...saved.picture, image_a, image_b, own: "inset", smaller: "a", inset_size: 0.6, centred: 5 } }));
+  await page.type("picture-own", "keep");
+  await page.until(`document.querySelector('${run(90)}')`);
+  assert.match(await look(90, ".textContent"), /1 picture.*Different from your settings now: how your two pictures are used, which picture is small, size of the small picture, as a share of the puzzle, pull of the small picture to the middle\./);
+  await page.click(`${run(90)} .back`);
+  await pressed(90);
+  await page.until(`!document.querySelector('${run(90)} .back')`);
+  assert.equal(await page.run("['own', 'smaller', 'inset_size'].map((name) => document.getElementById(`picture-${name}`).value).join()"), "inset,a,0.6");
+  await says("choose", "Use no. 90");
+  await says("fit-note", "The small one is 2 tiles across.");
+  rmSync(folder, { recursive: true });
+  await page.click("#undo");
+  await page.until(`!document.querySelector('${run(90)}')`);
+  await page.click('[data-seed="3"]');
+  await pressed(3);
   await says("saved", "All settings are saved.");
 });
 

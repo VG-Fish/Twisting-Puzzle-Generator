@@ -11,7 +11,7 @@ import pypdfium2
 import pytest
 from PIL import Image
 
-from core.config import load
+from core.config import load, read as load_settings
 from generate import batch, inputs
 from tests.test_fit import blob, saved
 from tests.test_server import add_candidate, model, project, settings, web  # noqa: F401
@@ -71,11 +71,16 @@ def test_nothing_else_can_be_fetched_as_a_picture(web, name):
 
 
 def test_both_pictures_can_be_seen_on_the_puzzle_without_the_generator(web, pair):
-    fit = web.post("/api/fit", json={"config": settings(**pair)})
-    assert fit.status_code == 200 and -1 <= fit.json()["agreement"] <= 1 and 0 < fit.json()["kept"] <= 1
-    redrawn = web.post("/api/fit", json={"config": settings(**pair, own="redraw")})
-    assert redrawn.status_code == 200 and redrawn.json()["kept"] is None
-    assert model(web, settings(**pair), candidate="mine").content != model(web, settings(**pair, own="redraw"), candidate="mine").content
+    def fit(**change):
+        answer = web.post("/api/fit", json={"config": settings(**pair, **change)})
+        assert answer.status_code == 200
+        return answer.json()
+    found, same, redrawn = fit(), fit(own="keep"), fit(own="redraw")
+    assert found["agreement"] is None and 0 < found["kept"] <= 1 and found["across"] == 2
+    assert -1 <= same["agreement"] <= 1 and 0 < same["kept"] <= 1 and same["across"] is None
+    assert -1 <= redrawn["agreement"] <= 1 and redrawn["kept"] is None and redrawn["across"] is None
+    ways = [dict(), dict(smaller="a"), dict(inset_size=0.25), dict(own="keep"), dict(own="redraw")]
+    assert len({model(web, settings(**pair, **way), candidate="mine").content for way in ways}) == len(ways)
     assert model(web, settings(**pair), candidate="mine").content[:4] == b"glTF"
     assert model(web, settings(**pair, rows=3, cols=5), candidate="mine").status_code == 200
     assert model(web, settings(**pair), candidate="mine").content != model(web, settings(**pair)).content
@@ -88,7 +93,22 @@ def test_the_mix_needs_both_pictures(web, pair):
     lost = model(web, settings(image_a=pair["image_a"], image_b="0123456789abcdef.png"), candidate="mine")
     assert lost.status_code == 409 and "Add it again" in lost.json()["detail"]
     assert model(web, settings(**pair, evenness=7), candidate="mine").status_code == 422
-    assert model(web, settings(**pair, apart=99), candidate="mine").status_code == 422
+    for wrong in (dict(apart=99), dict(own="copy"), dict(smaller="c"), dict(inset_size=0.9), dict(centred=-1)):
+        assert model(web, settings(**pair, **wrong), candidate="mine").status_code == 422
+
+
+def test_a_picture_made_before_one_could_be_small_still_shows(web, project, pair):
+    """Its settings file says "keep" and has never heard of the newer settings."""
+    folder = add_candidate(project, 7, load_settings(settings(**pair, own="keep")))
+    old = json.loads((folder / "config.json").read_text())
+    for name in ("smaller", "inset_size", "centred"):
+        del old["picture"][name]
+    (folder / "config.json").write_text(json.dumps(old))
+    entry, = web.post("/api/check", json={"config": settings(**pair)}).json()["candidates"]
+    assert entry["finished"] and entry["fits"] and entry["changed"] == ["picture.own"]
+    run, = web.post("/api/check", json={"config": settings(**pair, own="keep")}).json()["runs"]
+    assert run["config"]["picture"]["own"] == "keep"
+    assert model(web, settings(**pair), candidate=7).content == model(web, settings(**pair, own="keep"), candidate=7).content
 
 
 def test_the_mix_cannot_be_chosen_as_the_final_picture(web):

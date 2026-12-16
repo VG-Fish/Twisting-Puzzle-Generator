@@ -72,21 +72,46 @@ pick.
 
 Add one or two pictures in the app (PNG, JPEG, HEIC and most other kinds). Each is copied into `inputs/`.
 
-With two pictures, **With two pictures of your own** decides what happens next.
+A tile shows the same face before and after the twist. So pieces of each picture always show in the other one's
+view, whichever way you join them. With two pictures, **With two pictures of your own** decides where those pieces go.
 
-**Change them as little as possible** (the default, `"own": "keep"`):
+**One large, one small** (the default, `"own": "inset"`):
+
+- The large picture fills the puzzle in its own colours. The small one sits on a square of tiles that the large one can
+  spare. After the twist, the small one is whole, and pieces of the large one surround it.
+- If the small picture has a plain background, that takes the large one's colour. If not, it stays a whole square.
+- **If one is small, it is** picks which one (`smaller`, B unless you change it).
+- The app shows the result straight away, with the share of the large picture's subject and detail that stays uncovered. Look
+  as well: a small part can matter a lot, such as a nose.
+
+Use more tiles if you can. On 8 × 8 tiles of 25 mm the stray pieces look much more like a pattern than on the default
+4 × 4 of 50 mm. The puzzle is the same size, but has 64 tiles and 112 pins to print instead of 16 and 24.
+
+Two settings under **Making the picture** place the small one.
+
+| Setting | Default | More of it |
+| --- | --- | --- |
+| **Size of the small picture** (`inset_size`) | 0.4 of the way across | Clearer small picture, and more of the large one covered |
+| **Pull of the small picture to the middle** (`centred`) | 0.3 | Nearer the middle, and more likely to cover the large one's face |
+
+For the exact middle on 8 × 8, use a size of 0.5 and a pull of 5. Only the first picture of every four lands there. On the
+example paintings it covered most of the large one's face. With the default pull, one picture in four sometimes
+came close to the middle and left the face whole.
+
+**Both the same size, side by side** (`"own": "keep"`):
 
 1. **Placing** (`generate/fit.py`, about a second). It tries many sizes and positions of both pictures. It keeps a
    pair where the important parts of one fall on tiles where the other has little to show, then brings their colours
    together.
 2. **Joining.** Each patch of the sheet comes from one picture, untouched. Nothing is averaged, so nothing shows
    through. The app shows this straight away, with the share of detail each view keeps.
-3. **Touch-up** (the generator, off by default). Each view is lightly repainted on its own. On the example paintings
-   even a light one changed faces and hid no seams.
 
-Every tile has to hold both pictures, so pieces of the other one always show somewhere, usually beside the subject.
-Under **Making the picture**, **Space between own pictures** decides where: 0 lays the two over each other, and 5 (the
-default) puts them side by side. At 5, both pairs of example paintings kept over 90% of their detail.
+The other picture's pieces usually show beside the subject. Under **Making the picture**, **Space between own pictures of
+the same size** (`apart`) decides where: 0 lays the two over each other, and 5 (the default) puts them side by side. At 5,
+both pairs of example paintings kept over 90% of their detail.
+
+Both of these leave the generator out. **Touch-up** (`touch_up`, 0 by default) lets it lightly repaint each view at the end.
+On the example paintings that changed faces, blurred the small picture and hid no seams.
 
 **Paint a new picture like them** (`"own": "redraw"`) is also what happens with only one picture:
 
@@ -94,12 +119,13 @@ default) puts them side by side. At 5, both pairs of example paintings kept over
 2. **Making them one picture.** The rough-in starts from both fitted pictures, and the clean-up then repaints both
    views together. This gives a new picture of the same characters, not a copy.
 
-The generator follows the descriptions and the style, so they have to suit the pictures. Each candidate in a batch
-uses one of the four best ways to place the pictures. Similar poses on plain backgrounds work best.
-`examples/` has two pairs of public-domain paintings to try, with descriptions.
+The generator follows the descriptions and the style, so they have to suit the pictures.
 
-Candidates that keep your pictures are scored against the pictures themselves instead of the descriptions, so don't
-compare their scores with other candidates'.
+Whichever you choose, plain backgrounds work best, and each candidate in a batch uses one of the four best ways to place
+the pictures. `examples/` has two pairs of public-domain paintings to try, with descriptions.
+
+Candidates that keep your pictures are scored against the pictures themselves instead of the descriptions, and a small
+picture only where it is. So don't compare their scores with other candidates'.
 
 ## Where the code differs from the spec
 
