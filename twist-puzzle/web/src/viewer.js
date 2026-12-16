@@ -6,6 +6,7 @@ import { pose, sizes } from "./twist.js";
 const MAT = "#1d5c55";
 const LAYERS = ["#e9dcbc", "#b9d3cb", "#e2b49a", "#a9bfd3"]; // so the four hinge depths can be told apart
 const SPREAD = 0.4; // the widest gap between spread layers, as a share of the tile size
+const OFF = 8; // degrees of twist by which the lid is out of the way. It has to come off before the tiles can turn
 const EDGE = 52; // pixels kept clear at the top and bottom, for the controls and sizes
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -32,6 +33,7 @@ export class Viewer {
     this.twist = 0;
     this.spread = 0;
     this.pins = true;
+    this.lid = true;
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
     this.resize();
   }
@@ -52,9 +54,12 @@ export class Viewer {
     this.model = model;
     this.puzzle = model.userData.puzzle;
     this.tiles = [];
+    this.lids = [];
     model.traverse((node) => {
       const tile = /^tile_(\d+)_(\d+)$/.exec(node.name);
       if (tile) this.tiles.push({ node, row: +tile[1], col: +tile[2] });
+      const lid = /^lid_([ab])$/.exec(node.name);
+      if (lid) this.lids.push({ node, view: lid[1] });
       if (node.isMesh) this.prepare(node);
     });
     this.scene.add(model);
@@ -84,6 +89,7 @@ export class Viewer {
       map.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
       mesh.material = new THREE.MeshBasicMaterial({ map });
     }
+    if (mesh.name.startsWith("lid_")) mesh.material = mesh.material.clone(); // each part fades on its own
     const layer = /_layer_(\d)$/.exec(mesh.name);
     if (layer) {
       mesh.material = mesh.material.clone();
@@ -109,6 +115,12 @@ export class Viewer {
       if (node.userData.drop !== undefined) node.position.z = (node.userData.rest ?? 0) - node.userData.drop * gap;
       if (/^pin_/.test(node.name)) node.visible = this.pins;
     });
+    for (const { node, view } of this.lids) { // each part lies on the closed puzzle in its own view, and lifts off as it twists
+      const away = Math.min(1, (view === "a" ? this.twist : 90 - this.twist) / OFF);
+      node.visible = this.lid && away < 1;
+      node.position.z = gap + away * this.puzzle.tile;
+      node.traverse(({ material }) => { if (material) Object.assign(material, { opacity: 1 - away, transparent: away > 0 }); });
+    }
     this.mat.position.z = -(4 * this.puzzle.layer + 4 * gap) - 1;
     this.mat.material.uniforms.reach.value = Math.max(...sizes(this.puzzle).open) * 1.1;
     this.draw();

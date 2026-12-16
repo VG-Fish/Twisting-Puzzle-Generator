@@ -22,7 +22,11 @@ THUMB = 256       # longest side of the pictures while searching
 MARGIN = 0.5      # how far past the picture's edges a crop may reach, as a share of its size
 ZOOMS = np.geomspace(0.8, 2.2, 10)  # 1 is the largest crop that fits inside the picture
 PLACES = np.linspace(-0.45, 0.45, 13)
+RIM = 0.01        # how much of a picture's edge can be unlike its background, as a share of its size
+BAND = 0.04       # how much just inside that is looked at to carry the background on
 CLEAR = 0.75      # a small picture is cut out of its background if its subject has this share of the detail
+DIM = 0.6         # how bright the pattern on the frame is, next to the picture it is made from
+CUT = 2.0         # how much it counts against a crop to cut through the top of the subject
 PLAIN = (235, 230, 220)  # what goes behind a see-through picture when nothing better is known
 
 
@@ -69,13 +73,27 @@ def edge_colour(image):
     return tuple(int(v) for v in np.median(rim, axis=0))
 
 
-def extended(image):
-    """The picture with a soft continuation of its edges all round, so a crop can reach past them."""
+def extended(image, past=(False,) * 4):
+    """The picture with a soft continuation of its edges all round, so a crop can reach past them.
+
+    The very edge is often darker than the background, as with a painting's frame. So what is carried on is the
+    usual colour of a band just inside it. past says which sides (left, top, right, bottom) show the join: there
+    the outermost sliver fades into the continuation."""
     p = np.asarray(image)
     up, across = round(image.height * MARGIN), round(image.width * MARGIN)
-    wide = Image.fromarray(np.pad(p, ((up, up), (across, across), (0, 0)), mode="edge"))
-    soft = wide.filter(ImageFilter.GaussianBlur(max(image.size) / 24))
-    soft.paste(image, (across, up))
+    for pad in (across, up):  # left and right, then turned on its side for the top and bottom
+        n = p.shape[1]
+        skip, band = round(n * RIM), max(1, round(n * BAND))
+        ends = [np.median(side, 1, keepdims=True).astype(np.uint8) for side in (p[:, skip:skip + band], p[:, ::-1][:, skip:skip + band])]
+        p = np.concatenate([np.repeat(ends[0], pad, 1), p, np.repeat(ends[1], pad, 1)], 1).swapaxes(0, 1)
+    soft = Image.fromarray(np.ascontiguousarray(p)).filter(ImageFilter.GaussianBlur(max(image.size) / 24))
+    fade = [np.ones(n, np.float32) for n in image.size]
+    for side, shows in enumerate(past):
+        if shows:
+            line = fade[side % 2][::-1 if side > 1 else 1]  # a view, so this changes fade
+            reach = max(1, round(len(line) * 2 * RIM))
+            line[:reach] = np.minimum(line[:reach], np.linspace(0, 1, reach, endpoint=False))
+    soft.paste(image, (across, up), Image.fromarray((np.outer(fade[1], fade[0]) * 255).astype(np.uint8)))
     return soft
 
 
@@ -126,7 +144,8 @@ def importance(image):
 
 def crop(image, window, size):
     """What a window shows, at this size."""
-    wide, w, h = extended(image), image.width, image.height
+    past = (window.left < -0.001, window.top < -0.001, window.right > 1.001, window.bottom > 1.001)
+    wide, w, h = extended(image, past), image.width, image.height
     box = [(window.left + MARGIN) * w, (window.top + MARGIN) * h, (window.right + MARGIN) * w, (window.bottom + MARGIN) * h]
     limit = [wide.width, wide.height] * 2
     return wide.resize(size, Image.Resampling.LANCZOS, [min(max(0, v), top) for v, top in zip(box, limit)])
@@ -237,6 +256,29 @@ def best_one(image, rows, cols):
     return crops[int(worth.argmax())]
 
 
+def fullest(image, rows, cols, choice=0):
+    """The crop that shows the most of what matters and never reaches past the picture's edges, for when nothing
+    has to make room for another picture. Cutting through the top of the subject, often a head, counts against a
+    crop. A higher choice gives the next best that is a little different."""
+    crops, _, worth, _ = look(image, rows, cols, back=False)
+    edges, small = np.array(crops), image.copy()
+    small.thumbnail((THUMB, THUMB))
+    sums = np.pad(needed(small), ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+    along = np.pad(subject(small), ((0, 1), (1, 0))).cumsum(1)  # how much of the subject each row has so far
+    x, y = (np.clip((edges[:, side::2] * n).round().astype(int), 0, n) for side, n in enumerate(small.size))
+    shown = sums[y[:, 1], x[:, 1]] - sums[y[:, 0], x[:, 1]] - sums[y[:, 1], x[:, 0]] + sums[y[:, 0], x[:, 0]]
+    inside = (edges[:, :2].min(1) >= -0.001) & (edges[:, 2:].max(1) <= 1.001)
+    above = np.maximum(0, y[:, 0] - 1)
+    cut = np.where(y[:, 0] > 0, along[above, x[:, 1]] - along[above, x[:, 0]], 0) / np.maximum(1, x[:, 1] - x[:, 0])
+    score = np.where(inside, worth + 3 * shown - CUT * cut, -np.inf)
+    for _ in range(choice):
+        rest = np.where(np.abs(edges - edges[int(score.argmax())]).max(1) < 0.05, -np.inf, score)
+        if not np.isfinite(rest).any():
+            break
+        score = rest
+    return crops[int(score.argmax())]
+
+
 def fit_one(image, rows, cols, px):
     """The best crop of a single picture."""
     return crop(image, best_one(image, rows, cols), (cols * px, rows * px))
@@ -337,6 +379,37 @@ def inset(big, small, rows, cols, px, share=0.4, centred=0.3, choice=0, back=Fal
     matters = twist(needed(whole)[..., None], rows, cols, back)
     kept = 1 - float((matters * sheet[..., 3:]).sum() / (matters.sum() + 1e-6))
     return Inset(whole, Image.fromarray((sheet * 255).round().astype(np.uint8), "RGBA"), (row, col, across), kept)
+
+
+def under_lid(big, small, rows, cols, px, place, choice=0, back=False):
+    """As `inset`, for a puzzle with a lid. The lid hides every piece left over, so the small picture goes exactly
+    where it is told and both keep their own colours. A higher choice gives another crop of the big one."""
+    side = place.across * px
+    box = np.s_[place.row * px:place.row * px + side, place.col * px:place.col * px + side]
+    whole = crop(big, fullest(big, rows, cols, choice), (cols * px, rows * px))
+    piece = crop(small, fullest(small, 1, 1), (max(THUMB, side),) * 2).resize((side, side), Image.Resampling.LANCZOS)
+    sheet = np.zeros((rows * px, cols * px, 4), np.uint8)
+    sheet[box] = np.dstack([np.asarray(piece), np.full((side, side), 255, np.uint8)])
+    matters = twist(needed(whole)[..., None], rows, cols, back)
+    return Inset(whole, Image.fromarray(sheet, "RGBA"), tuple(place), 1 - float(matters[box].sum() / (matters.sum() + 1e-6)))
+
+
+def lid_art(big, small, rows, cols, place):
+    """What goes on the plug and on the frame, each the size of the sheet and see-through elsewhere. The plug is the
+    middle of the big picture. The frame is a pattern of small copies of the small one, dimmed so it stands back."""
+    px = big.width // cols
+    box = np.s_[place.row * px:(place.row + place.across) * px, place.col * px:(place.col + place.across) * px]
+    inside = np.zeros((rows * px, cols * px, 1), np.float32)
+    inside[box] = 1
+    each = max(1, round(4 / place.across))  # copies along a tile, to make them about a quarter of the size
+    piece = Image.fromarray((pixels(small)[box] * 255).round().astype(np.uint8))
+    copy = pixels(piece.resize((max(1, px // each),) * 2, Image.Resampling.LANCZOS))
+    tile = pixels(Image.fromarray((np.tile(copy, (each, each, 1)) * 255).round().astype(np.uint8)).resize((px, px)))
+    grey = tile.mean(2, keepdims=True)
+    pattern = np.tile(DIM * (grey + tile) / 2, (rows, cols, 1))
+    plug, frame = (Image.fromarray((np.dstack([p * a, a]) * 255).round().astype(np.uint8), "RGBA")
+                   for p, a in ((pixels(big), inside), (pattern, 1 - inside)))
+    return plug, frame
 
 
 def owner_of(solid, rows, cols, smaller):

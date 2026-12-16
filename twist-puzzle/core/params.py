@@ -20,6 +20,8 @@ class Puzzle:
     head_height: float = 1.0
     head_clearance: float = 0.4   # added to the head recess diameter
     min_wall: float = 1.2         # thinnest wall the printer can hold
+    lid_plate: float = 1.2        # thickness of the lid, for puzzles that have one
+    lid_play: float = 0.3         # space between the lid and the edge of the sheet
 
     def problems(self):
         """Plain-language reasons these settings can't be built. Empty means OK."""
@@ -51,4 +53,8 @@ class Puzzle:
              "layer", "layer_gap", "head_height", "min_wall")
         need(2 * (p.lug_radius + p.lug_clearance) + p.face_gap + 8 <= p.tile, "The tile is too small for its hinges.",
              "tile", "lug_radius", "lug_clearance", "face_gap")
+        need(p.lid_plate >= 0.8, "The lid must be at least 0.8 mm thick.", "lid_plate")
+        need(0.1 <= p.lid_play <= 2, "The space around the lid must be 0.1 to 2 mm.", "lid_play")
+        need(p.lug_radius + p.lug_clearance - p.lid_play >= p.min_wall, "The lid's rim is too thin.",
+             "lid_play", "lug_radius", "lug_clearance", "min_wall")
         return out

@@ -22,7 +22,7 @@ from generate import fit
 from generate.distill import distill_loss
 from generate.files import finished, write
 from generate.image import Canvas, twist
-from generate.inputs import fitted
+from generate.inputs import fitted, lid
 from generate.refine import match_loss, repaint_together, strength
 
 LEARNING_RATE = 1e-3
@@ -204,7 +204,8 @@ def side_by_side(pictures):
 
 
 def start(config, seed, root):
-    """A new candidate folder holding the exact settings, and the owner's pictures as fitted for it.
+    """A new candidate folder holding the exact settings, and the owner's pictures as fitted for it, with the
+    pictures for the lid if it has one.
 
     The seed also picks which of the four best ways to fit the pictures is used, so a batch tries them all."""
     root = Path(root)
@@ -215,6 +216,9 @@ def start(config, seed, root):
     folder.mkdir(parents=True)
     for view, picture in given.items():
         picture.save(folder / f"given-{view}.png")
+    cover = lid(config, given)
+    for view, picture in (cover.art if cover else {}).items():
+        picture.save(folder / f"lid-{view}.png")
     save(config, folder / "config.json")
     return folder
 

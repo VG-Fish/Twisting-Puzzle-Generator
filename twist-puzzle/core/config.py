@@ -38,6 +38,7 @@ class Picture:
     smaller: str = "b"            # only for "inset": which one is small
     inset_size: float = 0.4       # only for "inset": how far across the puzzle the small one reaches
     centred: float = 0.3          # only for "inset": how much being in the middle counts against covering the large one
+    lid: str = "none"             # only for "inset": "frame" puts the small one in the middle and adds a plug and a frame
     apart: float = 5.0            # only for "keep": 0 lays the two over each other, 5 or more puts them side by side
     touch_up: float = 0.0         # for "inset" and "keep": how freely the generator repaints at the end; 0 leaves it out
 
@@ -49,6 +50,11 @@ class Picture:
     @property
     def insets(self):
         return self.keeps and self.own == "inset"
+
+    @property
+    def lidded(self):
+        """Whether the puzzle comes with a lid: a plug for one view and a frame for the other."""
+        return self.insets and self.lid == "frame"
 
     @property
     def paints(self):
@@ -94,6 +100,8 @@ class Picture:
         need(p.smaller in ("a", "b"), 'The small picture must be "a" or "b".', "smaller")
         need(0.1 <= p.inset_size <= 0.7, "The small picture must reach from 0.1 to 0.7 of the way across.", "inset_size")
         need(0 <= p.centred <= 5, "The pull to the middle must be from 0 to 5.", "centred")
+        need(p.lid in ("none", "frame"), 'The lid must be "none" or "frame".', "lid")
+        need(not (p.lidded and p.touch_up), "A lid only fits pictures that are left as they are. Set the touch-up to 0.", "touch_up", "lid")
         need(0 <= p.apart <= 10, "How far apart your pictures are placed must be from 0 to 10.", "apart")
         need(p.touch_up == 0 or 0.05 <= p.touch_up <= 1, "The touch-up must be 0, or from 0.05 to 1.", "touch_up")
         return out
@@ -125,13 +133,16 @@ class Config:
 
     def checks(self):
         """Every problem, with its settings named in full, such as "puzzle.tile"."""
-        return [(message, tuple(f"{group}.{name}" for name in names))
-                for group in GROUPS for message, names in getattr(self, group).checks()]
+        out = [(message, tuple(f"{group}.{name}" for name in names))
+               for group in GROUPS for message, names in getattr(self, group).checks()]
+        if self.picture.lidded and min(self.puzzle.rows, self.puzzle.cols) < 3:
+            out.append(("A lid needs at least 3 rows and 3 columns.", ("picture.lid",)))
+        return out
 
 
 GROUPS = {"puzzle": Puzzle, "picture": Picture, "making": Making}
 SHARP = 1536  # pixels along the puzzle when no image model is used; as much as is kept of the owner's pictures
-OWN_ONLY = ("evenness", "contrast", "strength_own", "own", "smaller", "inset_size", "centred", "apart", "touch_up")  # count only with own pictures
+OWN_ONLY = ("evenness", "contrast", "strength_own", "own", "smaller", "inset_size", "centred", "lid", "apart", "touch_up")  # count only with own pictures
 
 
 def changed(then, now):

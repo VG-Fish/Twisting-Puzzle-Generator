@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageOps
 
+from core.lid import Lid, middle
 from generate import fit
 from generate.files import write
 
@@ -103,20 +104,35 @@ def fitted(config, project, choice=0):
         return {view: fit.fit_one(image, puzzle.rows, puzzle.cols, px)}, {}
     if p.insets:
         small, big = p.smaller, "a" if p.smaller == "b" else "b"
+        if p.lidded:
+            place = middle(puzzle.rows, puzzle.cols, p.inset_size)
+            found = fit.under_lid(given[big], given[small], puzzle.rows, puzzle.cols, px, place, choice, back=small == "a")
+            return {big: found.big, small: found.small}, {"kept": found.kept, "across": place.across}
         found = fit.inset(given[big], given[small], puzzle.rows, puzzle.cols, px, p.inset_size, p.centred, choice, back=small == "a")
         return {big: found.big, small: found.small}, {"kept": found.kept, "across": found.place[2]}
     found = fit.fit(given["a"], given["b"], puzzle.rows, puzzle.cols, px, p.evenness, choice, p.apart if p.keeps else 0)
     return {"a": found.a, "b": found.b}, {"agreement": found.agreement}
 
 
-def mixed(config, project):
+def lid(config, given):
+    """The plug and the frame that go with these fitted pictures, or None if the puzzle has no lid."""
+    p, puzzle = config.picture, config.puzzle
+    if not p.lidded:
+        return None
+    small, big = p.smaller, "a" if p.smaller == "b" else "b"
+    place = middle(puzzle.rows, puzzle.cols, p.inset_size)
+    plug, frame = fit.lid_art(given[big], given[small], puzzle.rows, puzzle.cols, place)
+    return Lid(place, big, {big: plug, small: frame})
+
+
+def mixed(config, project, ready=None):
     """The two given pictures made into one sheet, as view A, with no generator. A quick look at how well they
     go together. Returns the sheet, and how well: their agreement, the share of detail kept (by both, or by the large
-    one), and how many tiles across the small one is."""
+    one), and how many tiles across the small one is. ready is what `fitted` gave for them, if that is known already."""
     p, puzzle = config.picture, config.puzzle
     if not (p.image_a and p.image_b):
         raise ValueError("Add a picture of each character first.")
-    given, found = fitted(config, project)
+    given, found = ready or fitted(config, project)
     found = {"agreement": None, "kept": None, "across": None} | found
     if p.insets:
         owner = fit.owner_of(fit.solid(given[p.smaller]), puzzle.rows, puzzle.cols, p.smaller)

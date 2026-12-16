@@ -34,7 +34,7 @@ async function keep(name) {
 
 test("both closed positions, for the test picture and a candidate", async () => {
   await grid(4, 4);
-  for (const [seed, name] of [["test", "numbers"], [7, "candidate"]]) {
+  for (const [seed, name] of [["test", "numbers"], [6, "lid"], [7, "candidate"]]) {
     await pick(seed);
     for (const [button, degrees] of [["b", 90], ["a", 0]]) {
       await page.click(`#show-${button}`);

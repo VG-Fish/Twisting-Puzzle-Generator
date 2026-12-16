@@ -23,6 +23,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from core.config import Config, Picture, changed, load, read, save
+from core.lid import Lid, middle
 from core.params import Puzzle
 from export.glb import numbered_picture, puzzle_glb
 from export.proof import write_proof
@@ -80,7 +81,7 @@ def create_app(project, page=PAGE):
         folders = [f for f in candidates.iterdir() if re.fullmatch(r"\d{1,18}", f.name) and f.is_dir()] if candidates.is_dir() else []
         for folder in sorted(folders, key=lambda f: int(f.name)):
             files = [folder / name for name in ("a.png", "b.png", "config.json")]
-            entry = {"seed": int(folder.name), "finished": all(f.exists() for f in files[:2]), "score": None}
+            entry = {"seed": int(folder.name), "finished": all(f.exists() for f in files[:2]), "score": None, "lid": False}
             try:
                 found = json.loads((folder / "score.json").read_text(encoding="utf-8"))
                 entry["score"] = {name: float(found[name]) for name in ("a", "b", "worst")}
@@ -89,7 +90,7 @@ def create_app(project, page=PAGE):
             try:
                 then = load(folder / "config.json")
                 names = changed(then, config)
-                entry |= {"changed": names, "fits": not {"puzzle.rows", "puzzle.cols"} & set(names)}
+                entry |= {"changed": names, "lid": then.picture.lidded, "fits": not {"puzzle.rows", "puzzle.cols"} & set(names)}
             except (ValueError, OSError):
                 then = None
                 entry |= {"changed": [], "fits": False, "error": "Its settings can't be read."}
@@ -104,26 +105,50 @@ def create_app(project, page=PAGE):
     def look(config):
         return history(config)["candidates"]
 
+    @lru_cache(maxsize=2)
+    def ready(config):  # the slow part, which the sheet and the lid share
+        return inputs.fitted(config, project)
+
     @lru_cache(maxsize=8)
     def mix(config):
-        return inputs.mixed(config, project)
+        return inputs.mixed(config, project, ready(config))
 
-    def mine(config):
+    @lru_cache(maxsize=8)
+    def cover(config):
+        return inputs.lid(config, ready(config)[0])
+
+    def mine(config, make=mix):
         """The owner's two pictures combined, and how well they go together. Takes about a second the first time."""
         p = config.picture
         refuse([x for x in problems(config) if {"puzzle.rows", "puzzle.cols", "picture.size", "picture.image_a", "picture.image_b",
                                                 "picture.evenness", "picture.contrast", "picture.balance", "picture.own",
-                                                "picture.smaller", "picture.inset_size", "picture.centred", "picture.apart"} & set(x["settings"])])
+                                                "picture.smaller", "picture.inset_size", "picture.centred", "picture.lid", "picture.apart"} & set(x["settings"])])
         try:  # only what matters to the result, so changing anything else uses the remembered one
-            return mix(Config(Puzzle(rows=config.puzzle.rows, cols=config.puzzle.cols), Picture(
+            return make(Config(Puzzle(rows=config.puzzle.rows, cols=config.puzzle.cols), Picture(
                 image_a=p.image_a, image_b=p.image_b, size=p.size, balance=p.balance, evenness=p.evenness, contrast=p.contrast,
-                own=p.own, smaller=p.smaller, inset_size=p.inset_size, centred=p.centred, apart=p.apart)))
+                own=p.own, smaller=p.smaller, inset_size=p.inset_size, centred=p.centred, lid=p.lid, apart=p.apart)))
         except ValueError as e:
             raise HTTPException(409, str(e)) from None
 
     def sheet(seed, config):
         """The picture to put on the tiles."""
         return numbered_picture(config.puzzle) if seed is None else mine(config)[0] if seed == MINE else picture(seed, config)
+
+    def lid_for(seed, config):
+        """The lid that goes with a picture, or None. A candidate keeps the one it was made with."""
+        if seed == MINE:
+            return mine(config, cover) if config.picture.lidded else None
+        if seed is None or not next(c for c in look(config) if c["seed"] == seed)["lid"]:
+            return None
+        folder, art = candidates / str(seed), {}
+        try:
+            then = load(folder / "config.json")
+            for view in "ab":
+                with Image.open(folder / f"lid-{view}.png") as file:
+                    art[view] = file.convert("RGBA")
+        except (OSError, SyntaxError, ValueError):
+            raise HTTPException(409, f"The pictures for candidate {seed}'s lid are damaged or missing.") from None
+        return Lid(middle(then.puzzle.rows, then.puzzle.cols, then.picture.inset_size), "a" if then.picture.smaller == "b" else "b", art)
 
     def picture(seed, config):
         entry = next((c for c in look(config) if c["seed"] == seed), None)
@@ -199,9 +224,9 @@ def create_app(project, page=PAGE):
     def model(body: dict = Body()):
         config, seed = wanted(body), seed_from(body, mine_too=True)
         refuse([p for p in problems(config) if any(name.startswith("puzzle.") for name in p["settings"])])
-        image = sheet(seed, config)
+        image, lid = sheet(seed, config), lid_for(seed, config)
         with building:  # the solids are remembered and shared, so build one model at a time
-            data = puzzle_glb(config.puzzle, image, layers=body.get("layers") is True)
+            data = puzzle_glb(config.puzzle, image, layers=body.get("layers") is True, lid=lid)
         return Response(data, media_type="model/gltf-binary")
 
     @app.put("/api/inputs")
@@ -314,7 +339,7 @@ def create_app(project, page=PAGE):
     @app.get("/api/candidates/{seed}/{view}.png")
     def candidate_picture(seed: int, view: str):
         path = candidates / str(seed) / f"{view}.png"
-        if seed < 0 or view not in ("a", "b") or not path.is_file():
+        if seed < 0 or view not in ("a", "b", "lid-a", "lid-b") or not path.is_file():
             raise HTTPException(404, "There is no such picture.")
         return FileResponse(path, media_type="image/png", headers={"cache-control": "no-cache"})
 

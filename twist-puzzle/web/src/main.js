@@ -176,7 +176,7 @@ function showCandidates() {
   const ready = candidates.filter((entry) => entry.finished).sort(better);
   box.replaceChildren(
     element("div", { className: "cards" }, card(null, "Test picture", ["1 2", "3 4"]),
-      ...(bothMine() ? [card(MINE, "Your pictures, combined", ["a", "b"].map((view) => `/api/inputs/${config.picture[`image_${view}`]}`))] : [])),
+      ...(bothMine() ? [card(MINE, "Your pictures, combined", ["a", "b"].map((view) => [`/api/inputs/${config.picture[`image_${view}`]}`]))] : [])),
     ...runs.map((run) => showRun(run, ready.filter((entry) => entry.run === run.first), candidates.filter((entry) => entry.run === run.first))));
   box.scrollTop = at;
   if (focus) box.querySelector(focus)?.focus({ preventScroll: true });
@@ -193,15 +193,16 @@ function showCandidates() {
   $("choose").textContent = inUse ? `Using no. ${candidate}` : entry && usable !== null ? `Use no. ${candidate}` : "Use this picture";
   $("proof").textContent = `Make the PDF of ${usable === null ? "the test picture" : usable === MINE ? "your combined pictures" : `no. ${usable}`}`;
   for (const view of ["a", "b"]) {
-    const text = `Show ${view.toUpperCase()}`, source = usable === null ? null : usable === MINE ? `/api/inputs/${config.picture[`image_${view}`]}` : thumbnail(candidate, view);
-    $(`show-${view}`).replaceChildren(...(source ? [element("img", { src: source, alt: "" })] : []), text);
+    const text = `Show ${view.toUpperCase()}`, source = usable === null ? null : usable === MINE ? [`/api/inputs/${config.picture[`image_${view}`]}`] : thumbnail(entry, view);
+    $(`show-${view}`).replaceChildren(...(source ? [thumb(source)] : []), text);
   }
 }
 
 // What the owner's two pictures look like together, and what making pictures adds.
 function combined() {
-  const { own, touch_up } = config.picture;
+  const { own, touch_up, lid } = config.picture;
   if (own === "redraw") return "Your two pictures laid over each other, with no repainting. Make pictures to turn them into clean characters.";
+  if (own === "inset" && lid === "frame") return "One of your pictures large and the other small in the middle, with a lid. Make pictures to try other crops of the large one.";
   const how = own === "keep" ? "Your two pictures side by side" : "One of your pictures large and the other small";
   return `${how}, with no repainting. Make pictures to try ${touch_up ? "other places for them and touch them up" : "other places for them"}.`;
 }
@@ -224,7 +225,7 @@ function showRun({ first, made, config: then }, ready, all) {
   const newest = runs.find((run) => candidates.some((entry) => entry.finished && entry.run === run.first));
   const open = opened.get(first) ?? (first === newest?.first || all.some((entry) => entry.seed === candidate)), broken = then === null;
   const count = ready.length < all.length ? `${ready.length} of ${all.length} finished` : all.length === 1 ? "1 picture" : `${all.length} pictures`;
-  const peek = ready.length && !broken ? ["a", "b"].map((view) => element("img", { className: "thumb", src: thumbnail(ready[0].seed, view), alt: "", loading: "lazy" })) : [];
+  const peek = ready.length && !broken ? ["a", "b"].map((view) => thumb(thumbnail(ready[0], view))) : [];
   const title = element("summary", {},
     element("span", { className: "when" }, element("span", { textContent: day(made) }), element("small", { textContent: count })), ...peek);
   const box = element("details", { className: "run", open }, title);
@@ -240,7 +241,7 @@ function showRun({ first, made, config: then }, ready, all) {
     }
   }
   box.append(element("div", { className: "cards" }, ...ready.map((entry) => {
-    const button = card(entry.seed, `No. ${entry.seed}`, broken ? ["", ""] : ["a", "b"].map((view) => thumbnail(entry.seed, view)),
+    const button = card(entry.seed, `No. ${entry.seed}`, broken ? ["", ""] : ["a", "b"].map((view) => thumbnail(entry, view)),
       broken ? "Damaged" : entry.fits ? "" : `${gridOf(first)} grid`, entry.score);
     button.disabled = broken;
     return button;
@@ -264,12 +265,14 @@ function goBack(then, ready) {
   use({ ...then, making: config.making });
 }
 
-const thumbnail = (seed, view) => `/api/candidates/${seed}/${view}.png`;
+// The pictures to lay over each other for one view: the tiles, and that part of the lid if there is one
+const thumbnail = ({ seed, lid }, view) => [view, ...(lid ? [`lid-${view}`] : [])].map((name) => `/api/candidates/${seed}/${name}.png`);
+const thumb = (sources) => element("span", { className: "thumb" }, ...sources.map((src) => element("img", { src, alt: "", loading: "lazy" })));
 
 // Both views side by side. Clicking only shows it on the puzzle; "Use" is a separate step.
 function card(seed, name, views, note = "", score = null) {
   const pair = element("span", { className: "pair" }, ...views.map((view) =>
-    view.startsWith("/") ? element("img", { className: "thumb", src: view, alt: "", loading: "lazy" }) : element("span", { className: "thumb", textContent: view })));
+    typeof view === "string" ? element("span", { className: "thumb", textContent: view }) : thumb(view)));
   const line = element("span", { className: "line" }, element("span", { textContent: name }));
   if (score) line.append(element("span", { className: "score", textContent: score.worst.toFixed(1), title: `Character A scores ${score.a}, character B scores ${score.b}` }));
   const button = element("button", { type: "button" }, pair, line);
@@ -427,12 +430,18 @@ async function update(wait = 0) {
 
 // What the combined pictures depend on.
 const pictureKey = () => JSON.stringify([config.puzzle.rows, config.puzzle.cols,
-  ...["image_a", "image_b", "size", "balance", "evenness", "contrast", "own", "smaller", "inset_size", "centred", "apart", "touch_up"].map((name) => config.picture[name])]);
+  ...["image_a", "image_b", "size", "balance", "evenness", "contrast", "own", "smaller", "inset_size", "centred", "lid", "apart", "touch_up"].map((name) => config.picture[name])]);
 
 let fitted = ""; // what the note about the two pictures was worked out from
 
 function largeAndSmall(kept, across) {
-  const { rows, cols } = config.puzzle, { centred } = config.picture;
+  const { rows, cols } = config.puzzle, { centred, lid, smaller } = config.picture;
+  if (lid === "frame") {
+    const [plug, frame] = smaller === "b" ? ["before", "after"] : ["after", "before"];
+    return `Both pictures show whole with the lid on. The plug covers the middle ${across === 1 ? "tile" : `${across} × ${across} tiles`} ${plug} the twist, and the frame covers all the others ${frame} it. ` +
+      `Without the plug, about ${Math.round(kept * 100)}% of the large picture's subject and detail shows.` +
+      `${(rows - cols) % 2 ? " The small picture is half a tile off the middle. Use odd numbers for both rows and columns, or even numbers for both." : ""}`;
+  }
   const lower = [centred > 0 && "the pull to the middle", across > 1 && "the size of the small picture"].filter(Boolean).join(" or ");
   return `The large picture keeps about ${Math.round(kept * 100)}% of its subject and detail. The small one is ${across} ${across === 1 ? "tile" : "tiles"} across. ` +
     "Pieces of each show in the other's view." +
@@ -469,7 +478,9 @@ const tidy = (number) => (Math.round(number * 10) / 10).toLocaleString("en");
 
 function showSizes() {
   const { closed, open, thick, pins } = sizes(viewer.puzzle);
-  $("sizes").textContent = `${closed.map(tidy).join(" × ")} mm closed, ${open.map(Math.ceil).map(tidy).join(" × ")} mm at its widest, ${tidy(thick)} mm thick, ${pins} pins`;
+  const cover = viewer.model.userData.lid;
+  $("lid-box").hidden = !cover;
+  $("sizes").textContent = `${closed.map(tidy).join(" × ")} mm closed, ${cover ? `${cover.outside.map(tidy).join(" × ")} mm with its frame, ` : ""}${open.map(Math.ceil).map(tidy).join(" × ")} mm at its widest, ${tidy(thick)} mm thick, ${pins} pins`;
 }
 
 // ---- Twisting
@@ -534,6 +545,7 @@ $("play").addEventListener("click", play);
 $("show-a").addEventListener("click", () => { viewer.straightOn(); twistTo(0); });
 $("show-b").addEventListener("click", () => { viewer.straightOn(); twistTo(90); });
 $("pins").addEventListener("change", (event) => viewer.set({ pins: event.target.checked }));
+$("lid").addEventListener("change", (event) => viewer.set({ lid: event.target.checked }));
 $("side").addEventListener("click", () => (viewer.seenFromBehind() ? viewer.straightOn() : viewer.fromBehind()));
 viewer.controls.addEventListener("change", () => { $("side").textContent = viewer.seenFromBehind() ? "See the front" : "See the back"; });
 $("spread").addEventListener("input", (event) => {

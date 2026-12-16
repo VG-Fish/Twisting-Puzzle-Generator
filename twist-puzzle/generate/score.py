@@ -56,6 +56,9 @@ def score(folder, judge):
     for v in "ab":
         with Image.open(folder / f"{v}.png") as file:
             views[v] = file.convert("RGB")
+        if picture.lidded:  # as it looks with that part of the lid on
+            with Image.open(folder / f"lid-{v}.png") as file:
+                views[v].paste(file, mask=file.getchannel("A"))
     if picture.keeps:
         characters = {}
         for v in "ab":

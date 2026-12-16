@@ -13,20 +13,23 @@ from PIL import Image, ImageDraw, ImageFont
 from trimesh.visual.material import PBRMaterial
 from trimesh.visual.texture import TextureVisuals
 
+from core.lid import build_plug, frame_parts, outside
 from core.params import Puzzle
 from core.tiles import build_pin, build_tile, hinges
 from core.twist import pose
 from export.print3d import to_mesh
 
 BODY = PBRMaterial(name="tile", baseColorFactor=[226, 222, 212, 255], metallicFactor=0.0, roughnessFactor=0.85)
+LID = PBRMaterial(name="lid", baseColorFactor=[12, 13, 15, 255], metallicFactor=0.0, roughnessFactor=0.8)
 PIN = PBRMaterial(name="pin", baseColorFactor=[196, 146, 58, 255], metallicFactor=0.0, roughnessFactor=0.6)
 
 
-def puzzle_glb(p, picture, layers=False):
+def puzzle_glb(p, picture, layers=False, lid=None):
     """The closed sheet showing character A, as the bytes of a .glb file.
 
     Each tile is a group called tile_<row>_<column>, placed by `pose`. Its pins are inside the
     group, so they turn with it. With layers=True the solids are cut between the hinge layers.
+    The two parts of a core.lid.Lid are groups called lid_a and lid_b, after the view they are for.
     """
     if p.problems():
         raise ValueError(" ".join(p.problems()))
@@ -58,7 +61,26 @@ def puzzle_glb(p, picture, layers=False):
         sx, sy = hinge.corner
         scene.graph.update(frame_to=f"pin_{n + 1}", frame_from="tile_{}_{}".format(*hinge.grip), geometry="pin",
                            matrix=_shift(sx * p.tile / 2, sy * p.tile / 2, -(hinge.layer + 1) * p.layer))
+    if lid:
+        scene.metadata["lid"] = {"outside": outside(p), "plug": lid.plug, **lid.place._asdict()}
+        for view, art in lid.art.items():
+            scene.graph.update(frame_to=f"lid_{view}", matrix=np.eye(4))
+            solids = [build_plug(p, lid.place)] if view == lid.plug else frame_parts(p, lid.place)
+            for name, mesh in _lid_parts(p, solids, art).items():
+                scene.geometry[f"lid_{view}_{name}"] = mesh
+                scene.graph.update(frame_to=f"lid_{view}_{name}", frame_from=f"lid_{view}", matrix=np.eye(4), geometry=f"lid_{view}_{name}")
     return trimesh.exchange.gltf.export_glb(scene, include_normals=False)  # so edges are drawn sharp
+
+
+def _lid_parts(p, solids, art):
+    """One part of the lid, with its picture on the top of the first solid."""
+    flat, *rest = (to_mesh(solid) for solid in solids)
+    top = np.all(np.isclose(flat.triangles[:, :, 2], p.plate + p.lid_plate, atol=1e-4), axis=1)
+    face, body = _pick(flat, top), trimesh.util.concatenate([_pick(flat, ~top), *rest])
+    uv = face.vertices[:, :2] / (p.cols * p.tile, p.rows * p.tile) + 0.5
+    paint = PBRMaterial(name="lid picture", baseColorTexture=art.convert("RGB"), metallicFactor=0.0, roughnessFactor=1.0)
+    body.visual = TextureVisuals(material=LID)
+    return {"body": body, "face": trimesh.Trimesh(face.vertices, face.faces, process=False, visual=TextureVisuals(uv=uv, material=paint))}
 
 
 def _shift(x, y, z):

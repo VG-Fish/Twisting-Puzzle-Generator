@@ -98,6 +98,23 @@ For the exact middle on 8 × 8, use a size of 0.5 and a pull of 5. Only the firs
 example paintings it covered most of the large one's face. With the default pull, one picture in four sometimes
 came close to the middle and left the face whole.
 
+**A lid for one large and one small** (`"lid": "frame"`, off by default) hides the stray pieces, so both pictures show
+whole. Choose it under **Lid, if one is small**. The small picture then goes exactly in the middle, and the lid has two parts:
+
+- The **plug** covers the middle tiles and completes the large picture.
+- The **frame** covers all the other tiles in the other view, with a pattern of small copies of the small picture. The small
+  picture shows through its window. Its rim also hides the lugs at the edges.
+
+Both lie on the closed puzzle and come off to twist it. The 3D viewer shows them, and the **Lid** box switches them off.
+Each candidate keeps its lid's pictures as `lid-a.png` and `lid-b.png`.
+
+- It needs at least 3 rows and 3 columns, and the touch-up at 0. The size of the small picture is rounded to what fits
+  exactly in the middle, which is 4 × 4 tiles on 8 × 8 with the default size.
+- Crops never reach past the edges of your pictures. Each candidate in a batch uses another crop of the large one.
+- Scores say little here, because each view shows your picture as it is.
+- The solids are in `core/lid.py`. They fit the closed puzzle in both views in the tests, but there are no print files for
+  them yet, and nothing holds the plug in place yet. The paper proof has the tiles only.
+
 **Both the same size, side by side** (`"own": "keep"`):
 
 1. **Placing** (`generate/fit.py`, about a second). It tries many sizes and positions of both pictures. It keeps a

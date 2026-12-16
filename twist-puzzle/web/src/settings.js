@@ -14,6 +14,7 @@ export const GROUPS = [
     "picture.own": { label: "With two pictures of your own", spoken: "how your two pictures are used", choices: {
       inset: "One large, one small", keep: "Both the same size, side by side", redraw: "Paint a new picture like them" } },
     "picture.smaller": { label: "If one is small, it is", spoken: "which picture is small", choices: { a: "Character A", b: "Character B" } },
+    "picture.lid": { label: "Lid, if one is small", spoken: "the lid", choices: { none: "No lid", frame: "Centre plug and pattern frame" } },
   } },
   { place: "make-settings", fields: {
     "making.batch": { label: "Pictures in a batch", ...whole },
@@ -43,13 +44,17 @@ export const GROUPS = [
     "puzzle.head_height": { label: "Pin head height", ...mm },
     "puzzle.head_clearance": { label: "Space around the head", ...mm },
   } },
+  { title: "Lid", advanced: true, fields: {
+    "puzzle.lid_plate": { label: "Lid thickness", ...mm },
+    "puzzle.lid_play": { label: "Space around the lid", ...mm },
+  } },
   { title: "Making the picture", advanced: true, fields: {
     "picture.avoid": { label: "Things to avoid", ...words },
     "picture.model": { label: "Image model", ...words, line: true },
     "picture.size": { label: "Working size", unit: "px", ...whole, step: 8 },
     "picture.balance": { label: "Share of the work for A", step: 0.05 },
     "picture.inset_size": { label: "Size of the small picture, as a share of the puzzle", step: 0.05 },
-    "picture.centred": { label: "Pull of the small picture to the middle", step: 0.1 },
+    "picture.centred": { label: "Pull of the small picture to the middle, without a lid", spoken: "pull of the small picture to the middle", step: 0.1 },
     "picture.apart": { label: "Space between own pictures of the same size", step: 0.5 },
     "picture.touch_up": { label: "Touch-up of own pictures, not redrawn", step: 0.05 },
     "picture.evenness": { label: "Colour matching, own pictures of the same size or redrawn", step: 0.1 },

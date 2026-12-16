@@ -176,7 +176,7 @@ test("half-typed settings survive adding a picture, and undo takes the pictures 
 // the maroon is from the middle of the puzzle, where 1 is the edge.
 const seen = async () => JSON.parse(await page.run(`(() => {
   let map;
-  viewer.model.traverse((node) => { if (node.name.endsWith("_face")) map ??= node.material.map; });
+  viewer.model.traverse((node) => { if (/^tile_.*_face$/.test(node.name)) map ??= node.material.map; });
   const n = 240, paint = Object.assign(document.createElement("canvas"), { width: n, height: n }).getContext("2d");
   paint.drawImage(map.image, 0, 0, n, n);
   const { data } = paint.getImageData(0, 0, n, n), near = (at, colour) => colour.every((v, c) => Math.abs(data[at + c] - v) < 45);
@@ -272,6 +272,36 @@ test("the note suggests more tiles on a small grid only", async () => {
   await page.type("puzzle-cols", 4);
   await grid(4, 4);
   await says("fit-note", more);
+});
+
+test("a lid covers the leftover pieces in both views, and comes off to twist", async () => {
+  const shows = () => page.run("JSON.stringify(Object.fromEntries(viewer.lids.map(({ node, view }) => [view, node.visible])))").then(JSON.parse);
+  const at = (degrees) => page.run(`(() => { const box = document.getElementById("twist"); box.value = ${degrees}; box.dispatchEvent(new Event("input")); })()`);
+  assert.equal(await picks("picture-lid"), "No lid / Centre plug and pattern frame");
+  assert.equal(await page.run("viewer.lids.length + ' ' + document.getElementById('lid-box').hidden"), "0 true");
+  await at(0);
+  await built(() => page.type("picture-lid", "frame"));
+  await says("fit-note", "The plug covers the middle 2 × 2 tiles before the twist, and the frame covers all the others after it.");
+  await says("sizes", "211 × 211 mm with its frame");
+  assert.ok(!(await page.run("document.getElementById('lid-box').hidden")));
+  assert.deepEqual(await shows(), { a: true, b: false });
+  for (const [degrees, a, b] of [[4, true, false], [8, false, false], [45, false, false], [86, false, true], [90, false, true], [0, true, false]]) {
+    await at(degrees);
+    assert.deepEqual(await shows(), { a, b }, `${degrees} degrees`);
+  }
+  await page.click("#lid");
+  assert.deepEqual(await shows(), { a: false, b: false });
+  await page.click("#lid");
+  assert.deepEqual(await shows(), { a: true, b: false });
+  await built(() => page.type("picture-smaller", "a"));
+  await says("fit-note", "The plug covers the middle 2 × 2 tiles after the twist, and the frame covers all the others before it.");
+  await page.type("picture-touch_up", 0.2);
+  await says("picture-touch_up-wrong", "Set the touch-up to 0");
+  await page.type("picture-touch_up", 0);
+  await built(() => page.type("picture-smaller", "b"));
+  await built(() => page.type("picture-lid", "none"));
+  assert.equal(await page.run("viewer.lids.length + ' ' + document.getElementById('lid-box').hidden"), "0 true");
+  await says("fit-note", "The large picture keeps about");
 });
 
 test("a run with one large and one small picture is listed, and its settings come back", async () => {

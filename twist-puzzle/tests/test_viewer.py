@@ -61,11 +61,32 @@ def add_candidate(project, seed, score=None, config=Config()):
         (folder / "score.json").write_text(json.dumps({"a": score, "b": score + 1, "worst": score}))
 
 
+def lid_pictures():
+    """A plug for view A and a frame for view B, with pictures of their own, so it shows when one is out of place."""
+    inside = np.zeros((512, 512), bool)
+    inside[128:384, 128:384] = True
+    plain = np.asarray(busy_picture())
+    return {view: Image.fromarray(np.dstack([picture * where[..., None], where * np.uint8(255)]).astype(np.uint8))
+            for view, picture, where in (("a", plain[::-1, ::-1], inside), ("b", 255 - plain[:, ::-1], ~inside))}
+
+
+def with_lid(view):
+    """What a candidate with those on it should look like."""
+    under = np.asarray(busy_picture())
+    seen = Image.fromarray(under if view == "a" else twist(under, 4, 4))
+    cover = lid_pictures()[view]
+    seen.paste(cover, mask=cover.getchannel("A"))
+    return seen
+
+
 @pytest.fixture(scope="module")
 def run(tmp_path_factory):
     project, out = tmp_path_factory.mktemp("project"), tmp_path_factory.mktemp("pictures")
     save(Config(), project / "config.json")
     add_candidate(project, 7)
+    add_candidate(project, 6, config=Config(picture=Picture(image_a="0123456789abcdef.png", image_b="fedcba9876543210.png", lid="frame")))
+    for view, cover in lid_pictures().items():
+        cover.save(project / "candidates" / "6" / f"lid-{view}.png")
     return use_page("viewer.browser.js", project, OUT=str(out)), out
 
 
@@ -134,11 +155,17 @@ def test_using_the_viewer(run):
 @pytest.mark.parametrize("degrees", [0, 90])
 def test_the_closed_views_match_the_twist(run, name, picture, grid, degrees):
     """What is on screen at 0 and 90 degrees, tile by tile, against core/twist.py."""
-    _, out = run
-    rows, cols = grid
     want = np.asarray(picture.convert("RGB"))
-    if degrees:
-        want = twist(want, rows, cols)
+    compare(run[1], name, grid, degrees, twist(want, *grid) if degrees else want)
+
+
+@pytest.mark.parametrize("view, degrees", [("a", 0), ("b", 90)])
+def test_the_lid_covers_the_right_tiles_in_each_view(run, view, degrees):
+    compare(run[1], "lid-4x4", (4, 4), degrees, np.asarray(with_lid(view)))
+
+
+def compare(out, name, grid, degrees, want):
+    rows, cols = grid
     place = json.loads((out / f"{name}-{degrees}.json").read_text())
     assert (place["rows"], place["cols"]) == grid
     (left, top), (right, bottom) = place["from"], place["to"]
