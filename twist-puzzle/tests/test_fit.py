@@ -80,6 +80,54 @@ def test_lifting_contrast_treats_both_views_the_same():
     assert np.allclose(fit.lift(dull, 0), dull, atol=1e-5)
 
 
+def busy(seed, size=(400, 400), centre=(200, 200), radius=110):
+    """A subject full of detail on a plain background."""
+    speckles = np.random.default_rng(seed).integers(0, 255, (size[1] // 8, size[0] // 8, 3), np.uint8)
+    image = Image.new("RGB", size, "ivory")
+    mask = blob(size, centre, radius, "white", "black").convert("L")
+    image.paste(Image.fromarray(speckles).resize(size, Image.Resampling.NEAREST), (0, 0), mask)
+    return image
+
+
+def joined(apart, balance=0.5, grid=(4, 4)):
+    found = fit.fit(busy(1), busy(2), *grid, 64, evenness=0, apart=apart)
+    a, b = fit.pixels(found.a), fit.pixels(found.b)
+    owner, kept = fit.share_out(a, b, *grid, balance)
+    return a, b, owner, kept, fit.join(a, b, owner, *grid)
+
+
+def test_placing_the_pictures_apart_keeps_more_of_both():
+    together, apart = (min(joined(n)[3]) for n in (0, 6))
+    assert apart > 0.8 and apart > together + 0.1
+
+
+@pytest.mark.parametrize("apart", [0, 4])
+def test_both_pictures_keep_the_same_share_unless_told_otherwise(apart):
+    a, b = joined(apart)[3]
+    assert 0 < a <= 1 and a == pytest.approx(b, abs=0.02)
+    a, b = joined(apart, balance=0.7)[3]
+    assert a > b
+
+
+@pytest.mark.parametrize("grid", [(4, 4), (3, 5)])
+def test_each_patch_shows_one_picture_exactly(grid):
+    """Nothing is averaged: away from the borders between patches, a view is its own picture untouched."""
+    a, b, owner, _, sheet = joined(4, grid=grid)
+    assert owner.min() >= 0 and owner.max() <= 1
+    assert np.allclose(fit.join(a, b, np.ones_like(owner), *grid), a, atol=1e-3)
+    assert np.allclose(twist(fit.join(a, b, np.zeros_like(owner), *grid), *grid), b, atol=1e-3)
+    mine = owner[..., 0] > 0.999
+    off = np.abs(sheet - a).mean(2)
+    assert mine.mean() > 0.2 and np.median(off[mine]) < 0.02 < off[~mine].mean()
+
+
+@pytest.mark.parametrize("one, two", [("black", "black"), ("white", "navy")])
+def test_joining_blank_pictures_does_not_break_anything(one, two):
+    a, b = (fit.pixels(Image.new("RGB", (128, 128), c)) for c in (one, two))
+    owner, kept = fit.share_out(a, b, 4, 4)
+    assert np.isfinite(owner).all() and np.isfinite(kept).all() and np.isfinite(fit.join(a, b, owner, 4, 4)).all()
+
+
 @pytest.mark.parametrize("picture", [np.zeros((200, 200, 3)), np.full((200, 200, 3), 255), np.full((200, 200, 3), 128)])
 def test_a_blank_picture_does_not_break_anything(picture):
     blank = Image.fromarray(picture.astype(np.uint8))

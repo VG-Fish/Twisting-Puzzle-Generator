@@ -6,6 +6,7 @@
     uv run --group generate python -m generate.run --estimate     # only time it
 """
 import argparse
+import math
 import random
 import time
 from dataclasses import replace
@@ -37,6 +38,8 @@ class Candidate:
 
     def __init__(self, config, seed, model, given=None):
         self.config, self.picture, self.puzzle = config, config.picture, config.puzzle
+        if self.picture.keeps:  # one step does it all
+            self.picture = replace(self.picture, rough_steps=0, rounds=1, clean_up="together")
         self.seed, self.model = seed, model
         px = self.picture.tile_px(self.puzzle)
         self.canvas = Canvas(self.puzzle.rows * px, self.puzzle.cols * px, seed).to(model.device)
@@ -71,6 +74,10 @@ class Candidate:
         return {"a": a, "b": twist(a, self.puzzle.rows, self.puzzle.cols)}
 
     def step(self):
+        if self.picture.keeps:
+            self.shared = self.join_given()
+            self.done += 1
+            return
         if self.done == 0 and self.given:
             self.start_from_given()
         if self.done < self.picture.rough_steps:
@@ -82,6 +89,22 @@ class Candidate:
                 self.repaint()
             self.learn(self.clean_loss())
         self.done += 1
+
+    def join_given(self):
+        """The two given pictures joined patch by patch, then each view lightly repainted on its own. Every
+        patch is taken from its owner's repaint: averaging the two would smear the detail away."""
+        p, grid = self.picture, (self.puzzle.rows, self.puzzle.cols)
+        a, b = (to_array(self.given[v]) for v in "ab")
+        owner, _ = fit.share_out(a, b, *grid, p.balance)
+        sheet = fit.join(a, b, owner, *grid)
+        if p.touch_up:
+            views = {"a": sheet, "b": reference_twist(sheet, *grid)}
+            steps = max(p.clean_steps, math.ceil(1.01 / p.touch_up))  # enough for at least one to be used
+            a, b = (to_array(self.model.repaint(
+                to_tensor(views[v]).to(self.model.device), self.prompts[v], self.avoid, p.touch_up, p.clean_guidance, steps,
+                seed=self.seed * 1000 + (v == "b"))) for v in "ab")
+            sheet = fit.join(a, b, owner, *grid)
+        return to_tensor(sheet).to(self.model.device)
 
     def mixed(self):
         """Both given pictures averaged into one sheet. With only one, the sheet is that one."""
@@ -133,10 +156,11 @@ class Candidate:
         return sum(2 * share[v] * match_loss(views[v], self.targets[v]) for v in "ab")
 
     def final(self):
-        """Both finished views. Averaging two given pictures costs contrast, so that is brought back first."""
+        """Both finished views. Averaging two given pictures costs contrast, so that is brought back first.
+        Joining them doesn't, so then the colours are left alone."""
         with torch.no_grad():
             a = np.asarray(to_image(self.views()["a"]))
-        if self.given:
+        if self.given and not self.picture.keeps:
             a = np.asarray(fit.to_image(fit.lift(a.astype(np.float32) / 255, self.picture.contrast)))
         return Image.fromarray(a), Image.fromarray(reference_twist(a, self.puzzle.rows, self.puzzle.cols))
 
@@ -151,6 +175,14 @@ class Candidate:
         self.rng.set_state(state["rng"])
         self.shared = None if state["shared"] is None else state["shared"].to(self.model.device)
         self.targets = state["targets"] and {v: t.to(self.model.device) for v, t in state["targets"].items()}
+
+
+def to_tensor(array):
+    return torch.from_numpy(np.ascontiguousarray(array, np.float32)).permute(2, 0, 1)[None]
+
+
+def to_array(pixels):
+    return pixels[0].detach().float().cpu().clamp(0, 1).permute(1, 2, 0).numpy()
 
 
 def to_image(pixels):
@@ -190,7 +222,7 @@ def given_pictures(folder):
     for view in "ab":
         if (Path(folder) / f"given-{view}.png").exists():
             with Image.open(Path(folder) / f"given-{view}.png") as file:
-                found[view] = torch.from_numpy(fit.pixels(file)).permute(2, 0, 1)[None]
+                found[view] = to_tensor(fit.pixels(file))
     return found
 
 
@@ -245,6 +277,9 @@ def estimate(config, model, steps=20):
         sync()
         return (time.perf_counter() - start) / times
 
+    if p.keeps:
+        c.given = {v: pixels.detach() for v, pixels in c.views().items()}
+        return {"rough-in": 0, "clean-up": timed(c.join_given, 1) if p.touch_up else 0}
     rough = timed(lambda: c.learn(c.rough_loss()), steps) if p.rough_steps else 0
     if rough and (p.image_a or p.image_b):  # the given pictures are copied onto the canvas first
         rough += timed(lambda: c.learn(c.canvas().square().mean()), steps) * PAINT_STEPS / p.rough_steps
@@ -295,8 +330,8 @@ def main(argv=None):
             except (FileExistsError, ValueError) as e:
                 raise SystemExit(str(e)) from None
 
-    from generate.model import Model  # slow to import, so only once everything else is fine
-    model = Model(config.picture.model)
+    from generate.model import painter  # slow to import, so only once everything else is fine
+    model = painter(config.picture)
     if args.resume is None:
         parts = estimate(config, model)
         print(f"One candidate takes about {minutes(sum(parts.values()))}: "

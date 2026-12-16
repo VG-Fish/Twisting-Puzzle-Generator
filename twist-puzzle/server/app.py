@@ -71,38 +71,53 @@ def create_app(project, page=PAGE):
         if found:
             raise HTTPException(422, " ".join(p["message"] for p in found))
 
-    def look(config):
-        """Every candidate, and whether these settings have made it outdated."""
-        out = []
-        for folder in candidates.iterdir() if candidates.is_dir() else ():
-            if not re.fullmatch(r"\d{1,18}", folder.name) or not folder.is_dir():
-                continue
-            entry = {"seed": int(folder.name), "finished": (folder / "a.png").exists() and (folder / "b.png").exists(), "score": None}
+    def history(config):
+        """Every candidate, whether these settings have made it outdated, and the runs they came from, newest first.
+
+        Nothing writes runs down. The pictures of one have numbers in a row and the very same settings, which also
+        holds for pictures made before the app showed runs."""
+        out, runs, before = [], [], None
+        folders = [f for f in candidates.iterdir() if re.fullmatch(r"\d{1,18}", f.name) and f.is_dir()] if candidates.is_dir() else []
+        for folder in sorted(folders, key=lambda f: int(f.name)):
+            files = [folder / name for name in ("a.png", "b.png", "config.json")]
+            entry = {"seed": int(folder.name), "finished": all(f.exists() for f in files[:2]), "score": None}
             try:
                 found = json.loads((folder / "score.json").read_text(encoding="utf-8"))
                 entry["score"] = {name: float(found[name]) for name in ("a", "b", "worst")}
             except (OSError, ValueError, KeyError, TypeError):
                 pass
             try:
-                names = changed(load(folder / "config.json"), config)
+                then = load(folder / "config.json")
+                names = changed(then, config)
                 entry |= {"changed": names, "fits": not {"puzzle.rows", "puzzle.cols"} & set(names)}
             except (ValueError, OSError):
+                then = None
                 entry |= {"changed": [], "fits": False, "error": "Its settings can't be read."}
-            out.append(entry)
-        return sorted(out, key=lambda entry: entry["seed"])
+            made = min((f.stat().st_mtime for f in files if f.exists()), default=folder.stat().st_mtime)
+            if then is None or before != (entry["seed"] - 1, then):
+                runs.append({"first": entry["seed"], "made": made, "config": then and asdict(then)})
+            runs[-1]["made"] = min(made, runs[-1]["made"])
+            out.append(entry | {"run": runs[-1]["first"]})
+            before = entry["seed"], then
+        return {"candidates": out, "runs": sorted(runs, key=lambda run: (run["made"], run["first"]), reverse=True)}
+
+    def look(config):
+        return history(config)["candidates"]
 
     @lru_cache(maxsize=8)
     def mix(config):
         return inputs.mixed(config, project)
 
     def mine(config):
-        """The owner's two pictures combined, and their agreement. Takes about a second the first time."""
+        """The owner's two pictures combined, and how well they go together. Takes about a second the first time."""
         p = config.picture
         refuse([x for x in problems(config) if {"puzzle.rows", "puzzle.cols", "picture.size", "picture.image_a", "picture.image_b",
-                                                "picture.evenness", "picture.contrast", "picture.balance"} & set(x["settings"])])
+                                                "picture.evenness", "picture.contrast", "picture.balance", "picture.own",
+                                                "picture.apart"} & set(x["settings"])])
         try:  # only what matters to the result, so changing anything else uses the remembered one
             return mix(Config(Puzzle(rows=config.puzzle.rows, cols=config.puzzle.cols), Picture(
-                image_a=p.image_a, image_b=p.image_b, size=p.size, balance=p.balance, evenness=p.evenness, contrast=p.contrast)))
+                image_a=p.image_a, image_b=p.image_b, size=p.size, balance=p.balance, evenness=p.evenness, contrast=p.contrast,
+                own=p.own, apart=p.apart)))
         except ValueError as e:
             raise HTTPException(409, str(e)) from None
 
@@ -160,10 +175,11 @@ def create_app(project, page=PAGE):
 
     def describe():
         config, version = current()
-        found = look(config)
+        past = history(config)
+        found = past["candidates"]
         names = sorted(f.stem for f in presets.glob("*.json") if PRESET_NAME.fullmatch(f.stem)) if presets.is_dir() else []
         return {"name": project.name, "config": asdict(config), "version": version, "defaults": asdict(Config()),
-                "problems": problems(config), "candidates": found, "chosen": chosen(found), "show": best(found), "presets": names, "batch": making()}
+                "problems": problems(config), **past, "chosen": chosen(found), "show": best(found), "presets": names, "batch": making()}
 
     def preset_file(name):
         if not PRESET_NAME.fullmatch(name) or name != name.strip():
@@ -177,7 +193,7 @@ def create_app(project, page=PAGE):
     @app.post("/api/check")
     def check(body: dict = Body()):
         config = wanted(body)
-        return {"problems": problems(config), "candidates": look(config)}
+        return {"problems": problems(config), **history(config)}
 
     @app.post("/api/model")
     def model(body: dict = Body()):
@@ -210,7 +226,7 @@ def create_app(project, page=PAGE):
 
     @app.post("/api/fit")
     def fit(body: dict = Body()):
-        return {"agreement": round(mine(wanted(body))[1], 3)}
+        return {name: value and round(value, 3) for name, value in mine(wanted(body))[1].items()}
 
     @app.get("/api/batch")
     def get_batch():

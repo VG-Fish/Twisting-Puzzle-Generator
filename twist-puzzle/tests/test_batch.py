@@ -9,13 +9,14 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from PIL import Image
 
 torch = pytest.importorskip("torch")
 
 from core.config import Config, load, save
 from core.params import Puzzle
 from generate import batch, run, score
-from tests.test_generate import FakeModel, small
+from tests.test_generate import FakeModel, small, with_pictures
 
 
 class FakeJudge:
@@ -52,6 +53,24 @@ def test_a_batch_finishes_and_scores_every_candidate(project):
     for seed in seeds:
         marks = json.loads((project / "candidates" / str(seed) / "score.json").read_text())
         assert marks["worst"] == min(marks["a"], marks["b"])
+
+
+def test_kept_pictures_are_scored_against_themselves_not_the_words(project):
+    class LayoutJudge(FakeJudge):
+        def picture(self, image):
+            return torch.nn.functional.normalize(torch.from_numpy(np.asarray(image, np.float32).ravel() - 128), dim=0)
+
+        def words(self, text):
+            raise AssertionError("The words shouldn't matter here.")
+
+    save(with_pictures(project, own="keep", touch_up=0.0), project / "config.json")
+    seed, = batch.plan(project, 1)
+    assert batch.run_batch(project, [seed], Tidy(), LayoutJudge(), quiet) == {}
+    folder = project / "candidates" / str(seed)
+    marks = json.loads((folder / "score.json").read_text())
+    look = lambda name: LayoutJudge().picture(Image.open(folder / name).convert("RGB"))
+    assert marks["against"] == "pictures"
+    assert marks["a"] == pytest.approx(100 * float(look("a.png") @ look("given-a.png") - look("a.png") @ look("given-b.png")), abs=0.01)
 
 
 def test_the_whole_batch_keeps_the_settings_it_started_with(project):

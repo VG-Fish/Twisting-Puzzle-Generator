@@ -34,6 +34,14 @@ class Picture:
     evenness: float = 0.7         # how far the colours of those pictures are brought together first
     contrast: float = 1.0         # how much contrast is brought back at the end, only with own pictures
     strength_own: float = 0.65    # used in place of strength_start with own pictures; higher shows both at once
+    own: str = "keep"             # with two own pictures: "keep" changes them as little as possible, "redraw" paints a new one
+    apart: float = 5.0            # only for "keep": 0 lays the two over each other, 5 or more puts them side by side
+    touch_up: float = 0.0         # only for "keep": how freely the generator repaints at the end; 0 leaves it out
+
+    @property
+    def keeps(self):
+        """Whether the owner's two pictures are joined as they are, instead of painting a new one."""
+        return self.own == "keep" and bool(self.image_a and self.image_b)
 
     def text(self, view):
         prompt = self.prompt_a if view == "a" else self.prompt_b
@@ -69,6 +77,9 @@ class Picture:
         need(0 <= p.keep_noise <= 1, "The noise share must be from 0 to 1.", "keep_noise")
         need(all(0 < s <= 1 for s in (p.strength_start, p.strength_end, p.strength_own)), "Image-to-image strength must be above 0, up to 1.",
              "strength_start", "strength_end", "strength_own")
+        need(p.own in ("keep", "redraw"), 'Your own pictures can be used with "keep" or "redraw".', "own")
+        need(0 <= p.apart <= 10, "How far apart your pictures are placed must be from 0 to 10.", "apart")
+        need(p.touch_up == 0 or 0.05 <= p.touch_up <= 1, "The touch-up must be 0, or from 0.05 to 1.", "touch_up")
         return out
 
 
@@ -103,13 +114,14 @@ class Config:
 
 
 GROUPS = {"puzzle": Puzzle, "picture": Picture, "making": Making}
+OWN_ONLY = ("evenness", "contrast", "strength_own", "own", "apart", "touch_up")  # count only with own pictures
 
 
 def changed(then, now):
     """The settings that make a picture outdated: the grid, and everything about the picture."""
     names = ["puzzle.rows", "puzzle.cols"] + [f"picture.{f.name}" for f in fields(Picture)]
     if not any((c.picture.image_a, c.picture.image_b) != ("", "") for c in (then, now)):
-        names = [name for name in names if name not in ("picture.evenness", "picture.contrast", "picture.strength_own")]
+        names = [name for name in names if name.removeprefix("picture.") not in OWN_ONLY]
     return [name for name in names if attrgetter(name)(then) != attrgetter(name)(now)]
 
 

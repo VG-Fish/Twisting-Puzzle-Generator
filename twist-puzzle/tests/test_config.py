@@ -94,7 +94,7 @@ def test_values_that_cannot_be_saved_again_are_refused(tmp_path, text):
 
 def test_settings_for_own_pictures_only_count_when_there_are_some():
     then = Config()
-    for change in ({"evenness": 0.2}, {"contrast": 0.5}, {"strength_own": 0.9}):
+    for change in ({"evenness": 0.2}, {"contrast": 0.5}, {"strength_own": 0.9}, {"own": "redraw"}, {"apart": 1.0}, {"touch_up": 0.5}):
         assert changed(then, Config(picture=Picture(**change))) == []
         one, two = Picture(image_a="0123456789abcdef.png"), Picture(image_a="0123456789abcdef.png", **change)
         assert changed(Config(picture=one), Config(picture=two)) == [f"picture.{name}" for name in change]
@@ -104,9 +104,16 @@ def test_settings_for_own_pictures_only_count_when_there_are_some():
 
 @pytest.mark.parametrize("change, said", [
     (dict(evenness=1.1), "from 0 to 1"), (dict(contrast=-0.1), "from 0 to 1"), (dict(strength_own=0.0), "above 0"),
-    (dict(image_a="cat.png"), "in the app"), (dict(image_b="../../secret"), "in the app")])
+    (dict(own="copy"), '"keep" or "redraw"'), (dict(apart=-1.0), "from 0 to 10"), (dict(apart=11.0), "from 0 to 10"),
+    (dict(touch_up=0.01), "0.05 to 1"), (dict(touch_up=1.5), "0.05 to 1"), (dict(image_a="cat.png"), "in the app"), (dict(image_b="../../secret"), "in the app")])
 def test_bad_picture_settings_are_explained(change, said):
     assert any(said in problem for problem in Config(picture=Picture(**change)).problems())
+
+
+def test_pictures_are_only_kept_when_there_are_two():
+    one, two = "0123456789abcdef.png", "fedcba9876543210.png"
+    assert Picture(image_a=one, image_b=two).keeps
+    assert not any(p.keeps for p in (Picture(), Picture(image_a=one), Picture(image_a=one, image_b=two, own="redraw")))
 
 
 @pytest.mark.parametrize("change", [dict(batch=0), dict(batch=101), dict(paper="a5")])

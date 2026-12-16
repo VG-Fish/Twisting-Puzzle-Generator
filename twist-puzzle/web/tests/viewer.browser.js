@@ -79,9 +79,9 @@ test("a bad setting is explained beside it, blocks saving and keeps the last goo
 });
 
 test("a problem in a closed section opens it", async () => {
-  await page.run("document.querySelector('details').open = false");
+  await page.run("document.querySelector('#settings details').open = false");
   await page.type("puzzle-head", 5.5);
-  await page.until("document.querySelector('details').open && document.getElementById('puzzle-head-wrong').textContent.includes('1 mm wider')");
+  await page.until("document.querySelector('#settings details').open && document.getElementById('puzzle-head-wrong').textContent.includes('1 mm wider')");
   await page.click("#undo");
   await page.until("document.getElementById('puzzle-head-wrong').textContent === '' && document.getElementById('puzzle-head').value === '7'");
 });

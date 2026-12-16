@@ -1,8 +1,8 @@
 # Example pictures
 
 Two pairs of public-domain paintings to try in the app. Each pair has the same pose and a similar dark
-background, which is what the twist needs. These are reduced copies, downloaded on 15 December 2026. Nothing else
-about them was changed.
+background, which is what the twist needs. These are reduced copies, downloaded on 15 December 2026. The edge of
+the frame was trimmed off *Study of a Young Woman*. Nothing else about them was changed.
 
 | File | Painting | Source | Licence given there |
 | --- | --- | --- | --- |

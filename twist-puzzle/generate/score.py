@@ -49,14 +49,22 @@ def margins(judge, views, characters):
 
 
 def score(folder, judge):
-    """Score one finished candidate and write its score.json."""
+    """Score one finished candidate and write its score.json. If it was meant to keep the owner's two pictures,
+    each view is compared with those instead of the words."""
     folder, picture = Path(folder), load(Path(folder) / "config.json").picture
     views = {}
     for v in "ab":
         with Image.open(folder / f"{v}.png") as file:
             views[v] = file.convert("RGB")
-    found = margins(judge, views, {"a": judge.words(picture.prompt_a), "b": judge.words(picture.prompt_b)})
-    found |= {"worst": min(found.values()), "judge": JUDGE}
+    if picture.keeps:
+        characters = {}
+        for v in "ab":
+            with Image.open(folder / f"given-{v}.png") as file:
+                characters[v] = judge.picture(file)
+    else:
+        characters = {"a": judge.words(picture.prompt_a), "b": judge.words(picture.prompt_b)}
+    found = margins(judge, views, characters)
+    found |= {"worst": min(found.values()), "judge": JUDGE, "against": "pictures" if picture.keeps else "words"}
     write(folder / "score.json", lambda f: f.write_text(json.dumps(found) + "\n"))
     return found
 

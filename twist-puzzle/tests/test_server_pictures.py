@@ -72,7 +72,10 @@ def test_nothing_else_can_be_fetched_as_a_picture(web, name):
 
 def test_both_pictures_can_be_seen_on_the_puzzle_without_the_generator(web, pair):
     fit = web.post("/api/fit", json={"config": settings(**pair)})
-    assert fit.status_code == 200 and -1 <= fit.json()["agreement"] <= 1
+    assert fit.status_code == 200 and -1 <= fit.json()["agreement"] <= 1 and 0 < fit.json()["kept"] <= 1
+    redrawn = web.post("/api/fit", json={"config": settings(**pair, own="redraw")})
+    assert redrawn.status_code == 200 and redrawn.json()["kept"] is None
+    assert model(web, settings(**pair), candidate="mine").content != model(web, settings(**pair, own="redraw"), candidate="mine").content
     assert model(web, settings(**pair), candidate="mine").content[:4] == b"glTF"
     assert model(web, settings(**pair, rows=3, cols=5), candidate="mine").status_code == 200
     assert model(web, settings(**pair), candidate="mine").content != model(web, settings(**pair)).content
@@ -85,6 +88,7 @@ def test_the_mix_needs_both_pictures(web, pair):
     lost = model(web, settings(image_a=pair["image_a"], image_b="0123456789abcdef.png"), candidate="mine")
     assert lost.status_code == 409 and "Add it again" in lost.json()["detail"]
     assert model(web, settings(**pair, evenness=7), candidate="mine").status_code == 422
+    assert model(web, settings(**pair, apart=99), candidate="mine").status_code == 422
 
 
 def test_the_mix_cannot_be_chosen_as_the_final_picture(web):

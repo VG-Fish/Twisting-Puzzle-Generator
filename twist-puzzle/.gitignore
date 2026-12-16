@@ -4,5 +4,6 @@ __pycache__/
 .DS_Store
 node_modules/
 projects/
+candidates/
 exports/
 web/dist/

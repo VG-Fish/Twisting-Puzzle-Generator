@@ -3,7 +3,11 @@
 Every tile shows one image and only turns, so a tile of A and the same tile of B (turned back) have to
 pass for each other. This tries every zoom and position of both pictures and keeps the pair that agrees
 best without cutting the subjects off, then evens out their colours. It needs no image model.
+
+It can also join the two as they are: each patch of the sheet shows one of the pictures, untouched, and
+they are placed so that the important parts of one fall where the other has little to show.
 """
+from functools import lru_cache
 from typing import NamedTuple
 
 import numpy as np
@@ -82,6 +86,32 @@ def subject(image):
     return np.asarray(found.filter(ImageFilter.GaussianBlur(max(image.size) / 40)), np.float32) / 255
 
 
+@lru_cache(maxsize=32)
+def _spread(n, sigma):
+    """What each of n pixels in a row takes from the others when blurred."""
+    reach = int(4 * sigma) + 1
+    steps = np.arange(-reach, reach + 1)
+    share = np.exp(-(steps**2) / (2 * sigma**2))
+    out = np.zeros((n, n), np.float32)
+    for step, part in zip(steps, share / share.sum()):
+        np.add.at(out, (np.arange(n), np.clip(np.arange(n) + step, 0, n - 1)), part)
+    return out
+
+
+def blur(p, sigma):
+    """A soft copy. Pillow only blurs whole-number colours, which would leave steps in the result."""
+    h, w, c = p.shape
+    p = (_spread(h, sigma) @ p.reshape(h, w * c)).reshape(h, w, c)
+    return np.einsum("ij,hjc->hic", _spread(w, sigma), p, optimize=True)
+
+
+def importance(image):
+    """How much is lost if a pixel goes: fine detail, counting most on the subject."""
+    p = pixels(image)
+    fine = np.sqrt(((p - blur(p, max(image.size) / 64)) ** 2).sum(2))
+    return fine * (0.15 + subject(image))
+
+
 def crop(image, window, size):
     """What a window shows, at this size."""
     wide, w, h = extended(image), image.width, image.height
@@ -109,7 +139,8 @@ def cell(rows, cols):
 
 
 def look(image, rows, cols, back):
-    """For every window: its picture as one normalised row of numbers, and how good a crop it is."""
+    """For every window: its picture as one normalised row of numbers, how good a crop it is, and where its
+    important parts are."""
     image = image.copy()
     image.thumbnail((THUMB, THUMB))
     stands_out = subject(image)
@@ -117,7 +148,8 @@ def look(image, rows, cols, back):
     wide = extended(image)
     mask = Image.fromarray(np.pad(stands_out, [(round(n * MARGIN),) * 2 for n in stands_out.shape]))
     size, w, h = (cols * cell(rows, cols), rows * cell(rows, cols)), image.width, image.height
-    crops, views, worth = list(windows(image, rows, cols)), [], []
+    matters = Image.fromarray(np.pad(importance(image), [(round(n * MARGIN),) * 2 for n in stands_out.shape]).astype(np.float32))
+    crops, views, worth, parts = list(windows(image, rows, cols)), [], [], []
     order = np.arange(size[0] * size[1]).reshape(size[1], size[0], 1)
     order = (twist(order, rows, cols, back=True) if back else order).ravel()  # where each turned-back pixel comes from
     for c in crops:
@@ -126,6 +158,8 @@ def look(image, rows, cols, back):
         view = (pixels(wide.resize(size, Image.Resampling.BOX, box)) @ TO_TONE.T).reshape(-1, 3)[order]
         view = (view - view.mean(0)).ravel()
         views.append(view / (np.linalg.norm(view) + 1e-3))
+        part = np.asarray(matters.resize(size, Image.Resampling.BOX, box)).ravel()[order]
+        parts.append(np.sqrt(part / (part.sum() + 1e-6)))
         seen = np.asarray(mask.resize(size, Image.Resampling.BOX, box))
         area = (box[2] - box[0]) * (box[3] - box[1])
         kept = seen.mean() * area / total                        # share of the subject inside the crop
@@ -135,14 +169,15 @@ def look(image, rows, cols, back):
         across = abs((seen.sum(0) @ np.linspace(-1, 1, size[0])) / weight)  # 0 is centred, 1 is at the edge
         down = abs((seen.sum(1) @ np.linspace(-1, 1, size[1])) / weight)
         worth.append(0.9 * min(kept, 1) + 0.8 * min(seen.mean(), 0.5) - 2.0 * empty - 0.5 * across - 0.25 * down)
-    return crops, np.array(views, np.float32), np.array(worth, np.float32)
+    return crops, np.array(views, np.float32), np.array(worth, np.float32), np.array(parts, np.float32)
 
 
-def best_crops(a, b, rows, cols, choice=0):
-    """The pair of crops that agree best. A higher choice gives the next best that is clearly different."""
-    crops_a, views_a, worth_a = look(a, rows, cols, back=False)
-    crops_b, views_b, worth_b = look(b, rows, cols, back=True)
-    score = views_a @ views_b.T + worth_a[:, None] + worth_b[None]
+def best_crops(a, b, rows, cols, choice=0, apart=0.0):
+    """The pair of crops that agree best. A higher choice gives the next best that is clearly different.
+    The higher apart is, the more it counts against a pair that their important parts share places."""
+    crops_a, views_a, worth_a, parts_a = look(a, rows, cols, back=False)
+    crops_b, views_b, worth_b, parts_b = look(b, rows, cols, back=True)
+    score = views_a @ views_b.T + worth_a[:, None] + worth_b[None] - apart * (parts_a @ parts_b.T)
     for _ in range(choice):
         i, j = np.unravel_index(score.argmax(), score.shape)
         close = lambda crops, n: np.abs(np.array(crops) - np.array(crops[n])).max(1) < 0.08
@@ -176,10 +211,10 @@ def to_image(p):
     return Image.fromarray((np.clip(p, 0, 1) * 255).round().astype(np.uint8))
 
 
-def fit(a, b, rows, cols, px, evenness=0.7, choice=0):
+def fit(a, b, rows, cols, px, evenness=0.7, choice=0, apart=0.0):
     """Scale, place and tone two pictures for a sheet of rows x cols tiles, px pixels each."""
     size = (cols * px, rows * px)
-    crops = best_crops(a, b, rows, cols, choice)
+    crops = best_crops(a, b, rows, cols, choice, apart)
     one, two = (pixels(crop(image, window, size)) for image, window in zip((a, b), crops))
     one, two = even_out(one, two, rows, cols, evenness)
     return Fit(to_image(one), to_image(two), agreement(one, two, rows, cols), crops)
@@ -187,13 +222,40 @@ def fit(a, b, rows, cols, px, evenness=0.7, choice=0):
 
 def fit_one(image, rows, cols, px):
     """The best crop of a single picture."""
-    crops, _, worth = look(image, rows, cols, back=False)
+    crops, _, worth, _ = look(image, rows, cols, back=False)
     return crop(image, crops[int(worth.argmax())], (cols * px, rows * px))
 
 
 def blend(a, b, rows, cols, balance=0.5):
     """The plain average of two fitted pictures, as view A: the sheet with no generator."""
     return to_image(balance * pixels(a) + (1 - balance) * twist(pixels(b), rows, cols, back=True))
+
+
+def share_out(a, b, rows, cols, balance=0.5):
+    """Who owns each pixel of the sheet, from 0 (B) to 1 (A), in patches about a tenth of a tile across. Each
+    patch goes to the picture that would lose more without it. Also how much of its important detail each keeps."""
+    reach = a.shape[0] / rows / 10
+    one, two = (blur(importance(to_image(p))[..., None], reach) for p in (a, b))
+    one, two = (x / (x.mean() + 1e-6) + 1e-4 for x in (one, twist(two, rows, cols, back=True)))
+    low, high = -8.0, 8.0  # how far the choice leans towards A, moved until both keep their share
+    for _ in range(40):
+        lean = (low + high) / 2
+        owner = 1 / (1 + np.exp(-np.clip(6 * (np.log(one / two) + lean), -50, 50)))
+        kept = float((one * owner).sum() / one.sum()), float((two * (1 - owner)).sum() / two.sum())
+        low, high = (lean, high) if kept[0] * (1 - balance) < kept[1] * balance else (low, lean)
+    return owner.astype(np.float32), kept
+
+
+def join(a, b, owner, rows, cols):
+    """One sheet, as view A, with each patch from its owner. Fine detail changes over sharply and broad
+    tones gradually, so there are no hard outlines and nothing shows through."""
+    softer, out = (1, 2, 4, 8, 16), 0
+    for n, sigma in enumerate((*softer, None)):
+        one, two = (p if sigma is None else p - blur(p, sigma) for p in (a, b))  # this level of detail
+        mine = blur(owner, softer[min(n, len(softer) - 1)]) if n else owner
+        out = out + mine * one + (1 - mine) * twist(two, rows, cols, back=True)
+        a, b = a - one, b - two
+    return np.clip(out, 0, 1).astype(np.float32)
 
 
 def lift(sheet, amount=1.0):

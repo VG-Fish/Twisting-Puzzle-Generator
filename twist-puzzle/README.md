@@ -11,8 +11,8 @@ printed yet.
 ```sh
 uv run python -m export.print3d hinge-test                      # writes projects/default/exports/
 uv run python -m export.print3d hinge-test --set pin_slack=0.4  # same, with a setting changed
-uv run pytest                                                   # about 4 minutes
-uv run pytest --ignore tests/test_motion.py                     # about a second, skips the twist simulation
+uv run pytest                                                   # about 8 minutes
+uv run pytest --ignore tests/test_motion.py                     # skips the twist simulation
 ```
 
 ## The viewer
@@ -35,7 +35,9 @@ Work down the panel on the right:
    open it again, and eight pictures can use more than a full battery. The app warns you if a batch is running on
    battery.
    **Stop** and **Carry on** lose at most a few minutes of work.
-3. **Pick a picture.** Best score first. Clicking one only shows it; **Use no. 7** chooses it (`chosen.json`).
+3. **Pick a picture.** Every run so far is listed, newest first, with its best picture first. Click a run to open it
+   and a picture to see it in 3D. Nothing is chosen until you press **Use no. 7** (`chosen.json`). A picture made on
+   another grid is shown on its own grid, and **Go back to these settings** brings back what its run was made with.
 4. **Paper proof** writes a PDF at exact size, to cut out and turn by hand.
 
 Tests: `uv run pytest tests/test_viewer.py` uses the page in an invisible Chrome and compares what is on screen
@@ -70,15 +72,34 @@ pick.
 
 Add one or two pictures in the app (PNG, JPEG, HEIC and most other kinds). Each is copied into `inputs/`.
 
-1. **Fitting** (`generate/fit.py`, about a second). It tries many sizes and positions of both pictures, and keeps the
-   pair whose tiles agree best without cutting the characters off. Then it brings their colours together. The app
-   shows the result on the puzzle straight away and says how well the two agree.
-2. **Making them one picture** (the generator). The rough-in starts from both fitted pictures, and the clean-up then
-   repaints both views together. Each candidate in a batch uses one of the four best ways to fit the pictures.
+With two pictures, **With two pictures of your own** decides what happens next.
 
-The generator follows the descriptions and the style too, so they have to suit the pictures. The result is a new
-picture of the same characters, not a copy: staying closer to the originals makes both show at once. Characters in
-similar poses on plain backgrounds work best.
+**Change them as little as possible** (the default, `"own": "keep"`):
+
+1. **Placing** (`generate/fit.py`, about a second). It tries many sizes and positions of both pictures. It keeps a
+   pair where the important parts of one fall on tiles where the other has little to show, then brings their colours
+   together.
+2. **Joining.** Each patch of the sheet comes from one picture, untouched. Nothing is averaged, so nothing shows
+   through. The app shows this straight away, with the share of detail each view keeps.
+3. **Touch-up** (the generator, off by default). Each view is lightly repainted on its own. On the example paintings
+   even a light one changed faces and hid no seams.
+
+Every tile has to hold both pictures, so pieces of the other one always show somewhere, usually beside the subject.
+Under **Making the picture**, **Space between own pictures** decides where: 0 lays the two over each other, and 5 (the
+default) puts them side by side. At 5, both pairs of example paintings kept over 90% of their detail.
+
+**Paint a new picture like them** (`"own": "redraw"`) is also what happens with only one picture:
+
+1. **Fitting.** As above, but it looks for the pair whose tiles agree best, and the app says how well they agree.
+2. **Making them one picture.** The rough-in starts from both fitted pictures, and the clean-up then repaints both
+   views together. This gives a new picture of the same characters, not a copy.
+
+The generator follows the descriptions and the style, so they have to suit the pictures. Each candidate in a batch
+uses one of the four best ways to place the pictures. Similar poses on plain backgrounds work best.
+`examples/` has two pairs of public-domain paintings to try, with descriptions.
+
+Candidates that keep your pictures are scored against the pictures themselves instead of the descriptions, so don't
+compare their scores with other candidates'.
 
 ## Where the code differs from the spec
 

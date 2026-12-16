@@ -101,16 +101,20 @@ def fitted(config, project, choice=0):
     if len(given) == 1:
         (view, image), = given.items()
         return {view: fit.fit_one(image, puzzle.rows, puzzle.cols, px)}, None
-    found = fit.fit(given["a"], given["b"], puzzle.rows, puzzle.cols, px, p.evenness, choice)
+    found = fit.fit(given["a"], given["b"], puzzle.rows, puzzle.cols, px, p.evenness, choice, p.apart if p.keeps else 0)
     return {"a": found.a, "b": found.b}, found.agreement
 
 
 def mixed(config, project):
-    """The two given pictures averaged into one sheet, as view A, with no generator. A quick look at how
-    well they go together. Returns the sheet and their agreement."""
+    """The two given pictures made into one sheet, as view A, with no generator. A quick look at how well they
+    go together. Returns the sheet, and how well: their agreement, and the share of detail both keep if joined."""
     p, puzzle = config.picture, config.puzzle
     if not (p.image_a and p.image_b):
         raise ValueError("Add a picture of each character first.")
     given, alike = fitted(config, project)
+    if p.keeps:
+        a, b = fit.pixels(given["a"]), fit.pixels(given["b"])
+        owner, kept = fit.share_out(a, b, puzzle.rows, puzzle.cols, p.balance)
+        return fit.to_image(fit.join(a, b, owner, puzzle.rows, puzzle.cols)), {"agreement": alike, "kept": min(kept)}
     sheet = fit.blend(given["a"], given["b"], puzzle.rows, puzzle.cols, p.balance)
-    return fit.to_image(fit.lift(fit.pixels(sheet), p.contrast)), alike
+    return fit.to_image(fit.lift(fit.pixels(sheet), p.contrast)), {"agreement": alike, "kept": None}

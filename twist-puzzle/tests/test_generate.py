@@ -175,7 +175,7 @@ def test_balance_decides_how_often_each_view_is_worked_on():
 
 # ---- Starting from the owner's own pictures
 
-def with_pictures(project, **changes):
+def with_pictures(project, own="redraw", **changes):
     """A project with a red square as A, a blue one as B, and light backgrounds."""
     names = []
     for colour in ("red", "blue"):
@@ -184,7 +184,7 @@ def with_pictures(project, **changes):
         data = io.BytesIO()
         picture.save(data, "PNG")
         names.append(inputs.add(project, data.getvalue()))
-    return small(image_a=names[0], image_b=names[1], **changes)
+    return small(image_a=names[0], image_b=names[1], own=own, **changes)
 
 
 @pytest.mark.parametrize("changes", [dict(), dict(rough_steps=0), dict(image_b=""), dict(image_a=""), dict(clean_up="paper")])
@@ -223,6 +223,64 @@ def test_a_stopped_run_with_given_pictures_resumes_to_the_same_picture(tmp_path,
         name.unlink()  # the candidate has its own copies, so it no longer needs these
     run.work(broken, FakeModel(), save_every=3, **quiet)
     assert (whole / "a.png").read_bytes() == (broken / "a.png").read_bytes()
+
+
+def kept(project, seed=3, **changes):
+    """A finished candidate that keeps the given pictures, and the model that made it."""
+    config, model = with_pictures(project, own="keep", **changes), FakeModel()
+    folder = run.start(config, seed=seed, root=project / "candidates")
+    run.work(folder, model, log=lambda *_: None)
+    a, b = (np.asarray(run.Image.open(folder / f"{v}.png")) for v in "ab")
+    assert a.shape == (64, 64, 3) and np.array_equal(reference(a, 2, 2), b) and run.finished(folder)
+    return folder, model, a
+
+
+def test_keeping_the_pictures_without_a_touch_up_is_only_a_join(tmp_path):
+    """No generator, no change of contrast: the same sheet the app shows before anything is made."""
+    folder, model, a = kept(tmp_path, seed=4)  # 4 is a multiple of 4, so it uses the best fit
+    assert model.repaints == []
+    sheet, _ = inputs.mixed(run.load(folder / "config.json"), tmp_path)
+    assert np.abs(a.astype(int) - np.asarray(sheet)).max() <= 1
+
+
+def test_a_touch_up_repaints_each_view_once_and_lightly(tmp_path):
+    folder, model, a = kept(tmp_path, touch_up=0.25)
+    assert [s for s, _ in model.repaints] == [0.25, 0.25] and len({seed for _, seed in model.repaints}) == 2
+    assert not np.array_equal(a, kept(tmp_path / "plain", touch_up=0.0)[2])
+    assert (folder / "round-1.png").exists() and not (folder / "rough.png").exists()
+
+
+@pytest.mark.parametrize("touch_up", [0.05, 0.07, 0.1, 0.49, 1.0])
+@pytest.mark.parametrize("clean_steps", [1, 10])
+def test_even_the_lightest_touch_up_has_a_step_to_do(tmp_path, touch_up, clean_steps):
+    asked = []
+    class Counting(FakeModel):
+        def repaint(self, pixels, wanted, avoid, strength, guidance, steps, seed):
+            asked.append(int(steps * strength))
+            return super().repaint(pixels, wanted, avoid, strength, guidance, steps, seed)
+    config = with_pictures(tmp_path, own="keep", touch_up=touch_up, clean_steps=clean_steps)
+    run.work(run.start(config, seed=3, root=tmp_path / "candidates"), Counting(), log=lambda *_: None)
+    assert len(asked) == 2 and min(asked) >= 1
+
+
+def test_the_image_model_is_only_loaded_when_there_is_something_to_paint(tmp_path, monkeypatch):
+    from generate import model
+    monkeypatch.setattr(model, "Model", lambda name: f"loaded {name}")
+    config = with_pictures(tmp_path, own="keep")
+    stand_in = model.painter(config.picture)
+    assert isinstance(stand_in, model.NoModel)
+    folder = run.start(config, seed=3, root=tmp_path / "candidates")
+    run.work(folder, stand_in, log=lambda *_: None)
+    assert run.finished(folder) and sum(run.estimate(config, stand_in).values()) == 0
+    for picture in (replace(config.picture, touch_up=0.1), replace(config.picture, own="redraw"), Picture()):
+        assert model.painter(picture).startswith("loaded")
+
+
+def test_the_estimate_for_kept_pictures_is_only_the_touch_up(tmp_path):
+    model = FakeModel()
+    parts = run.estimate(with_pictures(tmp_path, own="keep", touch_up=0.25), model, steps=2)
+    assert parts["rough-in"] == 0 < parts["clean-up"] and model.repaints
+    assert sum(run.estimate(with_pictures(tmp_path, own="keep", touch_up=0.0), FakeModel()).values()) == 0
 
 
 def test_a_missing_picture_is_explained_before_anything_is_made(tmp_path):

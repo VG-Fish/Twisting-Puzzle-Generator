@@ -65,3 +65,19 @@ class Model:
         gc.collect()
         if self.device == "mps":
             torch.mps.empty_cache()
+
+
+class NoModel:
+    """Stands in when there is nothing to paint, so the image model is neither downloaded nor loaded."""
+    device = "cpu"
+
+    def embed(self, text):
+        return None
+
+    def tidy(self):
+        pass
+
+
+def painter(picture):
+    """The image model these settings need."""
+    return NoModel() if picture.keeps and not picture.touch_up else Model(picture.model)

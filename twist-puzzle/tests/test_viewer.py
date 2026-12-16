@@ -14,7 +14,7 @@ import pytest
 import uvicorn
 from PIL import Image
 
-from core.config import Config, save
+from core.config import Config, Picture, save
 from core.params import Puzzle
 from core.twist import twist
 from export.glb import numbered_picture
@@ -49,13 +49,14 @@ def use_page(script, project, **more):
     return result
 
 
-def add_candidate(project, seed, score=None):
+def add_candidate(project, seed, score=None, config=Config()):
     folder = project / "candidates" / str(seed)
     folder.mkdir(parents=True)
-    save(Config(), folder / "config.json")
-    a = busy_picture()
+    save(config, folder / "config.json")
+    rows, cols = config.puzzle.rows, config.puzzle.cols
+    a = busy_picture().resize((128 * cols, 128 * rows))
     a.save(folder / "a.png")
-    Image.fromarray(twist(np.asarray(a))).save(folder / "b.png")
+    Image.fromarray(twist(np.asarray(a), rows, cols)).save(folder / "b.png")
     if score is not None:
         (folder / "score.json").write_text(json.dumps({"a": score, "b": score + 1, "worst": score}))
 
@@ -96,6 +97,11 @@ def test_pictures_batches_and_picking(tmp_path, monkeypatch):
     project.mkdir()
     pictures.mkdir()
     save(Config(), project / "config.json")
+    fox = Config(Puzzle(rows=3, cols=5), Picture(prompt_a="a fox in a red scarf"))
+    for seed in (70, 71):  # an older run, with another character on another grid
+        add_candidate(project, seed, seed / 10, fox)
+        for file in (project / "candidates" / str(seed)).iterdir():
+            os.utime(file, (time.time() - 40 * 86400,) * 2)
     for seed, score in ((2, 4.0), (3, 9.0), (4, -2.0)):
         add_candidate(project, seed, score)
     unfinished = project / "candidates" / "5"

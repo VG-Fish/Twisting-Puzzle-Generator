@@ -172,7 +172,7 @@ def make(project, seeds, log):
     """Load the models, say how long it will take, and run the batch."""
     from generate import model, run, score
     config = load(project / "candidates" / str(seeds[0]) / "config.json")
-    painter = model.Model(config.picture.model)
+    painter = model.painter(config.picture)
     each = sum(run.estimate(config, painter).values())
     painter.tidy()
     todo = len(seeds) - len(done(project, seeds))

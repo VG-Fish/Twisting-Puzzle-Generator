@@ -12,6 +12,8 @@ let project;          // what the server last told us is saved
 let config;           // the settings as edited here
 let candidate = null; // the picture on show: a number, MINE, or null for the test picture
 let candidates = [];
+let runs = [];        // the runs they came from, newest first
+let asMade = false;   // whether an old picture is on show with the puzzle it was made for, not the one set here
 let batch = null;     // how the latest batch is doing, or null if there has never been one
 let problems = [];    // from the server, for the settings as edited
 let typed = {};       // boxes holding something that isn't a usable value
@@ -115,6 +117,7 @@ function edit(path, field, text) {
   delete typed[path];
   if (error) typed[path] = error;
   else config = put(config, path, value);
+  if (path.startsWith("puzzle.")) asMade = false;
   showState();
   update(180);
 }
@@ -169,35 +172,88 @@ function better(one, two) { // best first: made with these settings, then by sco
 }
 
 function showCandidates() {
-  const list = $("candidates"), focused = document.activeElement?.dataset?.seed, at = list.scrollTop;
+  const box = $("candidates"), at = box.scrollTop, focus = focusIn(box);
   const ready = candidates.filter((entry) => entry.finished).sort(better);
-  list.replaceChildren(
-    card(null, "Test picture", ["1 2", "3 4"]),
-    ...(bothMine() ? [card(MINE, "Your pictures, combined", ["a", "b"].map((view) => `/api/inputs/${config.picture[`image_${view}`]}`))] : []),
-    ...ready.map((entry) => {
-      const note = entry.error ? "Damaged" : !entry.fits ? "Other grid" : entry.changed.length ? "Outdated" : "";
-      const button = card(entry.seed, `No. ${entry.seed}`, entry.error ? ["", ""] : ["a", "b"].map((view) => thumbnail(entry.seed, view)), note, entry.score);
-      button.disabled = Boolean(entry.error);
-      if (entry.changed.length) button.title = `Made with a different: ${entry.changed.map(label).join(", ")}`;
-      return button;
-    }));
-  list.scrollTop = at;
-  if (focused !== undefined) list.querySelector(`[data-seed="${focused}"]`)?.focus({ preventScroll: true });
+  box.replaceChildren(
+    element("div", { className: "cards" }, card(null, "Test picture", ["1 2", "3 4"]),
+      ...(bothMine() ? [card(MINE, "Your pictures, combined", ["a", "b"].map((view) => `/api/inputs/${config.picture[`image_${view}`]}`))] : [])),
+    ...runs.map((run) => showRun(run, ready.filter((entry) => entry.run === run.first), candidates.filter((entry) => entry.run === run.first))));
+  box.scrollTop = at;
+  if (focus) box.querySelector(focus)?.focus({ preventScroll: true });
 
-  const entry = candidates.find((one) => one.seed === candidate), usable = usableCandidate();
+  const entry = candidates.find((one) => one.seed === candidate), usable = onShow().candidate;
   $("picture-note").textContent = entry && usable === null ?
-    `No. ${candidate} was made for a different grid, so this shows the test picture. It comes back when the grid matches.` :
-    entry?.changed.length ? `No. ${candidate} is outdated: the settings have changed since it was made (${entry.changed.map(label).join(", ").toLowerCase()}).` :
+    `No. ${candidate} was made for a different grid, so this shows the test picture. Click no. ${candidate} to see it on its own grid.` :
+    entry && !entry.fits ? `No. ${candidate} is shown on the ${gridOf(entry.run)} grid it was made for. To use it, go back to the settings of its run.` :
+    entry?.changed.length ? `No. ${candidate} is outdated: the settings have changed since it was made (${list(entry.changed)}).` :
     candidate === MINE && usable ? "Your two pictures laid over each other, with no repainting. Make pictures to turn them into clean characters." :
-    ready.some((one) => one.score) ? "Best first. The score is a rough guide to how clearly the weaker view shows its own character. Below 0, look at that view closely." : "";
+    ready.some((one) => one.score) ? "Best first in each run. The score is a rough guide to how clearly the weaker view shows its own character. Below 0, look at that view closely." : "";
   const inUse = project.chosen !== null && candidate === project.chosen;
-  $("choose").disabled = inUse || !entry || usable === null;
+  $("choose").disabled = inUse || !entry?.fits || usable === null;
   $("choose").textContent = inUse ? `Using no. ${candidate}` : entry && usable !== null ? `Use no. ${candidate}` : "Use this picture";
   $("proof").textContent = `Make the PDF of ${usable === null ? "the test picture" : usable === MINE ? "your combined pictures" : `no. ${usable}`}`;
   for (const view of ["a", "b"]) {
     const text = `Show ${view.toUpperCase()}`, source = usable === null ? null : usable === MINE ? `/api/inputs/${config.picture[`image_${view}`]}` : thumbnail(candidate, view);
     $(`show-${view}`).replaceChildren(...(source ? [element("img", { src: source, alt: "" })] : []), text);
   }
+}
+
+// The list is rebuilt on every change, so this finds the same button again afterwards.
+function focusIn(list) {
+  const at = document.activeElement;
+  if (!list.contains(at)) return null;
+  return at.dataset.seed !== undefined ? `[data-seed="${at.dataset.seed}"]` : `[data-run="${at.closest("details")?.dataset.run}"] summary`;
+}
+
+// The names of some settings, to go inside a sentence
+const list = (paths) => paths.map(label).map((name) => name[0].toLowerCase() + name.slice(1)).join(", ");
+
+const opened = new Map(); // the runs opened or closed by hand
+const runOf = (first) => runs.find((run) => run.first === first);
+const gridOf = (first) => (({ rows, cols }) => `${rows} × ${cols}`)(runOf(first).config.puzzle);
+
+function showRun({ first, made, config: then }, ready, all) {
+  const newest = runs.find((run) => candidates.some((entry) => entry.finished && entry.run === run.first));
+  const open = opened.get(first) ?? (first === newest?.first || all.some((entry) => entry.seed === candidate)), broken = then === null;
+  const count = ready.length < all.length ? `${ready.length} of ${all.length} finished` : all.length === 1 ? "1 picture" : `${all.length} pictures`;
+  const peek = ready.length && !broken ? ["a", "b"].map((view) => element("img", { className: "thumb", src: thumbnail(ready[0].seed, view), alt: "", loading: "lazy" })) : [];
+  const title = element("summary", {},
+    element("span", { className: "when" }, element("span", { textContent: day(made) }), element("small", { textContent: count })), ...peek);
+  const box = element("details", { className: "run", open }, title);
+  box.dataset.run = first;
+  title.addEventListener("click", () => opened.set(first, !box.open)); // it opens or closes just after this
+  if (!broken) {
+    const names = all[0].changed;
+    box.append(element("dl", {}, ...["a", "b"].flatMap((view) => [element("dt", { textContent: view.toUpperCase() }), element("dd", { textContent: then.picture[`prompt_${view}`] })])));
+    if (names.length) {
+      const back = element("button", { type: "button", className: "back", textContent: "Go back to these settings" });
+      back.addEventListener("click", () => goBack(then, ready));
+      box.append(element("small", { textContent: `Different from your settings now: ${list(names)}.` }), back);
+    }
+  }
+  box.append(element("div", { className: "cards" }, ...ready.map((entry) => {
+    const button = card(entry.seed, `No. ${entry.seed}`, broken ? ["", ""] : ["a", "b"].map((view) => thumbnail(entry.seed, view)),
+      broken ? "Damaged" : entry.fits ? "" : `${gridOf(first)} grid`, entry.score);
+    button.disabled = broken;
+    return button;
+  })));
+  return box;
+}
+
+// "Today, 10:13 PM", or the date
+function day(seconds) {
+  const then = new Date(seconds * 1000), now = new Date(), yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const time = then.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), on = then.toDateString();
+  const date = on === now.toDateString() ? "Today" : on === yesterday.toDateString() ? "Yesterday" :
+    then.toLocaleDateString([], { day: "numeric", month: "short", year: then.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+  return `${date}, ${time}`;
+}
+
+// Bring back everything a run was made with. Nothing is saved until the person saves it.
+function goBack(then, ready) {
+  if (ready.length && !ready.some((entry) => entry.seed === candidate)) candidate = ready[0].seed;
+  use({ ...then, making: config.making });
 }
 
 const thumbnail = (seed, view) => `/api/candidates/${seed}/${view}.png`;
@@ -222,14 +278,17 @@ let earlier = null; // what was on show before the combined pictures
 function show(seed) {
   if (candidate !== MINE) earlier = candidate;
   candidate = seed;
+  asMade = true; // until the puzzle is changed, so that a change can be seen
   showCandidates();
   update();
 }
 
-function usableCandidate() {
-  if (candidate === MINE) return bothMine() ? MINE : null;
+// The picture that is really on the puzzle, or null for the test picture, and the settings to build it with.
+function onShow() {
+  if (candidate === MINE) return { candidate: bothMine() ? MINE : null, config };
   const entry = candidates.find((one) => one.seed === candidate);
-  return entry && entry.finished && entry.fits && !entry.error ? candidate : null;
+  if (!entry?.finished || entry.error || !(entry.fits || asMade)) return { candidate: null, config };
+  return { candidate, config: entry.fits ? config : { ...config, puzzle: runOf(entry.run).config.puzzle } };
 }
 
 $("choose").addEventListener("click", async () => {
@@ -318,7 +377,7 @@ $("proof").addEventListener("click", async () => {
   $("proof").disabled = true;
   say($("proof-note"), "Making the PDF…");
   try {
-    const { name, folder } = await ask("POST", "proof", { config, candidate: usableCandidate() });
+    const { name, folder } = await ask("POST", "proof", onShow());
     $("proof-note").replaceChildren(element("a", { href: `/api/proof/${name}`, target: "_blank", textContent: `Open ${name}` }),
       `. Print it at 100%, with “Fit to page” off. It's also in ${folder}.`);
   } catch (error) {
@@ -335,7 +394,7 @@ async function update(wait = 0) {
   await new Promise((done) => setTimeout(done, wait));
   if (signal.aborted) return;
   try {
-    ({ problems, candidates } = await ask("POST", "check", { config }, signal));
+    ({ problems, candidates, runs } = await ask("POST", "check", { config }, signal));
     showState();
     showCandidates();
     const blocked = problems.flatMap((one) => one.settings).concat(Object.keys(typed)).some((path) => path.startsWith("puzzle."));
@@ -343,8 +402,8 @@ async function update(wait = 0) {
       $("notice").textContent = "Showing the last settings that worked.";
       return;
     }
-    const body = { config, candidate: usableCandidate(), layers: viewer.spread > 0 };
-    const key = JSON.stringify([config.puzzle, body.candidate, body.layers, body.candidate === MINE && pictureKey()]);
+    const body = { ...onShow(), layers: viewer.spread > 0 };
+    const key = JSON.stringify([body.config.puzzle, body.candidate, body.layers, body.candidate === MINE && pictureKey()]);
     if (key !== shown) {
       const bytes = await ask("POST", "model", body, signal);
       if (!(await viewer.show(bytes, () => !signal.aborted))) return;
@@ -360,7 +419,7 @@ async function update(wait = 0) {
 
 // What the combined pictures depend on.
 const pictureKey = () => JSON.stringify([config.puzzle.rows, config.puzzle.cols,
-  ...["image_a", "image_b", "size", "balance", "evenness", "contrast"].map((name) => config.picture[name])]);
+  ...["image_a", "image_b", "size", "balance", "evenness", "contrast", "own", "apart", "touch_up"].map((name) => config.picture[name])]);
 
 let fitted = ""; // what the note about the two pictures was worked out from
 
@@ -371,11 +430,14 @@ async function showFit(signal) {
   let text = image_a || image_b ? `${remind} The character without a picture is made from its description alone.` : "";
   if (bothMine()) {
     try {
-      const { agreement } = await ask("POST", "fit", { config }, signal);
-      const verdict = agreement >= 0.35 ? "These two go together well." :
+      const { agreement, kept } = await ask("POST", "fit", { config }, signal);
+      const verdict = kept !== null ? "" : agreement >= 0.35 ? "These two go together well." :
         agreement >= 0.22 ? "These two go together fairly well. Some pictures in a batch should work." :
         "These two have little in common, so one may show through the other. Similar poses and plain backgrounds work best.";
-      text = `${verdict} They agree ${agreement.toFixed(2)}, where 1 is a perfect match. ${remind}`;
+      text = kept === null ? `${verdict} They agree ${agreement.toFixed(2)}, where 1 is a perfect match. ${remind}` :
+        `Each view keeps about ${Math.round(kept * 100)}% of its picture's detail. The other picture's pieces fill the rest.` +
+        `${kept < 0.85 ? " For more, raise the space between your pictures, under Making the picture." : ""}` +
+        `${config.picture.touch_up ? ` ${remind}` : ""}`;
     } catch (error) {
       if (error.name === "AbortError") throw error;
       return say($("fit-note"), error.message, true);
@@ -468,6 +530,7 @@ $("spread").addEventListener("input", (event) => {
 // Switch to other settings. keepTyping leaves alone whatever is half typed in the boxes.
 function use(next, keepTyping = false) {
   config = next;
+  asMade &&= keepTyping;
   if (keepTyping) for (const [path, { set }] of fields) set?.(get(config, path));
   else fillPanel();
   if (candidate === MINE && !bothMine()) candidate = earlier;
@@ -518,7 +581,7 @@ $("preset-name").addEventListener("keydown", (event) => { if (event.key === "Ent
 try {
   $("notice").textContent = "Building the puzzle…";
   project = await ask("GET", "project");
-  ({ config, candidates, problems, batch } = project);
+  ({ config, candidates, runs, problems, batch } = project);
   document.title = `${project.name}: twist puzzle`;
   candidate = project.show;
   buildPanel();

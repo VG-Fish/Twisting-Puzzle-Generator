@@ -1,5 +1,6 @@
 import io
 import json
+import os
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
 
@@ -223,3 +224,39 @@ def test_it_opens_with_the_best_picture_that_is_not_outdated(web, project):
     for seed, points in ((3, 6.5), (4, 2)):
         (project / "candidates" / str(seed) / "score.json").write_text(json.dumps({"a": 9, "b": points, "worst": points}))
     assert web.get("/api/project").json()["show"] == 3
+
+
+def test_candidates_are_grouped_into_the_runs_that_made_them(web, project):
+    fox, wide = Config(picture=Picture(prompt_a="a fox")), Config(Puzzle(rows=3, cols=5))
+    # Two runs one straight after the other, one with the same settings as the first, and one on another grid.
+    for config, seeds in ((Config(), (3, 4)), (fox, (5, 6)), (Config(), (40, 41)), (wide, (80,))):
+        for seed in seeds:
+            add_candidate(project, seed, config, finished=seed != 41)
+    ages = {3: 500, 4: 400, 5: 300, 6: 200, 40: 900, 41: 900, 80: 100}
+    for seed, age in ages.items():
+        for file in (project / "candidates" / str(seed)).iterdir():
+            os.utime(file, (1_800_000_000 - age,) * 2)
+    for found in (web.get("/api/project").json(), web.post("/api/check", json={"config": settings(tile=60)}).json()):
+        assert {c["seed"]: c["run"] for c in found["candidates"]} == {3: 3, 4: 3, 5: 5, 6: 5, 40: 40, 41: 40, 80: 80}
+        assert [(r["first"], 1_800_000_000 - r["made"]) for r in found["runs"]] == [(80, 100), (5, 300), (3, 500), (40, 900)]
+        assert [r["config"] for r in found["runs"]] == [asdict(c) for c in (wide, fox, Config(), Config())]
+
+
+def test_a_candidate_with_unreadable_settings_is_a_run_of_its_own(web, project):
+    for seed in (1, 2, 3):
+        add_candidate(project, seed)
+    (project / "candidates/2/config.json").write_text("{")
+    found = web.get("/api/project").json()
+    assert {c["seed"]: c["run"] for c in found["candidates"]} == {1: 1, 2: 2, 3: 3}
+    assert {r["first"]: r["config"] is None for r in found["runs"]} == {1: False, 2: True, 3: False}
+
+
+def test_an_old_picture_can_be_shown_and_proofed_on_the_grid_it_was_made_for(web, project):
+    add_candidate(project, 7, Config(Puzzle(rows=2, cols=4)), size=(256, 128))
+    run = web.get("/api/project").json()["runs"][0]
+    then = settings() | {"puzzle": run["config"]["puzzle"]}
+    answer = model(web, then, candidate=7)
+    assert answer.status_code == 200, answer.text
+    assert "tile_1_3" in trimesh.load(io.BytesIO(answer.content), file_type="glb").graph.nodes
+    assert web.post("/api/proof", json={"config": then, "candidate": 7}).status_code == 200
+    assert load(project / "config.json") == Config()
