@@ -1,0 +1,150 @@
+"""The viewer in a real browser. Needs Node, Google Chrome and a built page (npm run build in web/)."""
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+import uvicorn
+from PIL import Image
+
+from core.config import Config, save
+from core.params import Puzzle
+from core.twist import twist
+from export.glb import numbered_picture
+from generate import batch
+from server.app import PAGE, create_app
+
+CHROME = os.environ.get("CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+pytestmark = pytest.mark.skipif(not (shutil.which("node") and Path(CHROME).exists() and (PAGE / "index.html").exists()),
+                                reason="needs Node, Google Chrome and a built page")
+
+
+def busy_picture():
+    """Different everywhere and with no symmetry, so a tile in the wrong place or turned wrongly shows."""
+    small = np.random.default_rng(7).integers(0, 255, (16, 16, 3), np.uint8)
+    return Image.fromarray(small).resize((512, 512), Image.Resampling.BICUBIC)
+
+
+def use_page(script, project, **more):
+    """Serve the project and run one of the browser scripts on it."""
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(create_app(project), host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.05)
+    result = subprocess.run(["node", "--test", f"web/tests/{script}"], capture_output=True, text=True, timeout=300,
+                            env={**os.environ, "ADDRESS": f"http://127.0.0.1:{port}/", "PROJECT": str(project), **more})
+    server.should_exit = True
+    thread.join(10)
+    return result
+
+
+def add_candidate(project, seed, score=None):
+    folder = project / "candidates" / str(seed)
+    folder.mkdir(parents=True)
+    save(Config(), folder / "config.json")
+    a = busy_picture()
+    a.save(folder / "a.png")
+    Image.fromarray(twist(np.asarray(a))).save(folder / "b.png")
+    if score is not None:
+        (folder / "score.json").write_text(json.dumps({"a": score, "b": score + 1, "worst": score}))
+
+
+@pytest.fixture(scope="module")
+def run(tmp_path_factory):
+    project, out = tmp_path_factory.mktemp("project"), tmp_path_factory.mktemp("pictures")
+    save(Config(), project / "config.json")
+    add_candidate(project, 7)
+    return use_page("viewer.browser.js", project, OUT=str(out)), out
+
+
+# Makes a "picture" every second and a half, and can be stopped and carried on like the real thing.
+BATCH = """
+import shutil, sys, time, json
+from pathlib import Path
+from generate import batch
+project, count = Path(sys.argv[2]), int(sys.argv[4]) if len(sys.argv) > 4 else 0
+if (project / "refuse").exists(): sys.exit("no such model")
+with batch.only_one(project):
+    seeds = [40 + n for n in range(count)] if count else batch.latest(project)["seeds"]
+    try:
+        for seed in seeds:
+            folder = project / "candidates" / str(seed)
+            if folder.exists(): continue
+            batch.tell(project, seeds, "running", now=seed, left=300)
+            time.sleep(1.5)
+            shutil.copytree(project / "candidates" / "3", folder)
+            (folder / "score.json").write_text(json.dumps({"a": seed, "b": seed, "worst": seed}))
+        batch.tell(project, seeds, "done")
+    except KeyboardInterrupt:
+        batch.tell(project, seeds, "stopped")
+"""
+
+
+def test_pictures_batches_and_picking(tmp_path, monkeypatch):
+    project, pictures = tmp_path / "project", tmp_path / "pictures"
+    project.mkdir()
+    pictures.mkdir()
+    save(Config(), project / "config.json")
+    for seed, score in ((2, 4.0), (3, 9.0), (4, -2.0)):
+        add_candidate(project, seed, score)
+    unfinished = project / "candidates" / "5"
+    unfinished.mkdir()
+    save(Config(), unfinished / "config.json")
+    for name, colour, place in (("one.png", "navy", 60), ("two.jpg", "maroon", 110), ("three.png", "darkgreen", 90)):
+        picture = Image.new("RGB", (300, 260), "ivory")
+        picture.paste(colour, (place, 70, place + 110, 200))
+        picture.save(pictures / name)
+    (pictures / "letter.txt").write_text("Dear Sir or Madam")
+
+    real = subprocess.Popen
+    monkeypatch.setattr(batch.subprocess, "Popen", lambda command, **rest: real(
+        [sys.executable, "-c", BATCH, *command[3:]] if "generate.batch" in command else command, **rest))
+    monkeypatch.setattr(batch, "on_battery", (project / "unplugged").exists)
+    result = use_page("pictures.browser.js", project, PICTURES=str(pictures))
+    assert result.returncode == 0, result.stdout[-6000:]
+
+
+def test_using_the_viewer(run):
+    result, _ = run
+    assert result.returncode == 0, result.stdout[-6000:]
+
+
+@pytest.mark.parametrize("name, picture, grid", [
+    ("numbers-4x4", numbered_picture(Puzzle()), (4, 4)),
+    ("candidate-4x4", busy_picture(), (4, 4)),
+    ("numbers-3x5", numbered_picture(Puzzle(rows=3, cols=5)), (3, 5)),
+])
+@pytest.mark.parametrize("degrees", [0, 90])
+def test_the_closed_views_match_the_twist(run, name, picture, grid, degrees):
+    """What is on screen at 0 and 90 degrees, tile by tile, against core/twist.py."""
+    _, out = run
+    rows, cols = grid
+    want = np.asarray(picture.convert("RGB"))
+    if degrees:
+        want = twist(want, rows, cols)
+    place = json.loads((out / f"{name}-{degrees}.json").read_text())
+    assert (place["rows"], place["cols"]) == grid
+    (left, top), (right, bottom) = place["from"], place["to"]
+    px = 96  # compare at this many pixels a tile
+    with Image.open(out / f"{name}-{degrees}.png") as shot:
+        seen = np.asarray(shot.convert("RGB").resize((cols * px, rows * px), Image.Resampling.BOX, (left, top, right, bottom))).astype(int)
+    want = np.asarray(Image.fromarray(want).resize((cols * px, rows * px), Image.Resampling.BOX)).astype(int)
+    edge = 6  # leave out the gap between tiles, where the plastic shows
+    for r in range(rows):
+        for c in range(cols):
+            box = np.s_[r * px + edge:(r + 1) * px - edge, c * px + edge:(c + 1) * px - edge]
+            right_way = np.abs(seen[box] - want[box]).mean()
+            turned = min(np.abs(seen[box] - np.rot90(want[box], k)).mean() for k in (1, 2, 3))
+            assert right_way < 4, f"tile {r},{c} is off by {right_way:.1f} of 255"
+            assert turned > 3 * right_way, f"tile {r},{c} could be turned and still match"

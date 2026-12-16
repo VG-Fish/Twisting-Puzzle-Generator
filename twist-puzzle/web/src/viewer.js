@@ -1,0 +1,254 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { pose, sizes } from "./twist.js";
+
+const MAT = "#1d5c55";
+const LAYERS = ["#e9dcbc", "#b9d3cb", "#e2b49a", "#a9bfd3"]; // so the four hinge depths can be told apart
+const SPREAD = 0.4; // the widest gap between spread layers, as a share of the tile size
+const EDGE = 52; // pixels kept clear at the top and bottom, for the controls and sizes
+const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+export class Viewer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(MAT);
+    this.camera = new THREE.PerspectiveCamera(26, 1, 1, 10000);
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.addEventListener("change", () => this.draw());
+    this.controls.addEventListener("start", () => { this.glide = null; });
+
+    // The light moves with the camera, so the hinges on the back are lit too.
+    const lamp = new THREE.DirectionalLight("#fffaf0", 2.2);
+    lamp.position.set(-0.6, 0.9, 1);
+    this.camera.add(lamp);
+    this.scene.add(this.camera, new THREE.HemisphereLight("#ffffff", "#7d8f8b", 1.3));
+    this.mat = cuttingMat();
+    this.scene.add(this.mat);
+
+    this.twist = 0;
+    this.spread = 0;
+    this.pins = true;
+    new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
+    this.resize();
+  }
+
+  // Swap in a .glb from the server, unless something newer was asked for while it loaded.
+  // The twist, the camera angle and the other controls stay as they are.
+  async show(bytes, wanted = () => true) {
+    const { scene: model } = await new GLTFLoader().parseAsync(bytes, "");
+    if (!wanted()) {
+      discard(model);
+      return false;
+    }
+    const before = this.puzzle;
+    if (this.model) {
+      this.scene.remove(this.model);
+      discard(this.model);
+    }
+    this.model = model;
+    this.puzzle = model.userData.puzzle;
+    this.tiles = [];
+    model.traverse((node) => {
+      const tile = /^tile_(\d+)_(\d+)$/.exec(node.name);
+      if (tile) this.tiles.push({ node, row: +tile[1], col: +tile[2] });
+      if (node.isMesh) this.prepare(node);
+    });
+    this.scene.add(model);
+    this.place();
+    if (!before) {
+      this.camera.position.set(0, 0, this.distance());
+      this.controls.update();
+    } else if (sizes(before).open.join() !== sizes(this.puzzle).open.join()) {
+      // A different size of puzzle: keep the angle, and step back or forward to fit it.
+      this.camera.position.sub(this.controls.target).multiplyScalar(this.distance() / this.fitted).add(this.controls.target);
+    }
+    this.fitted = this.distance();
+    this.controls.minDistance = this.puzzle.tile;
+    this.controls.maxDistance = this.fitted * 4;
+    this.camera.far = this.fitted * 12;
+    this.camera.near = this.puzzle.tile / 20;
+    this.camera.updateProjectionMatrix();
+    this.controls.update();
+    this.draw();
+    return true;
+  }
+
+  prepare(mesh) {
+    if (mesh.name.endsWith("_face")) {
+      // Unlit, so the picture has exactly the colours that will be printed.
+      const { map } = mesh.material;
+      map.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+      mesh.material = new THREE.MeshBasicMaterial({ map });
+    }
+    const layer = /_layer_(\d)$/.exec(mesh.name);
+    if (layer) {
+      mesh.material = mesh.material.clone();
+      mesh.material.color.set(LAYERS[layer[1]]);
+      mesh.userData.drop = +layer[1] + 1;
+    }
+    if (/^pin_/.test(mesh.name)) {
+      mesh.userData.rest = mesh.position.z;
+      mesh.userData.drop = Math.round(-mesh.position.z / this.puzzle.layer); // the layer its head sits in
+    }
+  }
+
+  // Put every tile where this twist angle, and this much spreading of the layers, says it goes.
+  place() {
+    if (!this.model) return;
+    for (const { node, row, col } of this.tiles) {
+      const [x, y, turn] = pose(row, col, this.twist, this.puzzle);
+      node.position.set(x, y, 0);
+      node.rotation.set(0, 0, THREE.MathUtils.degToRad(turn));
+    }
+    const gap = this.spread * this.puzzle.tile * SPREAD;
+    this.model.traverse((node) => {
+      if (node.userData.drop !== undefined) node.position.z = (node.userData.rest ?? 0) - node.userData.drop * gap;
+      if (/^pin_/.test(node.name)) node.visible = this.pins;
+    });
+    this.mat.position.z = -(4 * this.puzzle.layer + 4 * gap) - 1;
+    this.mat.material.uniforms.reach.value = Math.max(...sizes(this.puzzle).open) * 1.1;
+    this.draw();
+  }
+
+  set(changes) {
+    Object.assign(this, changes);
+    this.place();
+  }
+
+  // How far back the camera must be for the sheet to stay in view through the whole twist.
+  distance() {
+    const [width, height] = sizes(this.puzzle).open;
+    const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const tall = this.canvas.parentElement.clientHeight;
+    const room = Math.max(0.5, (tall - 2 * EDGE) / tall);
+    return Math.max(height / 2 / half / room, width / 2 / half / this.camera.aspect / 0.96) + this.puzzle.plate;
+  }
+
+  straightOn() {
+    if (!this.puzzle) return;
+    this.turnTo(0, Math.PI / 2);
+  }
+
+  fromBehind() {
+    if (!this.puzzle) return;
+    // Spread layers come towards the camera, so leave room for them.
+    const deep = this.spread ? 4 * this.puzzle.tile * SPREAD : 0;
+    this.turnTo(Math.PI * 0.86, Math.PI * 0.36, this.distance() * (deep ? 1.12 : 1) + deep * 1.5);
+  }
+
+  seenFromBehind() {
+    return Math.abs(this.controls.getAzimuthalAngle()) > Math.PI / 2;
+  }
+
+  // Swing round to an angle, the short way.
+  turnTo(around, down, far = this.distance()) {
+    const from = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
+    const aim = this.controls.target.clone();
+    let turn = (around - from.theta) % (2 * Math.PI);
+    if (turn > Math.PI) turn -= 2 * Math.PI;
+    if (turn < -Math.PI) turn += 2 * Math.PI;
+    const move = (part) => {
+      const at = new THREE.Spherical(mix(from.radius, far, part), mix(from.phi, down, part), from.theta + turn * part);
+      this.controls.target.copy(aim).multiplyScalar(1 - part);
+      this.camera.position.setFromSpherical(at).add(this.controls.target);
+      this.controls.update();
+    };
+    this.animate(move);
+  }
+
+  animate(move, seconds = 0.6) {
+    if (calm.matches) {
+      move(1);
+      this.draw();
+      return;
+    }
+    const glide = (this.glide = {});
+    const start = performance.now();
+    const step = (now) => {
+      if (this.glide !== glide) return;
+      const part = Math.min(1, Math.max(0, (now - start) / 1000 / seconds));
+      move(part * part * (3 - 2 * part));
+      this.draw();
+      if (part < 1) requestAnimationFrame(step);
+      else this.glide = null;
+    };
+    requestAnimationFrame(step);
+  }
+
+  // Draw once, on the next frame. Nothing runs while nothing changes.
+  draw() {
+    if (this.waiting) return;
+    this.waiting = true;
+    requestAnimationFrame(() => {
+      this.waiting = false;
+      this.renderer.render(this.scene, this.camera);
+    });
+  }
+
+  resize() {
+    const { clientWidth, clientHeight } = this.canvas.parentElement;
+    if (!clientWidth || !clientHeight) return;
+    this.renderer.setSize(clientWidth, clientHeight, false);
+    this.camera.aspect = clientWidth / clientHeight;
+    this.camera.updateProjectionMatrix();
+    if (this.puzzle) {
+      const now = this.distance();
+      this.camera.position.sub(this.controls.target).multiplyScalar(now / this.fitted).add(this.controls.target);
+      this.fitted = now;
+      this.controls.maxDistance = now * 4;
+      this.controls.update();
+    }
+    this.draw();
+  }
+
+  // Where a point in the puzzle (mm) appears on the page (CSS pixels). Used by the tests.
+  toScreen(x, y, z) {
+    this.camera.updateMatrixWorld();
+    const at = new THREE.Vector3(x, y, z).project(this.camera);
+    const box = this.canvas.getBoundingClientRect();
+    return [box.left + ((at.x + 1) / 2) * box.width, box.top + ((1 - at.y) / 2) * box.height];
+  }
+}
+
+const mix = (a, b, part) => a + (b - a) * part;
+
+function discard(model) {
+  model.traverse((node) => {
+    if (!node.isMesh) return;
+    node.geometry.dispose();
+    node.material.map?.dispose();
+    node.material.map?.source.data?.close?.();
+    node.material.dispose();
+  });
+}
+
+// A cutting mat with a real grid: thin lines every 10 mm, thick ones every 50 mm. It can only be
+// seen from the front, so it never hides the hinges.
+function cuttingMat() {
+  const material = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { reach: { value: 300 }, ink: { value: new THREE.Color("#a5d6cc") } },
+    vertexShader: "varying vec2 spot; void main() { spot = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `
+      varying vec2 spot; uniform float reach; uniform vec3 ink;
+      float lines(float every) {
+        vec2 step = fwidth(spot / every);
+        vec2 near = abs(fract(spot / every - 0.5) - 0.5) / step;
+        float crowded = smoothstep(0.1, 0.3, max(step.x, step.y)); // leave out lines too close to tell apart
+        return (1.0 - min(min(near.x, near.y), 1.0)) * (1.0 - crowded);
+      }
+      void main() {
+        float fade = 1.0 - smoothstep(0.45, 1.0, length(spot) / reach);
+        gl_FragColor = vec4(ink, max(lines(10.0) * 0.13, lines(50.0) * 0.34) * fade);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mat = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), material);
+  mat.renderOrder = -1;
+  return mat;
+}

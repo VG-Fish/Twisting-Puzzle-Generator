@@ -1,0 +1,163 @@
+"""All the settings of one project, kept in its config.json."""
+import json
+import math
+import os
+import re
+from dataclasses import asdict, dataclass, field, fields
+from operator import attrgetter
+from pathlib import Path
+
+from core.params import Puzzle
+
+
+@dataclass(frozen=True)
+class Picture:
+    prompt_a: str = "portrait of a deep-sea diver wearing a round brass diving helmet, head and shoulders, centered, facing forward"
+    prompt_b: str = "portrait of an owl with big round eyes wearing a hooded navy cloak, head and shoulders, centered, facing forward"
+    style: str = "storybook illustration, navy, brass and cream colours, bold simple shapes"
+    avoid: str = "text, watermark, frame, border, grid, blurry, deformed"
+    model: str = "stable-diffusion-v1-5/stable-diffusion-v1-5"
+    size: int = 512               # working size (pixels), as if the puzzle were square
+    balance: float = 0.5          # share of the work spent on A; the rest goes to B
+    rough_steps: int = 500
+    guidance: float = 100.0       # how hard the rough-in follows the prompt
+    keep_noise: float = 0.1       # how much of the added noise the rough-in subtracts again
+    clean_up: str = "together"    # both views agree on one picture as they are repainted, or "paper"
+    rounds: int = 1               # clean-up rounds; more wash the colours out, except with "paper" (use 8)
+    round_steps: int = 1000       # only used by "paper"
+    strength_start: float = 0.8   # how freely image-to-image repaints, first round
+    strength_end: float = 0.3     # and last round
+    clean_guidance: float = 10.0  # how hard image-to-image follows the prompt
+    clean_steps: int = 30
+    image_a: str = ""             # the owner's own picture of A, a file in the project's inputs folder
+    image_b: str = ""
+    evenness: float = 0.7         # how far the colours of those pictures are brought together first
+    contrast: float = 1.0         # how much contrast is brought back at the end, only with own pictures
+    strength_own: float = 0.65    # used in place of strength_start with own pictures; higher shows both at once
+
+    def text(self, view):
+        prompt = self.prompt_a if view == "a" else self.prompt_b
+        return ", ".join(part.strip() for part in (prompt, self.style) if part.strip())
+
+    def tile_px(self, puzzle):
+        """Pixels along one tile. The image model needs a multiple of 8."""
+        return max(8, round(self.size / (puzzle.rows * puzzle.cols) ** 0.5 / 8) * 8)
+
+    def problems(self):
+        """Plain-language reasons these settings can't be used. Empty means OK."""
+        return [message for message, _ in self.checks()]
+
+    def checks(self):
+        """The same reasons, each with the names of the settings to look at."""
+        p, out = self, []
+        def need(ok, msg, *names):
+            if not ok: out.append((msg, names))
+        need(p.prompt_a.strip(), "Describe character A.", "prompt_a")
+        need(p.prompt_b.strip(), "Describe character B.", "prompt_b")
+        for name in ("image_a", "image_b"):
+            need(re.fullmatch(r"([0-9a-f]{16}\.png)?", getattr(p, name)), "Add your own pictures in the app, so they are kept in the inputs folder.", name)
+        need(0 <= p.evenness <= 1 and 0 <= p.contrast <= 1, "Colour matching and contrast must be from 0 to 1.", "evenness", "contrast")
+        need(p.model.strip(), "Name the image model to use.", "model")
+        need(64 <= p.size <= 1024 and p.size % 8 == 0, "The working size must be 64 to 1024 pixels, in steps of 8.", "size")
+        need(0 < p.balance < 1, "The balance must be between 0 and 1.", "balance")
+        need(p.rough_steps >= 0 and p.rounds >= 0 and p.rough_steps + p.rounds > 0,
+             "Use at least one rough-in step or clean-up round.", "rough_steps", "rounds")
+        need(p.clean_up in ("together", "paper"), 'Clean-up must be "together" or "paper".', "clean_up")
+        need(p.round_steps >= 1 and p.clean_steps >= 1, "Each clean-up round needs at least 1 step.", "round_steps", "clean_steps")
+        need(0 < p.guidance <= 1000 and 0 < p.clean_guidance <= 1000, "Guidance must be above 0, up to 1000.",
+             "guidance", "clean_guidance")
+        need(0 <= p.keep_noise <= 1, "The noise share must be from 0 to 1.", "keep_noise")
+        need(all(0 < s <= 1 for s in (p.strength_start, p.strength_end, p.strength_own)), "Image-to-image strength must be above 0, up to 1.",
+             "strength_start", "strength_end", "strength_own")
+        return out
+
+
+@dataclass(frozen=True)
+class Making:
+    """Choices about how things are made, which change neither the picture nor the solids."""
+    batch: int = 8                # pictures in one batch
+    paper: str = "letter"         # for the paper proof: "letter" or "a4"
+
+    def checks(self):
+        out = []
+        if not 1 <= self.batch <= 100:
+            out.append(("A batch can have 1 to 100 pictures.", ("batch",)))
+        if self.paper not in ("letter", "a4"):
+            out.append(('The paper must be "letter" or "a4".', ("paper",)))
+        return out
+
+
+@dataclass(frozen=True)
+class Config:
+    puzzle: Puzzle = field(default_factory=Puzzle)
+    picture: Picture = field(default_factory=Picture)
+    making: Making = field(default_factory=Making)
+
+    def problems(self):
+        return [message for message, _ in self.checks()]
+
+    def checks(self):
+        """Every problem, with its settings named in full, such as "puzzle.tile"."""
+        return [(message, tuple(f"{group}.{name}" for name in names))
+                for group in GROUPS for message, names in getattr(self, group).checks()]
+
+
+GROUPS = {"puzzle": Puzzle, "picture": Picture, "making": Making}
+
+
+def changed(then, now):
+    """The settings that make a picture outdated: the grid, and everything about the picture."""
+    names = ["puzzle.rows", "puzzle.cols"] + [f"picture.{f.name}" for f in fields(Picture)]
+    if not any((c.picture.image_a, c.picture.image_b) != ("", "") for c in (then, now)):
+        names = [name for name in names if name not in ("picture.evenness", "picture.contrast", "picture.strength_own")]
+    return [name for name in names if attrgetter(name)(then) != attrgetter(name)(now)]
+
+
+def save(config, path):
+    """Write beside the file, then swap it in, so a failed save can't damage the old one."""
+    data = (json.dumps(asdict(config), indent=2, ensure_ascii=False) + "\n").encode()
+    path = Path(path)
+    part = path.with_name(f".{path.name}.part")
+    part.write_bytes(data)
+    os.replace(part, path)
+
+
+def load(path):
+    """Settings left out of the file keep their defaults."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
+        raise ValueError(f"{path} isn't valid JSON: {e}") from None
+    return read(data)
+
+
+def read(data):
+    """Settings from plain data, such as a JSON file or a web request."""
+    if not isinstance(data, dict):
+        raise ValueError(f"The settings need to be in groups: {', '.join(GROUPS)}.")
+    for name, values in data.items():
+        if name not in GROUPS:
+            raise ValueError(f"There is no group of settings called {name!r}. Use: {', '.join(GROUPS)}.")
+        if not isinstance(values, dict):
+            raise ValueError(f"{name} needs to be a group of settings, not {values!r}.")
+    return Config(**{name: _fill(kind, data.get(name, {})) for name, kind in GROUPS.items()})
+
+
+def _fill(kind, values):
+    kinds, out = {f.name: f.type for f in fields(kind)}, {}
+    for name, value in values.items():
+        if name not in kinds:
+            raise ValueError(f"There is no setting called {name!r}. Choose from: {', '.join(kinds)}.")
+        allowed = {float: (int, float), int: int, str: str}[kinds[name]]
+        wanted = {float: "a number", int: "a whole number", str: "text"}[kinds[name]]
+        if not isinstance(value, allowed) or isinstance(value, bool):
+            raise ValueError(f"{name} needs {wanted}, not {value!r}.")
+        try:
+            out[name] = kinds[name](value)
+        except OverflowError:
+            raise ValueError(f"{name} is too big.") from None
+        if kinds[name] is float and not math.isfinite(out[name]):
+            raise ValueError(f"{name} needs an ordinary number, not {value!r}.")
+        if kinds[name] is str and any("\ud800" <= letter <= "\udfff" for letter in value):
+            raise ValueError(f"{name} has a character that can't be saved.")
+    return kind(**out)

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Twist puzzle</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%231d5c55'/><path d='M8 2.5 13.5 8 8 13.5 2.5 8z' fill='%23e2dece'/></svg>">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <main>
+    <section class="stage" aria-label="3D puzzle">
+      <canvas id="view" aria-label="The puzzle in 3D. Drag to turn it, scroll to zoom."></canvas>
+      <div class="look">
+        <button type="button" id="side">See the back</button>
+        <label class="check"><input type="checkbox" id="pins" checked> Pins</label>
+        <label class="spread">Spread layers <input type="range" id="spread" min="0" max="100" value="0"></label>
+      </div>
+      <p id="notice" class="notice" role="status"></p>
+      <p id="sizes" class="sizes"></p>
+    </section>
+
+    <section class="dock" aria-label="Twist">
+      <button type="button" id="show-a" class="end">Show A</button>
+      <button type="button" id="play">Play</button>
+      <div class="twist">
+        <input type="range" id="twist" min="0" max="90" step="0.5" value="0" aria-label="Twist angle in degrees">
+        <div class="ticks" aria-hidden="true"><span>0°</span><span>45°</span><span>90°</span></div>
+      </div>
+      <output id="angle" for="twist">0°</output>
+      <button type="button" id="show-b" class="end">Show B</button>
+    </section>
+
+    <aside class="panel" aria-label="Pictures and settings">
+      <section aria-label="Characters">
+        <div id="characters"></div>
+        <p id="fit-note" class="note" role="status"></p>
+      </section>
+      <section aria-labelledby="make-title">
+        <h2 id="make-title">Make pictures</h2>
+        <div id="make-settings"></div>
+        <div class="buttons">
+          <button type="button" id="make" class="main">Make pictures</button>
+          <button type="button" id="make-stop" hidden>Stop</button>
+          <button type="button" id="make-go-on" hidden>Carry on</button>
+        </div>
+        <progress id="make-bar" max="1" value="0" aria-label="Batch progress" hidden></progress>
+        <p id="make-note" class="note" role="status"></p>
+      </section>
+      <section aria-labelledby="pick-title">
+        <h2 id="pick-title">Pick a picture</h2>
+        <div id="candidates" class="candidates"></div>
+        <p id="picture-note" class="note"></p>
+        <div class="buttons"><button type="button" id="choose" class="main">Use this picture</button></div>
+      </section>
+      <section aria-labelledby="proof-title">
+        <h2 id="proof-title">Paper proof</h2>
+        <p class="note">Print the picture at full size, cut out the squares and turn them by hand before printing in plastic.</p>
+        <div id="proof-settings"></div>
+        <div class="buttons"><button type="button" id="proof">Make the PDF</button></div>
+        <p id="proof-note" class="note" role="status"></p>
+      </section>
+      <form id="settings" novalidate autocomplete="off"></form>
+      <section class="presets">
+        <h2>Presets</h2>
+        <label>Use a preset <select id="preset"></select></label>
+        <div class="row">
+          <label>Save these settings as <input id="preset-name" maxlength="40" placeholder="Name"></label>
+          <button type="button" id="preset-save">Save preset</button>
+        </div>
+        <p id="preset-note" class="note" role="status"></p>
+      </section>
+      <footer>
+        <p id="saved" role="status"></p>
+        <button type="button" id="undo">Undo changes</button>
+        <button type="button" id="save" class="main">Save settings</button>
+      </footer>
+    </aside>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

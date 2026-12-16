@@ -1,0 +1,93 @@
+// What each setting is called on the page. A setting missing from this list still appears, under its own name.
+const mm = { unit: "mm", step: 0.1 };
+const whole = { step: 1, whole: true };
+const words = { text: true };
+
+export const GROUPS = [
+  { title: "Characters", place: "characters", fields: {
+    "picture.prompt_a": { label: "Character A, at 0°", ...words },
+    "picture.image_a": { label: "Picture of A", picture: true },
+    "picture.prompt_b": { label: "Character B, at 90°", ...words },
+    "picture.image_b": { label: "Picture of B", picture: true },
+    "picture.style": { label: "Style and colours, for both", ...words },
+  } },
+  { place: "make-settings", fields: {
+    "making.batch": { label: "Pictures in a batch", ...whole },
+  } },
+  { place: "proof-settings", fields: {
+    "making.paper": { label: "Paper", choices: { letter: "Letter", a4: "A4" } },
+  } },
+  { title: "Puzzle", fields: {
+    "puzzle.rows": { label: "Rows", ...whole },
+    "puzzle.cols": { label: "Columns", ...whole },
+    "puzzle.tile": { label: "Tile size", ...mm, step: 1 },
+  } },
+  { title: "Hinges", advanced: true, fields: {
+    "puzzle.face_gap": { label: "Gap between faces", ...mm },
+    "puzzle.plate": { label: "Face plate thickness", ...mm },
+    "puzzle.layer": { label: "Hinge layer height", ...mm },
+    "puzzle.layer_gap": { label: "Gap above each lug", ...mm },
+    "puzzle.lug_radius": { label: "Lug radius", ...mm },
+    "puzzle.lug_clearance": { label: "Space around each lug", ...mm },
+    "puzzle.min_wall": { label: "Thinnest wall", ...mm },
+  } },
+  { title: "Pins", advanced: true, fields: {
+    "puzzle.pin": { label: "Pin diameter", ...mm },
+    "puzzle.pin_grip": { label: "Tight hole is smaller by", ...mm, step: 0.05 },
+    "puzzle.pin_slack": { label: "Loose hole is bigger by", ...mm, step: 0.05 },
+    "puzzle.head": { label: "Pin head diameter", ...mm },
+    "puzzle.head_height": { label: "Pin head height", ...mm },
+    "puzzle.head_clearance": { label: "Space around the head", ...mm },
+  } },
+  { title: "Making the picture", advanced: true, fields: {
+    "picture.avoid": { label: "Things to avoid", ...words },
+    "picture.model": { label: "Image model", ...words, line: true },
+    "picture.size": { label: "Working size", unit: "px", ...whole, step: 8 },
+    "picture.balance": { label: "Share of the work for A", step: 0.05 },
+    "picture.evenness": { label: "Colour matching, own pictures only", step: 0.1 },
+    "picture.contrast": { label: "Contrast boost, own pictures only", step: 0.1 },
+    "picture.rough_steps": { label: "Rough-in steps", ...whole, step: 50 },
+    "picture.guidance": { label: "Rough-in guidance", step: 5 },
+    "picture.keep_noise": { label: "Noise kept in the rough-in", step: 0.05 },
+    "picture.clean_up": { label: "Clean-up method", choices: { together: "Both views together", paper: "Each view alone, as in the paper" } },
+    "picture.rounds": { label: "Clean-up rounds", ...whole },
+    "picture.round_steps": { label: "Steps per round, paper method only", ...whole, step: 50 },
+    "picture.strength_start": { label: "Repaint strength, first round", step: 0.05 },
+    "picture.strength_own": { label: "First round with own pictures", step: 0.05 },
+    "picture.strength_end": { label: "Repaint strength, last round", step: 0.05 },
+    "picture.clean_guidance": { label: "Clean-up guidance", step: 0.5 },
+    "picture.clean_steps": { label: "Clean-up steps", ...whole },
+  } },
+];
+
+export const get = (config, path) => path.split(".").reduce((at, key) => at[key], config);
+
+export function put(config, path, value) {
+  const [group, name] = path.split(".");
+  return { ...config, [group]: { ...config[group], [name]: value } };
+}
+
+export const same = (one, two) => JSON.stringify(one) === JSON.stringify(two);
+
+export const label = (path) =>
+  GROUPS.map((group) => group.fields[path]).find(Boolean)?.label ?? path.split(".")[1].replaceAll("_", " ");
+
+// The groups to show, with any setting this page doesn't know about added at the end.
+export function groupsFor(config) {
+  const known = new Set(GROUPS.flatMap((group) => Object.keys(group.fields)));
+  const extra = Object.entries(config).flatMap(([group, values]) =>
+    Object.keys(values).map((name) => `${group}.${name}`).filter((path) => !known.has(path)));
+  if (!extra.length) return GROUPS;
+  const fields = Object.fromEntries(extra.map((path) =>
+    [path, typeof get(config, path) === "string" ? { label: label(path), ...words } : { label: label(path), step: 0.1 }]));
+  return [...GROUPS, { title: "Other", advanced: true, fields }];
+}
+
+// What the person typed, or the reason it can't be used.
+export function parse(field, text) {
+  if (field.text || field.choices || field.picture) return { value: text };
+  const value = Number(text);
+  if (text.trim() === "" || !Number.isFinite(value)) return { error: "Enter a number." };
+  if (field.whole && !Number.isInteger(value)) return { error: "Enter a whole number." };
+  return { value };
+}

@@ -1,0 +1,144 @@
+"""The 3D model for the viewer: the real print solids in millimetres, with the picture on their faces.
+
+    uv run python -m export.glb     # rewrite the positions the viewer's tests check against
+"""
+import json
+from dataclasses import asdict
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+import trimesh
+from PIL import Image, ImageDraw, ImageFont
+from trimesh.visual.material import PBRMaterial
+from trimesh.visual.texture import TextureVisuals
+
+from core.params import Puzzle
+from core.tiles import build_pin, build_tile, hinges
+from core.twist import pose
+from export.print3d import to_mesh
+
+BODY = PBRMaterial(name="tile", baseColorFactor=[226, 222, 212, 255], metallicFactor=0.0, roughnessFactor=0.85)
+PIN = PBRMaterial(name="pin", baseColorFactor=[196, 146, 58, 255], metallicFactor=0.0, roughnessFactor=0.6)
+
+
+def puzzle_glb(p, picture, layers=False):
+    """The closed sheet showing character A, as the bytes of a .glb file.
+
+    Each tile is a group called tile_<row>_<column>, placed by `pose`. Its pins are inside the
+    group, so they turn with it. With layers=True the solids are cut between the hinge layers.
+    """
+    if p.problems():
+        raise ValueError(" ".join(p.problems()))
+    if picture.width * p.rows != picture.height * p.cols:
+        raise ValueError(f"This picture doesn't divide into {p.rows} x {p.cols} square tiles.")
+    paint = PBRMaterial(name="picture", baseColorTexture=picture.convert("RGB"), metallicFactor=0.0, roughnessFactor=1.0)
+    scene = trimesh.Scene()
+    scene.metadata["puzzle"] = asdict(p)
+    solids = {kind: _tile_parts(_tile_settings(p), *kind, layers) for kind in ((0, 0), (0, 1), (1, 0), (1, 1))}
+    for kind, (parts, _) in solids.items():
+        for name, mesh in parts.items():
+            scene.geometry[f"{name}_{kind[0]}{kind[1]}"] = mesh
+    scene.geometry["pin"] = _pin(_tile_settings(p))
+
+    for r in range(p.rows):
+        for c in range(p.cols):
+            tile, kind = f"tile_{r}_{c}", (r % 2, c % 2)
+            parts, face = solids[kind]
+            scene.graph.update(frame_to=tile, matrix=_shift(*pose(r, c, 0, p)[:2], 0))
+            for name in parts:
+                scene.graph.update(frame_to=f"{tile}_{name}", frame_from=tile, matrix=np.eye(4),
+                                   geometry=f"{name}_{kind[0]}{kind[1]}")
+            x, y = face.vertices[:, 0] / p.tile + 0.5, face.vertices[:, 1] / p.tile + 0.5
+            uv = np.column_stack([(c + x) / p.cols, (p.rows - 1 - r + y) / p.rows])
+            scene.geometry[f"{tile}_face"] = trimesh.Trimesh(
+                face.vertices, face.faces, process=False, visual=TextureVisuals(uv=uv, material=paint))
+            scene.graph.update(frame_to=f"{tile}_face", frame_from=tile, matrix=np.eye(4), geometry=f"{tile}_face")
+    for n, hinge in enumerate(hinges(p)):
+        sx, sy = hinge.corner
+        scene.graph.update(frame_to=f"pin_{n + 1}", frame_from="tile_{}_{}".format(*hinge.grip), geometry="pin",
+                           matrix=_shift(sx * p.tile / 2, sy * p.tile / 2, -(hinge.layer + 1) * p.layer))
+    return trimesh.exchange.gltf.export_glb(scene, include_normals=False)  # so edges are drawn sharp
+
+
+def _shift(x, y, z):
+    return trimesh.transformations.translation_matrix([x, y, z])
+
+
+def _tile_settings(p):
+    """The grid doesn't change the solids, so leave it out of what they are remembered by."""
+    return Puzzle(**{**asdict(p), "rows": 2, "cols": 2})
+
+
+@lru_cache(maxsize=64)
+def _tile_parts(p, r, c, layers):
+    """The named parts of one tile, and its printed face on its own."""
+    solid, parts = build_tile(r, c, p), {}
+    whole = to_mesh(solid)
+    top = np.all(np.isclose(whole.triangles[:, :, 2], p.plate, atol=1e-4), axis=1)
+    if layers:
+        plate, below = solid.split_by_plane([0, 0, 1], 0)
+        mesh = _plain(plate)
+        parts["plate"] = _pick(mesh, ~np.all(np.isclose(mesh.triangles[:, :, 2], p.plate, atol=1e-4), axis=1))
+        for n in range(4):
+            if n < 3:
+                piece, below = below.split_by_plane([0, 0, 1], -(n + 1) * p.layer)
+            else:
+                piece = below
+            parts[f"layer_{n}"] = _plain(piece)
+    else:
+        parts["body"] = _pick(whole, ~top)
+    for mesh in parts.values():
+        mesh.visual = TextureVisuals(material=BODY)
+    return parts, _pick(whole, top)
+
+
+@lru_cache(maxsize=64)
+def _pin(p):
+    mesh = to_mesh(build_pin(p))
+    mesh.visual = TextureVisuals(material=PIN)
+    return mesh
+
+
+def _plain(solid):
+    """A layer can be in several pieces, which is fine here: it is only for looking at."""
+    m = solid.to_mesh()
+    return trimesh.Trimesh(m.vert_properties[:, :3], m.tri_verts, process=True)
+
+
+def _pick(mesh, triangles):
+    return mesh.submesh([np.flatnonzero(triangles)], append=True, repair=False)
+
+
+def numbered_picture(p, px=None):
+    """A stand-in picture for testing. Every tile has its number, an arrow pointing up and its own colour."""
+    px = px or max(32, min(192, 2048 // max(p.rows, p.cols)))
+    sheet = Image.new("RGB", (p.cols * px, p.rows * px))
+    draw = ImageDraw.Draw(sheet)
+    for r in range(p.rows):
+        for c in range(p.cols):
+            x, y, across, down = c * px, r * px, c / max(1, p.cols - 1), r / max(1, p.rows - 1)
+            fill = (round(40 + 150 * across), round(70 + 60 * (1 - down)), round(90 + 120 * down))
+            draw.rectangle([x, y, x + px - 1, y + px - 1], fill=fill)
+            draw.polygon([(x + px * .5, y + px * .08), (x + px * .62, y + px * .24), (x + px * .38, y + px * .24)], fill="white")
+            number = str(r * p.cols + c + 1)
+            draw.text((x + px / 2, y + px * .58), number, fill="white", anchor="mm",
+                      font=ImageFont.load_default(px * (.5 if len(number) < 3 else .36)))
+    return sheet
+
+
+def expected_poses():
+    """Where every tile should be, at four angles on four grids, from core/twist.py."""
+    cases = []
+    for p in (Puzzle(), Puzzle(rows=3, cols=5, tile=42.0), Puzzle(rows=2, cols=2, tile=20.0), Puzzle(rows=6, cols=3)):
+        angles = {str(deg): {f"tile_{r}_{c}": [float(v) for v in pose(r, c, deg, p)]
+                             for r in range(p.rows) for c in range(p.cols)} for deg in (0, 30, 45, 90)}
+        cases.append({"rows": p.rows, "cols": p.cols, "tile": p.tile, "angles": angles})
+    return cases
+
+
+if __name__ == "__main__":
+    path = Path("web/tests/poses.json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(expected_poses(), indent=1) + "\n")
+    print(path)
