@@ -27,5 +27,6 @@ The first picture downloads the image model (4.3 GB).
 - [How it works, and every command](twist-puzzle/README.md)
 - [Public-domain paintings to try](twist-puzzle/examples/README.md)
 - [Design spec](Twist%20puzzle%20app%20build%20spec.md)
+- [Journal: what was tried, and what worked](JOURNAL.md)
 
 No licence has been chosen yet.
