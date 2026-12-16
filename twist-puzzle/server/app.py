@@ -26,7 +26,7 @@ from core.config import Config, Picture, changed, load, read, save
 from core.lid import Lid, middle
 from core.params import Puzzle
 from export.glb import numbered_picture, puzzle_glb
-from export.proof import write_proof
+from export.proof import NO_RIDGES, write_proof
 from generate import batch, inputs
 
 MOST_TILES = 400  # more than this and the picture has under 26 pixels a tile, and the viewer crawls
@@ -81,7 +81,7 @@ def create_app(project, page=PAGE):
         folders = [f for f in candidates.iterdir() if re.fullmatch(r"\d{1,18}", f.name) and f.is_dir()] if candidates.is_dir() else []
         for folder in sorted(folders, key=lambda f: int(f.name)):
             files = [folder / name for name in ("a.png", "b.png", "config.json")]
-            entry = {"seed": int(folder.name), "finished": all(f.exists() for f in files[:2]), "score": None, "lid": False}
+            entry = {"seed": int(folder.name), "finished": all(f.exists() for f in files[:2]), "score": None, "lid": False, "ridged": False}
             try:
                 found = json.loads((folder / "score.json").read_text(encoding="utf-8"))
                 entry["score"] = {name: float(found[name]) for name in ("a", "b", "worst")}
@@ -90,7 +90,7 @@ def create_app(project, page=PAGE):
             try:
                 then = load(folder / "config.json")
                 names = changed(then, config)
-                entry |= {"changed": names, "lid": then.picture.lidded, "fits": not {"puzzle.rows", "puzzle.cols"} & set(names)}
+                entry |= {"changed": names, "lid": then.picture.lidded, "ridged": then.picture.ridged, "fits": not {"puzzle.rows", "puzzle.cols"} & set(names)}
             except (ValueError, OSError):
                 then = None
                 entry |= {"changed": [], "fits": False, "error": "Its settings can't be read."}
@@ -116,6 +116,9 @@ def create_app(project, page=PAGE):
     @lru_cache(maxsize=8)
     def cover(config):
         return inputs.lid(config, ready(config)[0])
+
+    def walls(config):
+        return inputs.walls(config, ready(config)[0])
 
     def mine(config, make=mix):
         """The owner's two pictures combined, and how well they go together. Takes about a second the first time."""
@@ -150,7 +153,14 @@ def create_app(project, page=PAGE):
             raise HTTPException(409, f"The pictures for candidate {seed}'s lid are damaged or missing.") from None
         return Lid(middle(then.puzzle.rows, then.puzzle.cols, then.picture.inset_size), "a" if then.picture.smaller == "b" else "b", art)
 
-    def picture(seed, config):
+    def walls_for(seed, config):
+        """The picture on the steep walls of saw-blade tiles, or None if a picture is for flat ones."""
+        if seed == MINE:
+            return mine(config, walls) if config.picture.ridged else None
+        ridged = seed is not None and next(c for c in look(config) if c["seed"] == seed)["ridged"]
+        return picture(seed, config, "b") if ridged else None
+
+    def picture(seed, config, view="a"):
         entry = next((c for c in look(config) if c["seed"] == seed), None)
         if entry is None:
             raise HTTPException(404, f"There is no candidate {seed}.")
@@ -162,7 +172,7 @@ def create_app(project, page=PAGE):
         if not entry["fits"]:
             raise HTTPException(409, f"Candidate {seed} was made for a different grid than {p.rows} x {p.cols}.")
         try:
-            with Image.open(candidates / str(seed) / "a.png") as file:
+            with Image.open(candidates / str(seed) / f"{view}.png") as file:
                 image = file.convert("RGB")
         except (OSError, SyntaxError, ValueError):
             raise HTTPException(409, f"Candidate {seed}'s picture is damaged.") from None
@@ -224,9 +234,9 @@ def create_app(project, page=PAGE):
     def model(body: dict = Body()):
         config, seed = wanted(body), seed_from(body, mine_too=True)
         refuse([p for p in problems(config) if any(name.startswith("puzzle.") for name in p["settings"])])
-        image, lid = sheet(seed, config), lid_for(seed, config)
+        image, lid, steep = sheet(seed, config), lid_for(seed, config), walls_for(seed, config)
         with building:  # the solids are remembered and shared, so build one model at a time
-            data = puzzle_glb(config.puzzle, image, layers=body.get("layers") is True, lid=lid)
+            data = puzzle_glb(config.puzzle, image, layers=body.get("layers") is True, lid=lid, walls=steep)
         return Response(data, media_type="model/gltf-binary")
 
     @app.put("/api/inputs")
@@ -282,8 +292,11 @@ def create_app(project, page=PAGE):
         config, seed = wanted(body), seed_from(body, mine_too=True)
         refuse([p for p in problems(config) if any(re.match(r"puzzle\.|making\.paper", name) for name in p["settings"])])
         name = f"paper-proof-{'test' if seed is None else seed}.pdf"
+        image = sheet(seed, config)
+        if walls_for(seed, config):
+            raise HTTPException(422, NO_RIDGES)
         try:
-            write_proof(config.puzzle, sheet(seed, config), project / "exports" / name, config.making.paper)
+            write_proof(config.puzzle, image, project / "exports" / name, config.making.paper)
         except ValueError as e:
             raise HTTPException(422, str(e)) from None
         return {"name": name, "folder": str((project / "exports").resolve())}

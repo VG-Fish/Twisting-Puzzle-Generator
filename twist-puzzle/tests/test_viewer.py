@@ -16,6 +16,7 @@ from PIL import Image
 
 from core.config import Config, Picture, save
 from core.params import Puzzle
+from core.ridges import seen_at, shape
 from core.twist import twist
 from export.glb import numbered_picture
 from generate import batch
@@ -90,6 +91,25 @@ def run(tmp_path_factory):
     return use_page("viewer.browser.js", project, OUT=str(out)), out
 
 
+@pytest.fixture(scope="module")
+def ridged(tmp_path_factory):
+    """Saw-blade tiles in plain red and blue, and with two busy pictures. Also a flat puzzle to go back to."""
+    project, out = tmp_path_factory.mktemp("ridged"), tmp_path_factory.mktemp("ridged-pictures")
+    two = Picture(image_a="0123456789abcdef.png", image_b="fedcba9876543210.png", own="ridges")
+    save(Config(), project / "config.json")
+    for seed, config in ((7, Config()), (8, Config(picture=two)), (9, Config(picture=two)),
+                         (10, Config(Puzzle(rows=3, cols=5, tile=30.0), two))):
+        add_candidate(project, seed, config=config)
+    for seed in (8, 10):
+        for view, colour in (("a", "red"), ("b", "blue")):
+            path = project / "candidates" / str(seed) / f"{view}.png"
+            with Image.open(path) as file:
+                size = file.size
+            Image.new("RGB", size, colour).save(path)
+    busy_picture().transpose(Image.Transpose.ROTATE_180).save(project / "candidates" / "9" / "b.png")
+    return use_page("ridges.browser.js", project, OUT=str(out)), out
+
+
 # Makes a "picture" every second and a half, and can be stopped and carried on like the real thing.
 BATCH = """
 import shutil, sys, time, json
@@ -162,6 +182,47 @@ def test_the_closed_views_match_the_twist(run, name, picture, grid, degrees):
 @pytest.mark.parametrize("view, degrees", [("a", 0), ("b", 90)])
 def test_the_lid_covers_the_right_tiles_in_each_view(run, view, degrees):
     compare(run[1], "lid-4x4", (4, 4), degrees, np.asarray(with_lid(view)))
+
+
+def test_using_saw_blade_tiles(ridged):
+    assert ridged[0].returncode == 0, ridged[0].stdout[-6000:]
+
+
+def from_seat(out, name, size, whole_picture=False):
+    """The part of a screenshot that holds the sheet, straightened as if seen from above. Or all of the flat picture that
+    the ridges add up to, which is a little larger."""
+    corners = json.loads((out / f"{name}.json").read_text())  # of the sheet on screen, clockwise from the top left
+    places = np.array([[0, 1], [1, 1], [1, 0], [0, 0]], float)
+    if whole_picture:
+        p = Puzzle()
+        places = seen_at(np.column_stack([(places - 0.5) * p.cols * p.tile, np.full(4, p.plate + shape(p).height / 2)]), p)
+    rows = []
+    for (x, y), (u, v) in zip(places * [size, -size] + [0, size], corners):
+        rows += [[x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]]
+    move = np.linalg.solve(np.array(rows, float), np.array(corners, float).ravel())
+    with Image.open(out / f"{name}.png") as shot:
+        return shot.convert("RGB").transform((size, size), Image.Transform.PERSPECTIVE, move, Image.Resampling.BILINEAR)
+
+
+@pytest.mark.parametrize("name", ["plain", "plain-3x5"])
+@pytest.mark.parametrize("degrees", [0, 90])
+def test_hardly_any_of_the_wrong_picture_shows_from_the_seat(ridged, name, degrees):
+    seen = np.asarray(from_seat(ridged[1], f"{name}-{degrees}", 900)).astype(int)
+    red, blue = ((seen[..., one] > 128) & (seen[..., other] < 100) for one, other in ((0, 2), (2, 0)))
+    right, wrong = (blue, red) if degrees else (red, blue)
+    print(f"{name} at {degrees}: right {right.mean():.1%}, wrong {wrong.mean():.1%}")
+    assert wrong.mean() < 0.05 and right.mean() > 0.92
+
+
+@pytest.mark.parametrize("degrees", [0, 90])
+def test_each_view_shows_its_own_picture_undistorted(ridged, degrees):
+    a = busy_picture()
+    b = a.transpose(Image.Transpose.ROTATE_180)
+    soft = lambda image: np.asarray(image.resize((64, 64), Image.Resampling.BOX)).astype(int)[3:-3, 3:-3]  # beside the sheet there is only mat
+    seen = soft(from_seat(ridged[1], f"busy-{degrees}", 512, whole_picture=True))
+    right, other = (np.abs(seen - soft(one)).mean() for one in ((b, a) if degrees else (a, b)))
+    shifted = min(np.abs(seen - np.roll(soft(b if degrees else a), by, axis)).mean() for by in (-1, 1) for axis in (0, 1))
+    assert right < 8 and right < other / 4 and right < shifted, f"off by {right:.1f} of 255, and {shifted:.1f} if moved by 3 mm"
 
 
 def compare(out, name, grid, degrees, want):

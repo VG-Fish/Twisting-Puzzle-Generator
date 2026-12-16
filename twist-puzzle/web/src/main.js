@@ -202,6 +202,7 @@ function showCandidates() {
 function combined() {
   const { own, touch_up, lid } = config.picture;
   if (own === "redraw") return "Your two pictures laid over each other, with no repainting. Make pictures to turn them into clean characters.";
+  if (own === "ridges") return "Both of your pictures whole. A is on the slopes of the tiles, and B is on their steep walls. Make pictures to try other crops.";
   if (own === "inset" && lid === "frame") return "One of your pictures large and the other small in the middle, with a lid. Make pictures to try other crops of the large one.";
   const how = own === "keep" ? "Your two pictures side by side" : "One of your pictures large and the other small";
   return `${how}, with no repainting. Make pictures to try ${touch_up ? "other places for them and touch them up" : "other places for them"}.`;
@@ -449,6 +450,9 @@ function largeAndSmall(kept, across) {
     `${Math.min(rows, cols) < 6 ? " With more tiles, such as 8 × 8, those pieces are smaller and look more like a pattern." : ""}`;
 }
 
+const SAW_BLADE = "Both pictures show whole from a seat at the table, looking down at about 45°. From straight above, B is scrambled. " +
+  "Drag the puzzle to see for yourself. There are no print files or paper proof for these tiles yet.";
+
 async function showFit(signal) {
   const key = pictureKey(), { image_a, image_b } = config.picture;
   if (key === fitted) return;
@@ -457,6 +461,10 @@ async function showFit(signal) {
   if (bothMine()) {
     try {
       const { agreement, kept, across } = await ask("POST", "fit", { config }, signal);
+      if (config.picture.own === "ridges") {
+        fitted = key;
+        return say($("fit-note"), SAW_BLADE);
+      }
       const verdict = kept !== null ? "" : agreement >= 0.35 ? "These two go together well." :
         agreement >= 0.22 ? "These two go together fairly well. Some pictures in a batch should work." :
         "These two have little in common, so one may show through the other. Similar poses and plain backgrounds work best.";
@@ -478,9 +486,9 @@ const tidy = (number) => (Math.round(number * 10) / 10).toLocaleString("en");
 
 function showSizes() {
   const { closed, open, thick, pins } = sizes(viewer.puzzle);
-  const cover = viewer.model.userData.lid;
+  const { lid: cover, ridges } = viewer.model.userData;
   $("lid-box").hidden = !cover;
-  $("sizes").textContent = `${closed.map(tidy).join(" × ")} mm closed, ${cover ? `${cover.outside.map(tidy).join(" × ")} mm with its frame, ` : ""}${open.map(Math.ceil).map(tidy).join(" × ")} mm at its widest, ${tidy(thick)} mm thick, ${pins} pins`;
+  $("sizes").textContent = `${closed.map(tidy).join(" × ")} mm closed, ${cover ? `${cover.outside.map(tidy).join(" × ")} mm with its frame, ` : ""}${open.map(Math.ceil).map(tidy).join(" × ")} mm at its widest, ${tidy(thick + (ridges?.height ?? 0))} mm thick${ridges ? ` with its ridges` : ""}, ${pins} pins`;
 }
 
 // ---- Twisting
@@ -542,11 +550,11 @@ function run(frame) {
 
 $("twist").addEventListener("input", (event) => { stop(); setTwist(Number(event.target.value)); });
 $("play").addEventListener("click", play);
-$("show-a").addEventListener("click", () => { viewer.straightOn(); twistTo(0); });
-$("show-b").addEventListener("click", () => { viewer.straightOn(); twistTo(90); });
+$("show-a").addEventListener("click", () => { viewer.front(); twistTo(0); });
+$("show-b").addEventListener("click", () => { viewer.front(); twistTo(90); });
 $("pins").addEventListener("change", (event) => viewer.set({ pins: event.target.checked }));
 $("lid").addEventListener("change", (event) => viewer.set({ lid: event.target.checked }));
-$("side").addEventListener("click", () => (viewer.seenFromBehind() ? viewer.straightOn() : viewer.fromBehind()));
+$("side").addEventListener("click", () => (viewer.seenFromBehind() ? viewer.front() : viewer.fromBehind()));
 viewer.controls.addEventListener("change", () => { $("side").textContent = viewer.seenFromBehind() ? "See the front" : "See the back"; });
 $("spread").addEventListener("input", (event) => {
   const before = viewer.spread;

@@ -198,7 +198,7 @@ const picks = (id) => page.run(`[...document.getElementById("${id}").options].ma
 const across = async () => Number(/The small one is (\d+) tiles? across/.exec(await text("fit-note"))?.[1]);
 
 test("one picture fills the puzzle and the other is small, and either can be the small one", async () => {
-  assert.equal(await picks("picture-own"), "One large, one small / Both the same size, side by side / Paint a new picture like them");
+  assert.equal(await picks("picture-own"), "One large, one small / Both whole, on saw-blade tiles / Both the same size, side by side / Paint a new picture like them");
   assert.equal(await picks("picture-smaller"), "Character A / Character B");
   await add("a", "one.png");
   await says("fit-note", "from its description alone");
@@ -301,6 +301,33 @@ test("a lid covers the leftover pieces in both views, and comes off to twist", a
   await built(() => page.type("picture-smaller", "b"));
   await built(() => page.type("picture-lid", "none"));
   assert.equal(await page.run("viewer.lids.length + ' ' + document.getElementById('lid-box').hidden"), "0 true");
+  await says("fit-note", "The large picture keeps about");
+});
+
+test("saw-blade tiles show both pictures whole, from a seat at the table", async () => {
+  const lean = () => page.run("Math.round((180 / Math.PI) * Math.atan2(viewer.camera.position.z, -viewer.camera.position.y))");
+  const ridged = () => page.run("Boolean(viewer.model.userData.ridges)");
+  assert.deepEqual([await ridged(), await lean()], [false, 90]);
+  await page.type("picture-own", "ridges");
+  await says("fit-note", "Both pictures show whole");
+  await page.until("viewer.model.userData.ridges && !viewer.glide");
+  assert.equal(await lean(), 45);
+  await says("picture-note", "A is on the slopes of the tiles");
+  await says("sizes", "24.3 mm thick with its ridges");
+  await page.type("puzzle-ridge_width", 12.5); // wider ridges are higher too
+  await says("sizes", "33.6 mm thick with its ridges");
+  await page.type("puzzle-ridge_height", 1);
+  await says("puzzle-ridge_height-wrong", "too low to hide character A");
+  await page.type("puzzle-ridge_height", 1.5);
+  await page.type("puzzle-ridge_width", 6.25);
+  await says("sizes", "24.3 mm thick with its ridges");
+  await page.click('[data-seed="test"]'); // the test picture stays on flat tiles
+  await page.until("!viewer.model.userData.ridges && !viewer.glide");
+  assert.equal(await lean(), 90);
+  await page.click('[data-seed="mine"]');
+  await page.until("viewer.model.userData.ridges");
+  await page.type("picture-own", "inset");
+  await page.until("!viewer.model.userData.ridges && !viewer.glide");
   await says("fit-note", "The large picture keeps about");
 });
 

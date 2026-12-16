@@ -12,7 +12,7 @@ export const GROUPS = [
     "picture.image_b": { label: "Picture of B", picture: true },
     "picture.style": { label: "Style and colours, for both", ...words },
     "picture.own": { label: "With two pictures of your own", spoken: "how your two pictures are used", choices: {
-      inset: "One large, one small", keep: "Both the same size, side by side", redraw: "Paint a new picture like them" } },
+      inset: "One large, one small", ridges: "Both whole, on saw-blade tiles", keep: "Both the same size, side by side", redraw: "Paint a new picture like them" } },
     "picture.smaller": { label: "If one is small, it is", spoken: "which picture is small", choices: { a: "Character A", b: "Character B" } },
     "picture.lid": { label: "Lid, if one is small", spoken: "the lid", choices: { none: "No lid", frame: "Centre plug and pattern frame" } },
   } },
@@ -43,6 +43,11 @@ export const GROUPS = [
     "puzzle.head": { label: "Pin head diameter", ...mm },
     "puzzle.head_height": { label: "Pin head height", ...mm },
     "puzzle.head_clearance": { label: "Space around the head", ...mm },
+  } },
+  { title: "Saw-blade tiles", advanced: true, fields: {
+    "puzzle.ridge_width": { label: "Ridge width", ...mm, step: 0.25 },
+    "puzzle.ridge_height": { label: "Ridge height, as a multiple of the width", spoken: "ridge height", step: 0.1 },
+    "puzzle.ridge_lean": { label: "Lean of the steep walls", unit: "°", step: 1 },
   } },
   { title: "Lid", advanced: true, fields: {
     "puzzle.lid_plate": { label: "Lid thickness", ...mm },

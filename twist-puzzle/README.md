@@ -72,8 +72,9 @@ pick.
 
 Add one or two pictures in the app (PNG, JPEG, HEIC and most other kinds). Each is copied into `inputs/`.
 
-A tile shows the same face before and after the twist. So pieces of each picture always show in the other one's
-view, whichever way you join them. With two pictures, **With two pictures of your own** decides where those pieces go.
+A flat tile shows the same face before and after the twist. So pieces of each picture always show in the other one's
+view, whichever way you join them. With two pictures, **With two pictures of your own** decides where those pieces go, or
+swaps the flat tiles for saw-blade ones, which show both pictures whole.
 
 **One large, one small** (the default, `"own": "inset"`):
 
@@ -115,6 +116,26 @@ Each candidate keeps its lid's pictures as `lid-a.png` and `lid-b.png`.
 - The solids are in `core/lid.py`. They fit the closed puzzle in both views in the tests, but there are no print files for
   them yet, and nothing holds the plug in place yet. The paper proof has the tiles only.
 
+**Both whole, on saw-blade tiles** (`"own": "ridges"`):
+
+- The top of each tile is a row of ridges. Their slopes carry picture A, and their steep walls carry picture B. Before the
+  twist you look along the ridges and see only slopes. After it, every wall faces you and hides the slopes.
+- **It works from a seat at the table, looking down at about 45°.** From straight above, B is scrambled. So **Show A** and
+  **Show B** tilt the 3D view to that seat. Drag the puzzle to try other angles.
+- Both pictures are cropped to the sheet, and about 2% is lost at the left and right edges. Nothing else is changed. The generator isn't used, so the touch-up has to be 0. Each
+  candidate in a batch tries another crop. Scores say little, because each view shows your picture as it is.
+- More tiles don't make it clearer, so the default 4 × 4 of 50 mm is fine.
+- **Saw-blade tiles**, under Advanced, has three settings. They only change the solids, so you can change them after picking a picture.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| **Ridge width** (`ridge_width`) | 6.25 mm | Rounded so that a whole number fits: 8 on a 50 mm tile, 4 on a 25 mm one |
+| **Ridge height** (`ridge_height`) | 1.5 times the width | Higher ridges hide A better after the twist, and make the tiles thicker: 24.3 mm instead of 15 mm |
+| **Lean of the steep walls** (`ridge_lean`) | 8° | Leaning out hides B better before the twist |
+
+The solids are in `core/ridges.py`. There are no print files for them yet: how to print and colour them is still open. The paper proof
+refuses them, because paper squares are flat. The hinge test is the same for both kinds of tile.
+
 **Both the same size, side by side** (`"own": "keep"`):
 
 1. **Placing** (`generate/fit.py`, about a second). It tries many sizes and positions of both pictures. It keeps a
@@ -127,7 +148,7 @@ The other picture's pieces usually show beside the subject. Under **Making the p
 the same size** (`apart`) decides where: 0 lays the two over each other, and 5 (the default) puts them side by side. At 5,
 both pairs of example paintings kept over 90% of their detail.
 
-Both of these leave the generator out. **Touch-up** (`touch_up`, 0 by default) lets it lightly repaint each view at the end.
+The two flat ways leave the generator out too. **Touch-up** (`touch_up`, 0 by default) lets it lightly repaint each view at the end.
 On the example paintings that changed faces, blurred the small picture and hid no seams.
 
 **Paint a new picture like them** (`"own": "redraw"`) is also what happens with only one picture:

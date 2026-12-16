@@ -34,6 +34,7 @@ export class Viewer {
     this.spread = 0;
     this.pins = true;
     this.lid = true;
+    this.tilt = 0; // how far the front view leans back from straight above, in radians
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
     this.resize();
   }
@@ -46,13 +47,15 @@ export class Viewer {
       discard(model);
       return false;
     }
-    const before = this.puzzle;
+    const before = this.puzzle, leant = this.tilt;
     if (this.model) {
       this.scene.remove(this.model);
       discard(this.model);
     }
     this.model = model;
     this.puzzle = model.userData.puzzle;
+    // Saw-blade tiles only work from a seat at the table. Flat ones are clearest from straight above.
+    this.tilt = model.userData.ridges ? THREE.MathUtils.degToRad(90 - model.userData.ridges.seat) : 0;
     this.tiles = [];
     this.lids = [];
     model.traverse((node) => {
@@ -65,8 +68,10 @@ export class Viewer {
     this.scene.add(model);
     this.place();
     if (!before) {
-      this.camera.position.set(0, 0, this.distance());
+      this.camera.position.setFromSphericalCoords(this.distance(), Math.PI / 2 + this.tilt, 0);
       this.controls.update();
+    } else if (leant !== this.tilt && !this.seenFromBehind()) {
+      this.front();
     } else if (sizes(before).open.join() !== sizes(this.puzzle).open.join()) {
       // A different size of puzzle: keep the angle, and step back or forward to fit it.
       this.camera.position.sub(this.controls.target).multiplyScalar(this.distance() / this.fitted).add(this.controls.target);
@@ -86,6 +91,7 @@ export class Viewer {
     if (mesh.name.endsWith("_face")) {
       // Unlit, so the picture has exactly the colours that will be printed.
       const { map } = mesh.material;
+      map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping; // or its opposite edges blend into each other
       map.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
       mesh.material = new THREE.MeshBasicMaterial({ map });
     }
@@ -131,25 +137,27 @@ export class Viewer {
     this.place();
   }
 
-  // How far back the camera must be for the sheet to stay in view through the whole twist.
-  distance() {
+  // How far back the camera must be for the sheet to stay in view through the whole twist. Leaning back makes the
+  // sheet look less tall, and brings its near edge closer.
+  distance(tilt = this.tilt) {
     const [width, height] = sizes(this.puzzle).open;
     const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     const tall = this.canvas.parentElement.clientHeight;
     const room = Math.max(0.5, (tall - 2 * EDGE) / tall);
-    return Math.max(height / 2 / half / room, width / 2 / half / this.camera.aspect / 0.96) + this.puzzle.plate;
+    return Math.max((height / 2 / half / room) * Math.cos(tilt), width / 2 / half / this.camera.aspect / 0.96) + (height / 2) * Math.sin(tilt) + this.puzzle.plate;
   }
 
-  straightOn() {
+  // Where the picture is clearest: straight above flat tiles, or a seat at the table for saw-blade ones.
+  front() {
     if (!this.puzzle) return;
-    this.turnTo(0, Math.PI / 2);
+    this.turnTo(0, Math.PI / 2 + this.tilt);
   }
 
   fromBehind() {
     if (!this.puzzle) return;
     // Spread layers come towards the camera, so leave room for them.
     const deep = this.spread ? 4 * this.puzzle.tile * SPREAD : 0;
-    this.turnTo(Math.PI * 0.86, Math.PI * 0.36, this.distance() * (deep ? 1.12 : 1) + deep * 1.5);
+    this.turnTo(Math.PI * 0.86, Math.PI * 0.36, this.distance(0) * (deep ? 1.12 : 1) + deep * 1.5);
   }
 
   seenFromBehind() {

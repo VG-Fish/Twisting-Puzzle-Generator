@@ -23,6 +23,7 @@ PAPERS = {"letter": ("Letter", 215.9, 279.4), "a4": ("A4", 210.0, 297.0)}
 MARGIN = 6.5      # mm most home printers can't print on
 HEAD, FOOT = 11, 18  # mm kept for the title, and for the ruler and its words
 DPI = 300
+NO_RIDGES = "There is no paper proof of saw-blade tiles. Paper squares are flat, and can't show both pictures."
 
 
 def _room(p, paper):
@@ -161,7 +162,10 @@ def main(argv=None):
         folder = project / "candidates" / str(seed)
         if not (folder / "a.png").exists():
             raise ValueError(f"There is no finished candidate {seed} in {project}.")
-        puzzle, now = load(folder / "config.json").puzzle, load(project / "config.json")
+        then, now = load(folder / "config.json"), load(project / "config.json")
+        if then.picture.ridged:
+            raise ValueError(NO_RIDGES)
+        puzzle = then.puzzle
         # The grid comes from the picture. The tile size is whatever the project uses now.
         p = now.puzzle if (now.puzzle.rows, now.puzzle.cols) == (puzzle.rows, puzzle.cols) else puzzle
         with Image.open(folder / "a.png") as picture:

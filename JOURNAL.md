@@ -13,17 +13,49 @@ What was tried, what happened and what was decided. Newest first.
 | 3D viewer, picture generator, batches, paper proof | Built |
 | Two pictures of your own: large and small, side by side, or repainted | Built |
 | Lid | Built, off by default. The preference now is **no lid** |
-| Saw-blade tile tops | **Chosen as the next build.** Simulated only |
+| Saw-blade tile tops | **Built** in the 3D viewer, not the default. No print files yet |
 | Film cover that slides after the turn | Simulated only. The strongest result so far. Print-at-home test pages are ready, not printed |
 | Full set of print files (Stage 5), character training (Stage 6) | Not started |
 
 **Open questions**
 
-- How to print saw-blade tiles, and how to colour them.
-- Whether to try the sliding film on paper before building saw-blade tiles. It keeps tiles flat and works from straight above, but it is a loose part.
+- How to print saw-blade tiles, and how to colour them, including the saw-shaped ends of the ridges.
+- Whether to try the sliding film on paper before making print files for saw-blade tiles. It keeps tiles flat and works from straight above, but it is a loose part.
 - An eight-picture batch has not yet run to the end; the one tried was stopped with five finished.
 - The app uses picture no. 9, but no. 7 was the one approved.
 - No licence has been chosen for the code.
+
+## 16 December: saw-blade tiles in the app (Built)
+
+In the app, choose **Both whole, on saw-blade tiles**. It needs two pictures of your own. **Show A** and **Show B** tilt the view to the seat: 45° above the table, 550 mm away.
+
+**Result.** Both painting pairs show whole from the seat, before and after the twist, on 4 × 4 tiles of 50 mm.
+
+| In the real viewer, with a plain red A and a plain blue B | Wrong colour before | Wrong colour after |
+| --- | --- | --- |
+| 4 × 4 tiles of 50 mm | 0.7% | 0.2% |
+| 3 × 5 tiles of 30 mm | 1.4% | 0.6% |
+
+**By eye, from other angles**
+
+- From 30° above the table, A is a little jagged and B is fine.
+- From 25° to the side, A has streaks of B on every other tile. B has jagged edges.
+- From straight above, A is readable but zigzag, and B is scrambled.
+- From the seat, thin light or dark lines show where some tiles meet.
+
+**It still twists.** At every whole degree, no two parts overlap, pins included. Gaps between tiles, measured every 15°, never
+fall below the smallest one set. Tried on 4 × 4, 3 × 5, 3 × 3 small tiles and five random sizes.
+
+**What was learned**
+
+- **The picture has to be laid out for the seat.** Pasted on straight down, it would look stretched on the ridges. So each point takes the colour of a flat picture
+  halfway up the ridges, as seen from the seat. That picture is a little larger than the sheet, so a strip of about 2% is lost at the left and right edges.
+- **First try:** the picture was exactly as large as the sheet. The nearest walls reached past its lower edge, which left a smeared strip along the front of B.
+- **More tiles don't make it clearer,** unlike the flat ways. The default 4 × 4 is enough.
+- **The ends of the ridges show.** Their saw shape faces you before the twist. They cover 5.0% of view A on 4 × 4 tiles of 50 mm, and 7.9% on 8 × 8 of 25 mm. The model colours them with A, but a folded
+  paper strip would not reach them.
+
+Screenshots of both pairs are in `twist-puzzle/projects/default/research/`: `saw-blade-vermeer.png` and `saw-blade-seasons.png`.
 
 ## 16 December: a cover that slides after the turn (Simulated)
 
@@ -65,7 +97,7 @@ shows them already turned, so the same film can be tried on both without cutting
 - **By eye,** faint patches of the other picture still show in the dark backgrounds.
 - **Two grey strips** on the pages should join into one even grey. If they don't, real inks add up differently from the simulation.
 
-## 16 December: saw-blade tile tops (Simulated, chosen)
+## 16 December: saw-blade tile tops (Simulated, then built: see above)
 
 **Idea.** The top of each tile is a row of ridges. Slopes carry picture A, steep walls carry picture B. The ridges run up and down the
 page before the twist, so a person sitting at the table sees only slopes. After the twist the walls face them. Walls face
@@ -94,7 +126,7 @@ overlap between 0° and 90°. Rubbing and pins were not checked.
 
 - Leaning the walls alone made the view after the twist worse, because the slope then showed under the next ridge. Taller ridges fixed it.
 - The first solids fell into 5 and then 10 pieces. One clean outline, sunk 1 mm into the plate, made them whole.
-- Small white gaps show at some tile corners in the pictures. An upright outermost wall should close them. The pictures were not redrawn.
+- Small white gaps showed at some tile corners in the pictures. The app makes the outermost wall of each tile upright to close them.
 
 **Still open**
 

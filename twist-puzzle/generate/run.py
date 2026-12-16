@@ -71,7 +71,7 @@ class Candidate:
 
     def views(self):
         a = self.canvas() if self.shared is None else self.shared
-        return {"a": a, "b": twist(a, self.puzzle.rows, self.puzzle.cols)}
+        return {"a": a, "b": self.given["b"] if self.picture.ridged else twist(a, self.puzzle.rows, self.puzzle.cols)}
 
     def step(self):
         if self.picture.keeps:
@@ -92,8 +92,11 @@ class Candidate:
 
     def join_given(self):
         """The two given pictures joined patch by patch, then each view lightly repainted on its own. Every
-        patch is taken from its owner's repaint: averaging the two would smear the detail away."""
+        patch is taken from its owner's repaint: averaging the two would smear the detail away. Saw-blade tiles have
+        room for both, so there is nothing to join."""
         p, grid = self.picture, (self.puzzle.rows, self.puzzle.cols)
+        if p.ridged:
+            return self.given["a"]
         a, b = (to_array(self.given[v][:, :3]) for v in "ab")
         if p.insets:
             owner, join = fit.owner_of(to_array(self.given[p.smaller][:, 3:]), *grid, p.smaller), fit.lay
@@ -162,7 +165,10 @@ class Candidate:
         """Both finished views. Averaging two given pictures costs contrast, so that is brought back first.
         Joining them doesn't, so then the colours are left alone."""
         with torch.no_grad():
-            a = np.asarray(to_image(self.views()["a"]))
+            views = self.views()
+            a = np.asarray(to_image(views["a"]))
+        if self.picture.ridged:
+            return Image.fromarray(a), to_image(views["b"])
         if self.given and not self.picture.keeps:
             a = np.asarray(fit.to_image(fit.lift(a.astype(np.float32) / 255, self.picture.contrast)))
         return Image.fromarray(a), Image.fromarray(reference_twist(a, self.puzzle.rows, self.puzzle.cols))
@@ -286,9 +292,11 @@ def estimate(config, model, steps=20):
         sync()
         return (time.perf_counter() - start) / times
 
+    if not p.paints:
+        return {"rough-in": 0, "clean-up": 0}
     if p.keeps:
         c.given = {v: torch.cat([pixels.detach(), pixels.detach()[:, :1]], 1) for v, pixels in c.views().items()}
-        return {"rough-in": 0, "clean-up": timed(c.join_given, 1) if p.touch_up else 0}
+        return {"rough-in": 0, "clean-up": timed(c.join_given, 1)}
     rough = timed(lambda: c.learn(c.rough_loss()), steps) if p.rough_steps else 0
     if rough and (p.image_a or p.image_b):  # the given pictures are copied onto the canvas first
         rough += timed(lambda: c.learn(c.canvas().square().mean()), steps) * PAINT_STEPS / p.rough_steps

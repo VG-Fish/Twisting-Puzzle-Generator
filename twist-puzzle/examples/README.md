@@ -2,7 +2,8 @@
 
 Two pairs of public-domain paintings to try in the app. Each pair has a similar pose and a plain dark
 background, which suits every way of joining two pictures. For the default, one large and one small, set 8 rows, 8 columns
-and a tile size of 25 mm. Adding the lid shows both paintings whole. These are reduced copies, downloaded on 15 December 2026. The edge of
+and a tile size of 25 mm. Adding the lid shows both paintings whole. So do
+saw-blade tiles, which work just as well with 4 rows, 4 columns and 50 mm. These are reduced copies, downloaded on 15 December 2026. The edge of
 the frame was trimmed off *Study of a Young Woman*. Nothing else about them was changed.
 
 | File | Painting | Source | Licence given there |

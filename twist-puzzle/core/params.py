@@ -1,5 +1,6 @@
 """Physical settings of the puzzle, and plain-language reasons a set can't be built."""
 
+import math
 from dataclasses import dataclass, fields
 
 @dataclass(frozen=True)
@@ -22,6 +23,9 @@ class Puzzle:
     min_wall: float = 1.2         # thinnest wall the printer can hold
     lid_plate: float = 1.2        # thickness of the lid, for puzzles that have one
     lid_play: float = 0.3         # space between the lid and the edge of the sheet
+    ridge_width: float = 6.25     # about how wide each ridge of a saw-blade tile is; a whole number must fit
+    ridge_height: float = 1.5     # how many times as high as it is wide
+    ridge_lean: float = 8.0       # degrees the steep walls lean out over the next ridge
 
     def problems(self):
         """Plain-language reasons these settings can't be built. Empty means OK."""
@@ -57,4 +61,10 @@ class Puzzle:
         need(0.1 <= p.lid_play <= 2, "The space around the lid must be 0.1 to 2 mm.", "lid_play")
         need(p.lug_radius + p.lug_clearance - p.lid_play >= p.min_wall, "The lid's rim is too thin.",
              "lid_play", "lug_radius", "lug_clearance", "min_wall")
+        need(2 <= p.ridge_width <= 25, "The ridges must be 2 to 25 mm wide.", "ridge_width")
+        need(p.ridge_height <= 2.5, "The ridges can be at most 2.5 times as high as they are wide.", "ridge_height")
+        need(p.ridge_lean <= 15, "The steep walls can lean 0 to 15 degrees.", "ridge_lean")
+        # From a seat 45 degrees up, anything flatter than 45 degrees still shows after the twist.
+        need(p.ridge_height > 2.5 or p.ridge_lean > 15 or p.ridge_height * (1 - math.tan(math.radians(p.ridge_lean))) > 1,
+             "The ridges are too low to hide character A after the twist. Make them higher, or let the walls lean less.", "ridge_height", "ridge_lean")
         return out

@@ -15,8 +15,9 @@ from trimesh.visual.texture import TextureVisuals
 
 from core.lid import build_plug, frame_parts, outside
 from core.params import Puzzle
+from core.ridges import SEAT, seen_at, shape
 from core.tiles import build_pin, build_tile, hinges
-from core.twist import pose
+from core.twist import pose, sign
 from export.print3d import to_mesh
 
 BODY = PBRMaterial(name="tile", baseColorFactor=[226, 222, 212, 255], metallicFactor=0.0, roughnessFactor=0.85)
@@ -24,22 +25,28 @@ LID = PBRMaterial(name="lid", baseColorFactor=[12, 13, 15, 255], metallicFactor=
 PIN = PBRMaterial(name="pin", baseColorFactor=[196, 146, 58, 255], metallicFactor=0.0, roughnessFactor=0.6)
 
 
-def puzzle_glb(p, picture, layers=False, lid=None):
+def puzzle_glb(p, picture, layers=False, lid=None, walls=None):
     """The closed sheet showing character A, as the bytes of a .glb file.
 
     Each tile is a group called tile_<row>_<column>, placed by `pose`. Its pins are inside the
     group, so they turn with it. With layers=True the solids are cut between the hinge layers.
     The two parts of a core.lid.Lid are groups called lid_a and lid_b, after the view they are for.
+    Given a picture for the walls, the tiles have saw-blade tops, with `picture` on the slopes. Both are placed so
+    that they look right from the seat in core/ridges.py.
     """
     if p.problems():
         raise ValueError(" ".join(p.problems()))
-    if picture.width * p.rows != picture.height * p.cols:
-        raise ValueError(f"This picture doesn't divide into {p.rows} x {p.cols} square tiles.")
-    paint = PBRMaterial(name="picture", baseColorTexture=picture.convert("RGB"), metallicFactor=0.0, roughnessFactor=1.0)
+    for one in (picture, walls or picture):
+        if one.width * p.rows != one.height * p.cols:
+            raise ValueError(f"This picture doesn't divide into {p.rows} x {p.cols} square tiles.")
+    paint, other = (PBRMaterial(name=name, baseColorTexture=one.convert("RGB"), metallicFactor=0.0, roughnessFactor=1.0)
+                    for name, one in (("picture", picture), ("picture on the walls", walls or picture)))
     scene = trimesh.Scene()
     scene.metadata["puzzle"] = asdict(p)
-    solids = {kind: _tile_parts(_tile_settings(p), *kind, layers) for kind in ((0, 0), (0, 1), (1, 0), (1, 1))}
-    for kind, (parts, _) in solids.items():
+    if walls:
+        scene.metadata["ridges"] = {"seat": SEAT, "height": shape(p).height}
+    solids = {kind: _tile_parts(_tile_settings(p), *kind, layers, bool(walls)) for kind in ((0, 0), (0, 1), (1, 0), (1, 1))}
+    for kind, (parts, *_) in solids.items():
         for name, mesh in parts.items():
             scene.geometry[f"{name}_{kind[0]}{kind[1]}"] = mesh
     scene.geometry["pin"] = _pin(_tile_settings(p))
@@ -47,16 +54,21 @@ def puzzle_glb(p, picture, layers=False, lid=None):
     for r in range(p.rows):
         for c in range(p.cols):
             tile, kind = f"tile_{r}_{c}", (r % 2, c % 2)
-            parts, face = solids[kind]
+            parts, face, steep = solids[kind]
             scene.graph.update(frame_to=tile, matrix=_shift(*pose(r, c, 0, p)[:2], 0))
             for name in parts:
                 scene.graph.update(frame_to=f"{tile}_{name}", frame_from=tile, matrix=np.eye(4),
                                    geometry=f"{name}_{kind[0]}{kind[1]}")
             x, y = face.vertices[:, 0] / p.tile + 0.5, face.vertices[:, 1] / p.tile + 0.5
             uv = np.column_stack([(c + x) / p.cols, (p.rows - 1 - r + y) / p.rows])
-            scene.geometry[f"{tile}_face"] = trimesh.Trimesh(
-                face.vertices, face.faces, process=False, visual=TextureVisuals(uv=uv, material=paint))
-            scene.graph.update(frame_to=f"{tile}_face", frame_from=tile, matrix=np.eye(4), geometry=f"{tile}_face")
+            painted = {"face": (face, uv, paint)}
+            if walls:
+                painted = {"face": (face, seen_at(_in_place(face, r, c, 0, p), p), paint),
+                           "steep_face": (steep, seen_at(_in_place(steep, r, c, 90, p), p), other)}
+            for name, (mesh, uv, material) in painted.items():
+                scene.geometry[f"{tile}_{name}"] = trimesh.Trimesh(
+                    mesh.vertices, mesh.faces, process=False, visual=TextureVisuals(uv=uv, material=material))
+                scene.graph.update(frame_to=f"{tile}_{name}", frame_from=tile, matrix=np.eye(4), geometry=f"{tile}_{name}")
     for n, hinge in enumerate(hinges(p)):
         sx, sy = hinge.corner
         scene.graph.update(frame_to=f"pin_{n + 1}", frame_from="tile_{}_{}".format(*hinge.grip), geometry="pin",
@@ -83,6 +95,12 @@ def _lid_parts(p, solids, art):
     return {"body": body, "face": trimesh.Trimesh(face.vertices, face.faces, process=False, visual=TextureVisuals(uv=uv, material=paint))}
 
 
+def _in_place(mesh, r, c, degrees, p):
+    """The corners of part of a tile, where they are at this twist angle."""
+    x, y, turn = pose(r, c, degrees, p)
+    return mesh.vertices @ trimesh.transformations.rotation_matrix(np.radians(turn), [0, 0, 1])[:3, :3].T + [x, y, 0]
+
+
 def _shift(x, y, z):
     return trimesh.transformations.translation_matrix([x, y, z])
 
@@ -93,10 +111,15 @@ def _tile_settings(p):
 
 
 @lru_cache(maxsize=64)
-def _tile_parts(p, r, c, layers):
-    """The named parts of one tile, and its printed face on its own."""
-    solid, parts = build_tile(r, c, p), {}
+def _tile_parts(p, r, c, layers, ridged):
+    """The named parts of one tile, and its printed face on its own. The steep walls of a saw-blade tile come last."""
+    solid, parts = build_tile(r, c, p, ridged), {}
     whole = to_mesh(solid)
+    if ridged:  # below its face it is the same as a flat tile
+        ridges = _plain(solid.split_by_plane([0, 0, 1], p.plate)[0])
+        ridges = _pick(ridges, ~np.all(np.isclose(ridges.triangles[:, :, 2], p.plate, atol=1e-4), axis=1))  # leave out the cut itself
+        steep = ridges.face_normals[:, 0] * sign(r, c) < -0.5
+        return _tile_parts(p, r, c, layers, False)[0], _pick(ridges, ~steep), _pick(ridges, steep)
     top = np.all(np.isclose(whole.triangles[:, :, 2], p.plate, atol=1e-4), axis=1)
     if layers:
         plate, below = solid.split_by_plane([0, 0, 1], 0)
@@ -112,7 +135,7 @@ def _tile_parts(p, r, c, layers):
         parts["body"] = _pick(whole, ~top)
     for mesh in parts.values():
         mesh.visual = TextureVisuals(material=BODY)
-    return parts, _pick(whole, top)
+    return parts, _pick(whole, top), None
 
 
 @lru_cache(maxsize=64)

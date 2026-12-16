@@ -21,17 +21,17 @@ def boxes_meet(a, b, margin=0.0):
     return all(a[i] - margin < b[i + 3] and b[i] - margin < a[i + 3] for i in range(3))
 
 
-def build(p):
-    tiles = {(r, c): build_tile(r, c, p) for r, c in itertools.product(range(p.rows), range(p.cols))}
+def build(p, ridged=False):
+    tiles = {(r, c): build_tile(r, c, p, ridged) for r, c in itertools.product(range(p.rows), range(p.cols))}
     return tiles, build_pin(p), hinges(p)
 
 
-def collisions(p, degrees):
+def collisions(p, degrees, ridged=False):
     """(angle, part, part, mm3) for every pair of solids sharing space.
 
     A pin is meant to be squeezed by the tile that grips it, so for that pair only,
     the overlap may be as big as the squeeze and no bigger."""
-    tiles, pin, joints = build(p)
+    tiles, pin, joints = build(p, ridged)
     squeeze = np.pi / 4 * (p.pin**2 - (p.pin - p.pin_grip) ** 2) * p.layer + TOUCH
     out = []
     for deg in degrees:
@@ -45,8 +45,8 @@ def collisions(p, degrees):
     return out
 
 
-def smallest_gap(p, degrees):
-    tiles, _, _ = build(p)
+def smallest_gap(p, degrees, ridged=False):
+    tiles, _, _ = build(p, ridged)
     best = 5.0
     for deg in degrees:
         placed = [place_tile(t, *spot, deg, p) for spot, t in tiles.items()]
