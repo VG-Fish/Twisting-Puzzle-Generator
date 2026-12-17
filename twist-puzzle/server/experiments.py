@@ -14,6 +14,21 @@ MARKDOWN = MarkdownIt("commonmark", {"html": False}).enable("table")
 IMAGES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}
 FILES = {**IMAGES, ".pdf": "application/pdf", ".json": "application/json", ".csv": "text/csv", ".txt": "text/plain", ".py": "text/plain"}
 HEADERS = {"cache-control": "no-cache", "x-content-type-options": "nosniff"}
+# The topic of a report, from the folder it is in (or its own name, at the top). Others go under OTHER.
+TOPICS = {
+    "anagrams": "Both pictures invented for the twist",
+    "amenable": "Flat tiles: fitting two pictures to the twist",
+    "filament": "Printing in filament colours",
+    "fabrication.md": "Making and printing saw-blade tiles",
+    "cap-requirements.md": "Making and printing saw-blade tiles",
+    "tips": "Making and printing saw-blade tiles",
+    "papers": "Ideas from published work",
+}
+OTHER = "Other reports"
+
+
+def topic_of(root, path):
+    return TOPICS.get(path.relative_to(root).parts[0], OTHER)
 
 
 def research_file(root, path):
@@ -136,16 +151,18 @@ def experiment_routes(research):
         reports = recent_reports(root)
         if not name and reports:
             selected = reports[0][1]
-        entries, title, content = [], "Experiments", "<h1>Experiments</h1><p>No experiment reports yet.</p>"
-        for _, path, text in reports:
+        topics, title, content = {}, "Experiments", "<h1>Experiments</h1><p>No experiment reports yet.</p>"
+        for _, path, text in reports:  # newest first, so the topic worked on last comes first
             heading = title_of(text, path)
             current = ' aria-current="page"' if path == selected else ""
-            entries.append(f'<li><a href="{escape(report_url(root, path))}"{current}>{escape(heading)}</a></li>')
+            topics.setdefault(topic_of(root, path), []).append(
+                f'<li><a href="{escape(report_url(root, path))}"{current}>{escape(heading)}</a></li>')
             if current:
                 title = heading
                 content = render_report(root, path, text)
         if name and not any(path == selected for _, path, _ in reports):
             raise HTTPException(404, "There is no such experiment report.")
+        entries = [f'<h3>{escape(topic)}</h3><ul>{"".join(items)}</ul>' for topic, items in topics.items()]
 
         return HTMLResponse(f"""<!doctype html>
 <html lang="en">
@@ -159,7 +176,7 @@ def experiment_routes(research):
   <header><a href="/">Twist puzzle</a><a href="/experiments">Experiments</a></header>
   <div class="layout">
     <main><article>{content}</article></main>
-    <nav aria-label="Experiment reports"><h2>Reports</h2><ul>{"".join(entries)}</ul></nav>
+    <nav aria-label="Experiment reports"><h2>Reports</h2>{"".join(entries)}</nav>
   </div>
 </body>
 </html>""", headers=HEADERS)

@@ -42,6 +42,10 @@ const look = (first, what) => page.run(`document.querySelector('${run(first)}')$
 const grid = (rows, cols) => page.until(`viewer.puzzle.rows === ${rows} && viewer.puzzle.cols === ${cols} && viewer.tiles.length === ${rows * cols}`, `a ${rows} x ${cols} model`);
 
 test("past runs are listed with their date and characters, and open when clicked", async () => {
+  const kind = "#candidates [data-kind=\"invented\"]"; // every run here invents both pictures, so they share one kind
+  assert.match(await page.run(`document.querySelector('${kind} > summary').textContent`), /^Both pictures invented with Stable Diffusion2 runs, 6 pictures, /);
+  assert.equal(await page.run(`document.querySelectorAll('${kind} > .run').length`), 2);
+  assert.equal(await page.run(`document.querySelector('${kind}').open`), true);
   assert.match(await look(2, ".querySelector('summary').textContent"), /^Today, .*3 of 4 finished$/);
   assert.equal(await look(2, ".open"), true); // the newest
   assert.equal(await look(2, ".querySelector('.back')"), null, "nothing to go back to");

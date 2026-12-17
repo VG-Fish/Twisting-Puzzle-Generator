@@ -5,7 +5,7 @@ What was tried, what happened and what was decided. Newest first.
 **How sure is it?** Each entry is marked **Built** (in the app, with tests), **Simulated** (worked out on the computer only) or
 **Read about** (someone else's work). Nothing has been printed yet, so nothing here is proven on a real puzzle.
 
-## Where things stand (16 December 2026)
+## Where things stand (17 December 2026)
 
 | Part | State |
 | --- | --- |
@@ -16,6 +16,7 @@ What was tried, what happened and what was decided. Newest first.
 | Saw-blade tile tops | **Built** in the 3D viewer, off by default. Two loose test caps and paper or vinyl artwork ready, unprinted |
 | Two inks and a blue lamp | **Built** in the 3D viewer, off by default. Flat tiles and no cover, but the pictures lose their own colours |
 | Film cover that slides after the turn | Simulated only. The strongest result so far. Print-at-home test pages are ready, not printed |
+| Both pictures invented for the twist, with DeepFloyd IF | Simulated. Flat tiles and nothing else. 12 sheets in the 3D viewer, and the best 7 enlarged to print size. Research-licence only |
 | Full set of print files (Stage 5), character training (Stage 6) | Not started |
 
 **No printing for now** (decided 16 December). New ideas should work on screen, in the 3D viewer. The printing questions below wait.
@@ -29,6 +30,34 @@ What was tried, what happened and what was decided. Newest first.
 - An eight-picture batch has not yet run to the end; the one tried was stopped with five finished.
 - The app uses picture no. 9, but no. 7 was the one approved.
 - No licence has been chosen for the code.
+- How much would the enlarger's grain and the faint tile-edge lines show on an invented sheet printed at full size?
+
+## 17 December: both pictures invented with a pixel image model (Simulated)
+
+The method of the first two papers in `PAPERS.md` (Visual Anagrams), with the image model they used: DeepFloyd IF, medium size. At every step the model
+looks at the sheet as printed and after the twist, each with its own words, and the two are averaged. The twist is the app's own. Same three pairs, style
+and number of tries as the Stable Diffusion 1.5 test below.
+
+- **It works where Stable Diffusion 1.5 didn't.** By eye, both pictures can be recognised on 7 or 8 of 12 sheets, against none of 12 before. The best are a
+  diver's face-plate whose two portholes become an owl's eyes (diver and owl, no. 2), two sunflowers in a vase that become an owl's eyes (flowers and owl,
+  no. 1), and leaves with a cat's face hidden in them (jungle and cat, nos. 1 to 3).
+- **This is the plain flat-tile puzzle**, with no ridges, lid, lamp or cover. Both pictures are one sheet, so any flat colour print would do.
+- **The cost is choice.** It invents both pictures from words and cannot start from your own. The two share their big shapes, such as round eyes in the
+  middle of both, and one side is often weaker: the owl is always clearer than the diver.
+- **The CLIP judge can't rank these.** It gave the best flowers-and-owl sheet −5.7, and some weak sheets more. Judge them by eye.
+- **Too small to print as made.** The sheets are 256 pixels across, about 33 dots per inch on the 200 mm puzzle: enough for the viewer, too coarse for paper.
+- **Enlarged to print size.** The papers' own enlarging step, Stable Diffusion's 4× upscaler (1.74 GB, not gated, OpenRAIL++ licence), took the 7 best
+  sheets to 1024 pixels, about 130 dots per inch, in about 165 seconds each. On 4 × 4 tiles each tile is a whole 256-pixel block, so the twist stays
+  exact. Only B's look could suffer, because the enlarger sees A alone. By eye it didn't: all 7 still read as both pictures after the twist, with sharper
+  edges than plain enlarging. Clearest are jungle and cat no. 3 and diver and owl nos. 1 and 2. The enlarger adds a fine scratchy grain, and the faint
+  tile-edge lines stay.
+- **Faint straight lines** show along some tile edges.
+- **Licence.** DeepFloyd IF is released for research use. Read its licence before selling anything made with it.
+- About 52 seconds a sheet on this Mac. The download is 13.2 GB, of which the 11.5 GB text model is only needed once, to turn the words into numbers.
+  `sentencepiece` and `protobuf` were added to the app's environment for it, not to `pyproject.toml`.
+
+In the app they are candidates 920100 to 920303, one run for each pair, and the enlarged ones 920110 to 920313. The app can show them but not make
+more, because its generator is for Stable Diffusion. The script, sheets and scores are in `twist-puzzle/projects/default/research/anagrams/`, on this Mac only.
 
 ## 16 December: two-ink tiles and a blue lamp in the app (Built)
 
@@ -57,7 +86,8 @@ Read the seven papers in `PAPERS.md` and tried four ideas. In every test, view B
 - **Inventing both pictures** gave no good pair in 12 tries. The owl or cat nearly always came out well and its partner broke up. Easy partners (flowers, jungle) did no better
   than a diver, and repeating the middle steps, as LookingGlass does, made no clear difference.
 
-**Not tried:** PTDiffusion's own method for hiding a given picture in a scene, and the pixel-based image model the first two papers used, which is a large download.
+**Not tried:** PTDiffusion's own method for hiding a given picture in a scene, and the pixel-based image model the first two papers used, which is a large download
+(tried 17 December: see above).
 
 The report (`twist-puzzle/projects/default/research/papers/ideas-from-papers.md`) and its pictures are on this Mac only. It also shows on the Experiments page.
 

@@ -178,7 +178,7 @@ function showCandidates() {
   box.replaceChildren(
     element("div", { className: "cards" }, card(null, "Test picture", ["1 2", "3 4"]),
       ...(bothMine() ? [card(MINE, "Your pictures, combined", ["a", "b"].map((view) => [`/api/inputs/${config.picture[`image_${view}`]}`]))] : [])),
-    ...runs.map((run) => showRun(run, ready.filter((entry) => entry.run === run.first), candidates.filter((entry) => entry.run === run.first))));
+    ...kindsOf(runs).map(([name, group]) => showKind(name, group, ready)));
   box.scrollTop = at;
   if (focus) box.querySelector(focus)?.focus({ preventScroll: true });
 
@@ -214,15 +214,64 @@ function combined() {
 function focusIn(list) {
   const at = document.activeElement;
   if (!list.contains(at)) return null;
-  return at.dataset.seed !== undefined ? `[data-seed="${at.dataset.seed}"]` : `[data-run="${at.closest("details")?.dataset.run}"] summary`;
+  const box = at.closest("details");
+  return at.dataset.seed !== undefined ? `[data-seed="${at.dataset.seed}"]` :
+    box?.dataset.run ? `[data-run="${box.dataset.run}"] summary` : box?.dataset.kind ? `[data-kind="${box.dataset.kind}"] > summary` : null;
 }
 
 // The names of some settings, to go inside a sentence
 const list = (paths) => paths.map(spoken).join(", ");
 
-const opened = new Map(); // the runs opened or closed by hand
+const opened = new Map(); // the runs and kinds opened or closed by hand
 const runOf = (first) => runs.find((run) => run.first === first);
 const gridOf = (first) => (({ rows, cols }) => `${rows} × ${cols}`)(runOf(first).config.puzzle);
+
+// The ways of making two pictures share the tiles that runs have tried, in words. The server says which each run is.
+const KINDS = {
+  deepfloyd: ["Both pictures invented with DeepFloyd IF", "A pixel image model paints one picture that turns into the other after the twist. Flat tiles and nothing else. Research licence only."],
+  inks: ["Your pictures in two inks, with a blue lamp", "Both of your pictures whole on flat tiles. A is for daylight, and B shows after the twist under a blue lamp."],
+  ridges: ["Your pictures on saw-blade tiles", "Both of your pictures whole. A is on the slopes of ridged tiles and B on their steep walls, seen from about 45°."],
+  lid: ["Your pictures large and small, with a lid", "One of your pictures large and the other small in the middle. A plug and a frame hide the stray pieces."],
+  inset: ["Your pictures large and small", "One of your pictures large and the other small in the middle, on flat tiles. Stray pieces of the other one show."],
+  keep: ["Your pictures side by side", "Both of your pictures the same size, with no repainting. Stray pieces of the other one show."],
+  redraw: ["Your pictures repainted", "The generator paints new characters from your own pictures."],
+  invented: ["Both pictures invented with Stable Diffusion", "The generator invents both characters from their descriptions, on flat tiles."],
+  damaged: ["Damaged", "Their settings can't be read."],
+};
+
+// Runs of one kind together, newest first. The kind tried most recently comes first, and a kind keeps its place
+// when more runs of it are made, so the list reads as the project's progress.
+function kindsOf(all) {
+  const groups = new Map();
+  for (const run of all) groups.set(run.kind, [...(groups.get(run.kind) ?? []), run]);
+  const begun = (group) => Math.min(...group.map((run) => run.made));
+  return [...groups].sort(([, one], [, two]) => begun(two) - begun(one));
+}
+
+function showKind(name, group, ready) {
+  const [title, about] = KINDS[name] ?? [name, ""], firsts = new Set(group.map((run) => run.first));
+  const mine = candidates.filter((entry) => firsts.has(entry.run)), done = ready.filter((entry) => firsts.has(entry.run));
+  const newest = runs.find((run) => candidates.some((entry) => entry.finished && entry.run === run.first));
+  const open = opened.get(name) ?? (firsts.has(newest?.first) || mine.some((entry) => entry.seed === candidate));
+  const count = `${group.length === 1 ? "1 run" : `${group.length} runs`}, ${mine.length === 1 ? "1 picture" : `${mine.length} pictures`}, ${between(group)}`;
+  const best = name === "damaged" ? undefined : done.find((entry) => entry.run === group[0].first) ?? done[0];
+  const summary = element("summary", {},
+    element("span", { className: "name" }, element("span", { textContent: title }), element("small", { textContent: count })),
+    ...(best ? ["a", "b"].map((view) => thumb(thumbnail(best, view))) : []));
+  const box = element("details", { className: "kind", open }, summary, ...(about ? [element("p", { textContent: about })] : []));
+  box.dataset.kind = name;
+  summary.addEventListener("click", () => opened.set(name, !box.open)); // it opens or closes just after this
+  box.append(...group.map((run) => showRun(run, done.filter((entry) => entry.run === run.first), mine.filter((entry) => entry.run === run.first))));
+  return box;
+}
+
+// "15 Dec", or "15 Dec – 16 Dec": the days a group of runs was made
+function between(group) {
+  const now = new Date().getFullYear(), on = (seconds) => new Date(seconds * 1000).toLocaleDateString([], {
+    day: "numeric", month: "short", year: new Date(seconds * 1000).getFullYear() === now ? undefined : "numeric" });
+  const made = group.map((run) => run.made), [from, to] = [on(Math.min(...made)), on(Math.max(...made))];
+  return from === to ? from : `${from} – ${to}`;
+}
 
 function showRun({ first, made, config: then }, ready, all) {
   const newest = runs.find((run) => candidates.some((entry) => entry.finished && entry.run === run.first));

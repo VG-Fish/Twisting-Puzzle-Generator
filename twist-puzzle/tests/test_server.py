@@ -82,6 +82,19 @@ def test_experiment_reports_and_comparisons_appear_on_reload(web, project):
     assert "Earlier trial</h1>" in web.get("/experiments/old.md").text
 
 
+def test_experiment_reports_are_listed_by_topic_with_the_latest_topic_first(web, project):
+    research = project / "research"
+    for name, age in (("amenable/audit.md", 300), ("tips/README.md", 200), ("fabrication.md", 100), ("loose.md", 400)):
+        (research / name).parent.mkdir(parents=True, exist_ok=True)
+        (research / name).write_text(f"# {name}", encoding="utf-8")
+        os.utime(research / name, (1_800_000_000 - age, 1_800_000_000 - age))
+    nav = web.get("/experiments").text.split('aria-label="Experiment reports"')[1]
+    topics = [part.split("</h3>")[0] for part in nav.split("<h3>")[1:]]
+    assert topics == ["Making and printing saw-blade tiles", "Flat tiles: fitting two pictures to the twist", "Other reports"]
+    printing = nav.split("<h3>")[1]
+    assert printing.index("fabrication.md</a>") < printing.index("tips/README.md</a>")
+
+
 def test_experiment_links_and_files_stay_inside_the_research_folder(web, project):
     research = project / "research"
     research.mkdir()
@@ -288,6 +301,23 @@ def test_a_candidate_with_unreadable_settings_is_a_run_of_its_own(web, project):
     found = web.get("/api/project").json()
     assert {c["seed"]: c["run"] for c in found["candidates"]} == {1: 1, 2: 2, 3: 3}
     assert {r["first"]: r["config"] is None for r in found["runs"]} == {1: False, 2: True, 3: False}
+    assert {r["first"]: r["kind"] for r in found["runs"]} == {1: "invented", 2: "damaged", 3: "invented"}
+
+
+def test_runs_are_sorted_into_kinds_by_how_the_two_pictures_share_the_tiles(web, project):
+    mine = {"image_a": "a.png", "image_b": "b.png"}
+    kinds = {
+        "invented": Picture(), "deepfloyd": Picture(model="DeepFloyd/IF-I-M-v1.0"),
+        "redraw": Picture(own="redraw", **mine), "keep": Picture(own="keep", **mine),
+        "inset": Picture(own="inset", **mine), "lid": Picture(own="inset", lid="frame", **mine),
+        "ridges": Picture(own="ridges", **mine), "inks": Picture(own="inks", **mine),
+        "redraw again": Picture(own="ridges", image_a="a.png"),  # with only one of your own, the generator repaints it
+    }
+    for seed, picture in enumerate(kinds.values(), 1):
+        add_candidate(project, seed, Config(picture=picture))
+    found = web.get("/api/project").json()["runs"]
+    assert sorted(r["first"] for r in found) == list(range(1, len(kinds) + 1))
+    assert {r["first"]: r["kind"] for r in found} == {seed: name.split()[0] for seed, name in enumerate(kinds, 1)}
 
 
 def test_an_old_picture_can_be_shown_and_proofed_on_the_grid_it_was_made_for(web, project):

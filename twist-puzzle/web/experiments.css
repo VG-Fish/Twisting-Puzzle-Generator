@@ -19,7 +19,8 @@ h1, h2, h3 { line-height: 1.2; }
 h1 { font-size: clamp(1.8rem, 4vw, 2.75rem); margin-bottom: .5em; }
 article h2, article h3 { margin: 1.6em 0 .5em; }
 nav h2 { margin: .5rem .65rem 0; font-size: 1rem; }
-nav ul { margin: .5rem 0 0; padding: 0; list-style: none; }
+nav h3 { margin: 1.1rem .65rem 0; padding-top: .7rem; border-top: 1px solid #c9d5d1; color: #4d6661; font-size: .8rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+nav ul { margin: .3rem 0 0; padding: 0; list-style: none; }
 nav a { display: block; padding: .45rem .65rem; border-radius: 5px; }
 nav a[aria-current] { background: #e2eeea; color: #14302c; font-weight: 600; }
 table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .94rem; }

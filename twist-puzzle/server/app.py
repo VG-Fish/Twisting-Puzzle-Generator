@@ -55,6 +55,20 @@ class Run(TypedDict):
     first: int
     made: float
     config: dict[str, object] | None
+    kind: str
+
+
+def kind(picture: Picture | None) -> str:
+    """The way a run's two pictures were made to share the tiles, to sort runs into kinds for looking through."""
+    if picture is None:
+        return "damaged"
+    for name, used in (("ridges", picture.ridged), ("inks", picture.inked), ("lid", picture.lidded),
+                       ("inset", picture.insets), ("keep", picture.keeps)):
+        if used:
+            return name
+    if picture.image_a or picture.image_b:
+        return "redraw"
+    return "deepfloyd" if "deepfloyd" in picture.model.lower() else "invented"
 
 
 class History(TypedDict):
@@ -125,7 +139,7 @@ def create_app(project, page=PAGE):
                 then, names = None, []
             made = min((f.stat().st_mtime for f in files if f.exists()), default=folder.stat().st_mtime)
             if then is None or before != (seed - 1, then):
-                runs.append({"first": seed, "made": made, "config": then and asdict(then)})
+                runs.append({"first": seed, "made": made, "config": then and asdict(then), "kind": kind(then and then.picture)})
             runs[-1]["made"] = min(made, runs[-1]["made"])
             entry: Candidate = {
                 "seed": seed, "finished": finished, "score": score,

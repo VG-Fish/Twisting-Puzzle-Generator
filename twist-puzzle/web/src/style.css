@@ -104,6 +104,16 @@ b.key { height: 9px; margin-left: 12px; }
 .line { display: flex; justify-content: space-between; gap: 8px; }
 .score { font-variant-numeric: tabular-nums; }
 .candidates small { font-size: 12px; font-weight: 400; color: var(--soft); }
+.panel .kind { padding: 0; border: 0; margin-top: 10px; }
+.panel .kind > summary { display: flex; align-items: center; gap: 4px; padding: 8px 6px 8px 2px; border-radius: 6px; background: #e2eeea; font-size: 15px; }
+.kind > summary::before { content: "▸"; width: 18px; font-size: 20px; line-height: 1; flex: none; color: var(--soft); }
+.kind[open] > summary::before { content: "▾"; }
+.kind > summary::-webkit-details-marker { display: none; }
+.kind .name { flex: 1; min-width: 0; display: grid; }
+.kind > summary .thumb { width: 40px; flex: none; }
+.kind[open] > summary .thumb { display: none; }
+.kind > p { margin: 8px 2px 0 20px; font-size: 13px; line-height: 1.35; color: var(--soft); }
+.kind > .run { margin-left: 12px; }
 .panel .run { padding: 0; border: 0; border-top: 1px solid var(--line); margin-top: 10px; }
 .panel .run summary { display: flex; align-items: center; gap: 4px; padding: 8px 2px; font-size: 14px; }
 .run summary::before { content: "▸"; width: 18px; font-size: 20px; line-height: 1; flex: none; color: var(--soft); }
