@@ -22,6 +22,10 @@ export const GROUPS = [
   { place: "proof-settings", fields: {
     "making.paper": { label: "Paper", choices: { letter: "Letter", a4: "A4" } },
   } },
+  { place: "filament-settings", fields: {
+    "filament.colours": { label: "Filament colours, 0 for full colour", spoken: "the number of filament colours", ...whole },
+    "filament.filaments": { label: "Your filaments, as hex codes (optional)", spoken: "your filaments", ...words, line: true },
+  } },
   { title: "Puzzle", fields: {
     "puzzle.rows": { label: "Rows", ...whole },
     "puzzle.cols": { label: "Columns", ...whole },
@@ -48,6 +52,12 @@ export const GROUPS = [
     "puzzle.ridge_width": { label: "Ridge width", ...mm, step: 0.25 },
     "puzzle.ridge_height": { label: "Ridge height, as a multiple of the width", spoken: "ridge height", step: 0.1 },
     "puzzle.ridge_lean": { label: "Lean of the steep walls", unit: "°", step: 1 },
+  } },
+  { title: "Filament colours", advanced: true, fields: {
+    "filament.narrowest": { label: "Narrowest patch of one colour", ...mm },
+    "filament.dot": { label: "Dot size, when working out the colours", spoken: "the dot size", ...mm, step: 0.05 },
+    "filament.depth": { label: "How deep the colours go into each face", spoken: "how deep the colours go", ...mm, step: 0.2 },
+    "filament.bed": { label: "Printer bed, shorter side", spoken: "the printer bed", ...mm, step: 1 },
   } },
   { title: "Lid", advanced: true, fields: {
     "puzzle.lid_plate": { label: "Lid thickness", ...mm },

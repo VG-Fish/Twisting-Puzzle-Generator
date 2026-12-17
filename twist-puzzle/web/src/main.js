@@ -449,6 +449,85 @@ $("proof").addEventListener("click", async () => {
   $("proof").disabled = false;
 });
 
+// ---- Filament colours
+
+// Which filaments the puzzle on show is in, and how close they come to the picture.
+function showFilament() {
+  const told = viewer.model.userData.filament;
+  $("print").disabled = !told;
+  if (!told) return say($("filament-note"), "At 0 the puzzle shows the picture as it is. Choose 2 to 8 to see it in that many filaments.");
+  const { colours, shares, error, cleaned, seen } = told;
+  const swatches = colours.map((code, at) => element("span", { className: "swatch", title: code },
+    element("i", { style: `background: ${code}` }), `${common.get(code) ?? code} ${Math.round(shares[at] * 100)}%`));
+  $("filament-note").classList.remove("wrong");
+  $("filament-note").replaceChildren(element("span", { className: "swatches" }, ...swatches),
+    `On average a spot is ${error.toFixed(1)} away from the picture's own colour, where ${seen} can just be seen. ` +
+    `Making every patch wide enough to print changed ${cleaned < 0.001 ? "under 0.1%" : `${(cleaned * 100).toFixed(1)}%`} of the picture.`);
+}
+
+// Filament colours that most makers sell: one can be added to your list, or the best few found for the picture.
+const common = new Map(); // hex code -> name
+
+async function listCommon() {
+  for (const { name, code } of (await ask("GET", "filaments")).common) {
+    common.set(code, name);
+    $("common-filament").append(new Option(`${name}, ${code}`, code));
+  }
+}
+
+// Put words in a settings box, as if they were typed there.
+function fill(path, text) {
+  const { field, input } = fields.get(path);
+  input.value = text;
+  edit(path, field, text);
+}
+
+const unused = () => (config.filament.colours ? "" : " Set the filament colours to 2 or more to see the puzzle in them.");
+
+$("common-filament").addEventListener("change", (event) => {
+  const code = event.target.value;
+  event.target.value = "";
+  if (!code) return;
+  const listed = fields.get("filament.filaments").input.value.split(/[\s,;]+/).filter(Boolean);
+  if (listed.some((one) => one.toLowerCase() === code)) return say($("best-note"), `${common.get(code)} is already in your filaments.`);
+  fill("filament.filaments", [...listed, code].join(" "));
+  say($("best-note"), `Added ${common.get(code)} to your filaments.${unused()}`);
+});
+
+$("best-filaments").addEventListener("click", async () => {
+  const count = config.filament.colours || 4; // most filament changers hold 4
+  $("best-filaments").disabled = true;
+  say($("best-note"), `Finding the ${count} common filaments that suit this picture best…`);
+  try {
+    const { filaments } = await ask("POST", "filaments/best", { ...onShow(), count });
+    const was = config.filament.colours;
+    if (!was) fill("filament.colours", String(count));
+    fill("filament.filaments", filaments.map((one) => one.code).join(" "));
+    say($("best-note"), `The best ${count} for this picture: ${filaments.map((one) => one.name).join(", ")}. They're now your filaments` +
+      `${was ? "" : `, and the puzzle is shown in ${count} colours, as most filament changers hold ${count}`}. ` +
+      "Leave your filaments empty to see the closest colours of all, which may not be sold as filament.");
+  } catch (error) {
+    say($("best-note"), error.message, true);
+  }
+  $("best-filaments").disabled = false;
+});
+
+$("print").addEventListener("click", async () => {
+  $("print").disabled = true;
+  say($("print-note"), "Making the print files…");
+  try {
+    const { name, folder, files } = await ask("POST", "print", onShow());
+    const link = (file, text = file) => element("a", { href: `/api/print/${name}/${file}`, target: "_blank", textContent: text });
+    const plates = files.filter((file) => file.startsWith("tiles-"));
+    $("print-note").replaceChildren(`${plates.length === 1 ? "One plate" : `${plates.length} plates`} of tiles: `,
+      ...plates.flatMap((file, at) => [at ? ", " : "", link(file)]), ", and the pins: ", link("pins.3mf"), ". Read ",
+      link("print-notes.txt", "the notes"), ` first: they say which part takes which filament. It's all in ${folder}.`);
+  } catch (error) {
+    say($("print-note"), error.message, true);
+  }
+  $("print").disabled = !viewer.model?.userData.filament;
+});
+
 // ---- Keeping the model up to date
 
 async function update(wait = 0) {
@@ -460,13 +539,14 @@ async function update(wait = 0) {
     ({ problems, candidates, runs } = await ask("POST", "check", { config }, signal));
     showState();
     showCandidates();
-    const blocked = problems.flatMap((one) => one.settings).concat(Object.keys(typed)).some((path) => path.startsWith("puzzle."));
+    const blocked = problems.flatMap((one) => one.settings).concat(Object.keys(typed)).some((path) => /^(puzzle|filament)\./.test(path));
     if (blocked) {
       $("notice").textContent = "Showing the last settings that worked.";
       return;
     }
     const body = { ...onShow(), layers: viewer.spread > 0 };
-    const key = JSON.stringify([body.config.puzzle, body.candidate, body.layers, body.candidate === MINE && pictureKey()]);
+    const { colours, filaments, narrowest, dot } = body.config.filament;
+    const key = JSON.stringify([body.config.puzzle, body.candidate, body.layers, body.candidate === MINE && pictureKey(), colours && [colours, filaments, narrowest, dot]]);
     if (key !== shown) {
       const bytes = await ask("POST", "model", body, signal);
       if (!(await viewer.show(bytes, () => !signal.aborted))) return;
@@ -551,6 +631,7 @@ function showSizes() {
   showGood();
   showSeat();
   $("sizes").textContent = `${closed.map(tidy).join(" × ")} mm closed, ${cover ? `${cover.outside.map(tidy).join(" × ")} mm with its frame, ` : ""}${open.map(Math.ceil).map(tidy).join(" × ")} mm at its widest, ${tidy(thick + (ridges?.height ?? 0))} mm thick${ridges ? ` with its ridges` : ""}, ${pins} pins`;
+  showFilament();
 }
 
 // ---- The viewing angle, for saw-blade tiles
@@ -753,6 +834,7 @@ try {
   buildPanel();
   fillPanel();
   showPresets(project.presets);
+  listCommon().catch((error) => say($("best-note"), error.message, true));
   showState();
   showCandidates();
   $("candidates").querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });

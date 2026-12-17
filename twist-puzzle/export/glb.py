@@ -28,7 +28,7 @@ LID = PBRMaterial(name="lid", baseColorFactor=[12, 13, 15, 255], metallicFactor=
 PIN = PBRMaterial(name="pin", baseColorFactor=[196, 146, 58, 255], metallicFactor=0.0, roughnessFactor=0.6)
 
 
-def puzzle_glb(p, picture, layers=False, lid=None, walls=None, lamp=False):
+def puzzle_glb(p, picture, layers=False, lid=None, walls=None, lamp=False, filament=None):
     """The closed sheet showing character A, as the bytes of a .glb file.
 
     Each tile is a group called tile_<row>_<column>, placed by `pose`. Its pins are inside the
@@ -36,7 +36,8 @@ def puzzle_glb(p, picture, layers=False, lid=None, walls=None, lamp=False):
     The two parts of a core.lid.Lid are groups called lid_a and lid_b, after the view they are for.
     Given a picture for the walls, the tiles have saw-blade tops, with `picture` on the slopes. Both are placed so
     that they look right from the seat in core/ridges.py. With lamp=True the picture is in the two inks of
-    core/inks.py, and the viewer is told what the blue lamp makes of it.
+    core/inks.py, and the viewer is told what the blue lamp makes of it. Given the report of a picture in filament
+    colours (core/filament.py), the viewer is told which colours it has and how faithful it is.
     """
     if p.problems():
         raise ValueError(" ".join(p.problems()))
@@ -51,6 +52,8 @@ def puzzle_glb(p, picture, layers=False, lid=None, walls=None, lamp=False):
         scene.metadata["ridges"] = {"seat": SEAT, "away": AWAY, "height": shape(p).height}
     if lamp:
         scene.metadata["lamp"] = {"bands": inks.BANDS.tolist(), "tint": inks.TINT.tolist()}
+    if filament:
+        scene.metadata["filament"] = filament
     solids = {kind: _tile_parts(_tile_settings(p), *kind, layers, bool(walls)) for kind in ((0, 0), (0, 1), (1, 0), (1, 1))}
     for kind, (parts, *_) in solids.items():
         for name, mesh in parts.items():

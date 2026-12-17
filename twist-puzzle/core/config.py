@@ -8,6 +8,7 @@ from operator import attrgetter
 from pathlib import Path
 from typing import cast
 
+from core import filament
 from core.params import Puzzle
 
 
@@ -138,10 +139,51 @@ class Making:
 
 
 @dataclass(frozen=True)
+class Filament:
+    """The picture in a few colours of filament, for a printer that changes filament (core/filament.py). Off at 0 colours,
+    and it never changes the picture itself: only what is shown and printed."""
+    colours: int = 0              # 0 keeps every colour of the picture; 2 to 8 shows and prints it in that many filaments
+    filaments: str = ""           # your own filament colours as hex codes, such as "#ffffff #1a1a1a"; empty picks them from the picture
+    narrowest: float = 0.8        # mm: no patch of one colour is narrower. Two lines of a 0.4 mm nozzle
+    dot: float = 0.1              # mm: the colours are worked out in dots this size
+    depth: float = 0.6            # mm: how deep the colours go into each face, in the print file. Three layers of 0.2 mm
+    bed: float = 256.0            # mm: the shorter side of the printer's bed, to share the tiles out between plates
+
+    @property
+    def on(self):
+        return self.colours > 0
+
+    def problems(self):
+        return [message for message, _ in self.checks()]
+
+    def checks(self):
+        out = []
+        def need(ok, msg, *names):
+            if not ok: out.append((msg, names))
+        need(self.colours == 0 or filament.FEWEST <= self.colours <= filament.MOST,
+             f"Use 0 filament colours to keep the picture as it is, or {filament.FEWEST} to {filament.MOST}.", "colours")
+        try:
+            given = filament.read_colours(self.filaments)
+        except ValueError as e:
+            out.append((str(e), ("filaments",)))
+            given = []
+        need(len(set(given)) == len(given), "Each filament colour can only be listed once.", "filaments")
+        need(len(given) <= filament.MOST_GIVEN, f"List at most {filament.MOST_GIVEN} filament colours.", "filaments")
+        need(not (self.on and given) or len(given) >= self.colours,
+             f"List at least {self.colours} filament colours, or none to pick them from the picture.", "filaments", "colours")
+        need(0.2 <= self.narrowest <= 5, "The narrowest patch of one colour must be 0.2 to 5 mm.", "narrowest")
+        need(0.05 <= self.dot <= 0.5, "The dots for working out the colours must be 0.05 to 0.5 mm.", "dot")
+        need(0.2 <= self.depth <= 2, "The colours must go 0.2 to 2 mm deep.", "depth")
+        need(100 <= self.bed <= 1000, "The printer's bed must be 100 to 1000 mm.", "bed")
+        return out
+
+
+@dataclass(frozen=True)
 class Config:
     puzzle: Puzzle = field(default_factory=Puzzle)
     picture: Picture = field(default_factory=Picture)
     making: Making = field(default_factory=Making)
+    filament: Filament = field(default_factory=Filament)
 
     def problems(self):
         return [message for message, _ in self.checks()]
@@ -152,10 +194,21 @@ class Config:
                for group in GROUPS for message, names in getattr(self, group).checks()]
         if self.picture.lidded and min(self.puzzle.rows, self.puzzle.cols) < 3:
             out.append(("A lid needs at least 3 rows and 3 columns.", ("picture.lid",)))
+        f, p = self.filament, self.puzzle
+        if f.on:
+            for kind, reason in (("ridges", self.picture.ridged), ("inks", self.picture.inked), ("lid", self.picture.lidded)):
+                if reason:
+                    out.append((filament.FLAT_ONLY[kind], ("filament.colours", "picture.lid" if kind == "lid" else "picture.own")))
+            across = max(p.rows, p.cols) * p.tile
+            if 0.05 <= f.dot <= 0.5 and across / f.dot > filament.MOST_DOTS:
+                out.append((f"At {f.dot:g} mm a dot the sheet is {across / f.dot:.0f} dots across, and the most is {filament.MOST_DOTS}. "
+                            f"Use dots of at least {math.ceil(across / filament.MOST_DOTS * 100) / 100:g} mm.", ("filament.dot",)))
+            if f.depth >= p.plate:
+                out.append(("The colours must go less deep than the face plate is thick.", ("filament.depth", "puzzle.plate")))
         return out
 
 
-GROUPS = {"puzzle": Puzzle, "picture": Picture, "making": Making}
+GROUPS = {"puzzle": Puzzle, "picture": Picture, "making": Making, "filament": Filament}
 SHARP = 1536  # pixels along the puzzle when no image model is used; as much as is kept of the owner's pictures
 OWN_ONLY = ("evenness", "contrast", "strength_own", "own", "smaller", "inset_size", "centred", "yellow", "lid", "apart", "touch_up")  # count only with own pictures
 

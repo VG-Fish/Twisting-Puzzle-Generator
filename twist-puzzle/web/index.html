@@ -76,6 +76,20 @@
         <div class="buttons"><button type="button" id="proof">Make the PDF</button></div>
         <p id="proof-note" class="note" role="status"></p>
       </section>
+      <section aria-labelledby="filament-title">
+        <h2 id="filament-title">Print in filament</h2>
+        <p class="note">For a printer that changes filament, such as an AMS or an MMU. The puzzle shows the colours it would print.</p>
+        <div id="filament-settings"></div>
+        <div class="field wide">
+          <label for="common-filament">Add a common filament</label>
+          <select id="common-filament"><option value="">Choose a colour</option></select>
+        </div>
+        <div class="buttons"><button type="button" id="best-filaments">Find the best colours</button></div>
+        <p id="best-note" class="note" role="status"></p>
+        <p id="filament-note" class="note" role="status"></p>
+        <div class="buttons"><button type="button" id="print" disabled>Make the print files</button></div>
+        <p id="print-note" class="note" role="status"></p>
+      </section>
       <form id="settings" novalidate autocomplete="off"></form>
       <section class="presets">
         <h2>Presets</h2>

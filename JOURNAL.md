@@ -17,6 +17,7 @@ What was tried, what happened and what was decided. Newest first.
 | Two inks and a blue lamp | **Built** in the 3D viewer, off by default. Flat tiles and no cover, but the pictures lose their own colours |
 | Film cover that slides after the turn | Simulated only. The strongest result so far. Print-at-home test pages are ready, not printed |
 | Both pictures invented for the twist, with DeepFloyd IF | Simulated. Flat tiles and nothing else. 12 sheets in the 3D viewer, and the best 7 enlarged to print size. Research-licence only |
+| Filament colours: the picture in 2 to 8 colours of plastic, with print files | Built, flat tiles only. Not tried in a slicer or printed |
 | Full set of print files (Stage 5), character training (Stage 6) | Not started |
 
 **No printing for now** (decided 16 December). New ideas should work on screen, in the 3D viewer. The printing questions below wait.
@@ -31,6 +32,27 @@ What was tried, what happened and what was decided. Newest first.
 - The app uses picture no. 9, but no. 7 was the one approved.
 - No licence has been chosen for the code.
 - How much would the enlarger's grain and the faint tile-edge lines show on an invented sheet printed at full size?
+
+## 17 December: filament colours (Built, not printed)
+
+For a printer that changes filament (an AMS or an MMU). Set **Filament colours** to 2–8 in the new **Print in filament** section; 0 turns it off.
+
+- **What it does.** The picture is reduced to a few colours. They are picked from the picture, or from your own filaments given as hex codes; with more
+  codes than colours, the best ones are chosen. There is no dithering, because a filament printer can't place dots finely enough to mix them.
+- **Each tile face is worked out on its own**, so no patch crosses the gap between tiles, and B stays exactly A twisted.
+- **Patches narrower than 0.8 mm** take the colour of the nearest patch wide enough to print. That changes 0.4–5% of the picture. A few dots can stay
+  narrower where three colours meet.
+- **Print files.** **Make the print files** writes one 3MF a plate into `exports/filament-<no.>-<colours>/`. Each tile lies face down, with the picture in
+  its first 0.6 mm (3 layers), split into one part for each colour, plus a picture of each colour and print notes. Saw-blade tiles, two-ink tiles and
+  lids are refused for now.
+- **Results.** Diver and owl (no. 920102) reads well in 2 colours, like a screen print; 4 add gold but leave grey fringes. The Vermeer pair (no. 918731)
+  needs 4: in 2, the small girl is only a silhouette. The mean colour error is 7–13 in CIELAB, where 2.3 is just visible side by side.
+- **Not yet:** the 3MF files have only been checked in code. They haven't been opened in Bambu Studio, PrusaSlicer or OrcaSlicer, or printed.
+- `scipy` was added to `pyproject.toml` for it. Comparison sheets are in `twist-puzzle/projects/default/research/filament/`, on this Mac only.
+- **Filaments you can buy.** The colours picked from the picture are often not sold as filament. **Add a common filament** lists 21 colours most
+  makers sell, with typical hex codes; real spools vary. **Find the best colours** picks the best of them for the picture, as many as the colours
+  set. Diver and owl gets dark grey and gold in 2; the Vermeer pair gets black, grey, dark grey and dark brown in 4. A quick search does this in about
+  0.3 s. Against trying every set, it found the best set in 53 of 54 tests, and the other was 0.4% further from the picture.
 
 ## 17 December: both pictures invented with a pixel image model (Simulated)
 

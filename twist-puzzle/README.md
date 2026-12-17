@@ -39,6 +39,8 @@ Work down the panel on the right:
    and a picture to see it in 3D. Nothing is chosen until you press **Use no. 7** (`chosen.json`). A picture made on
    another grid is shown on its own grid, and **Go back to these settings** brings back what its run was made with.
 4. **Paper proof** writes a PDF at exact size, to cut out and turn by hand.
+5. **Print in filament** shows the puzzle in 2 to 8 filament colours and writes print files for them. See
+   [Printing in filament colours](#printing-in-filament-colours).
 
 Tests: `uv run pytest tests/test_viewer.py` uses the page in an invisible Chrome and compares what is on screen
 with `core/twist.py`. `npm test` in `web/` checks the page's twist formula against positions written by Python;
@@ -60,6 +62,7 @@ uv run --group generate python -m generate.batch --count 8    # eight candidates
 uv run --group generate python -m generate.batch              # carry on with a stopped batch
 uv run --group generate python -m generate.score              # score candidates that have no score, and list them all
 uv run python -m export.proof --candidate 7                   # exports/paper-proof-7.pdf
+uv run python -m export.filament --candidate 7 --colours 4    # exports/filament-7-4/, print files in 4 filaments
 uv run --group generate python -m generate.run --estimate     # time it without making anything
 uv run --group generate python -m generate.run                # a new candidate with a random seed
 uv run --group generate python -m generate.run --resume 7     # carry on with stopped candidate 7
@@ -192,6 +195,35 @@ the pictures. `examples/` has two pairs of public-domain paintings to try, with 
 
 Candidates that keep your pictures are scored against the pictures themselves instead of the descriptions, and a small
 picture only where it is. So don't compare their scores with other candidates'.
+
+## Printing in filament colours
+
+For a printer that changes filament (an AMS or an MMU), under **Print in filament**:
+
+- **Filament colours** (`filament.colours`, 0 by default) turns it on: 2 to 8. The viewer and the paper proof then show
+  the picture in only that many colours, with how far it is from the picture (in CIELAB, where 2.3 can just be seen).
+- **Your filaments** (`filament.filaments`, optional) is a list of hex codes, such as `#ffffff #1a1a1a #f2c75c`. With
+  more than the number of colours, the best few are used. Without it, the colours are picked from the picture, and
+  may not be sold as filament.
+- **Add a common filament** adds one of 21 colours most makers sell (white, black, greys, red, blue and so on) to your
+  filaments. The codes are typical ones (`filament.COMMON`); spools vary, so type your own for an exact match.
+- **Find the best colours** picks the common filaments that show the picture on show best, as many as **Filament
+  colours** says (4 if it is 0, as most filament changers hold 4), and puts them in **Your filaments**
+  (`POST /api/filaments/best`). It takes about a third of a second.
+- Under **More settings**: the **narrowest patch** of one colour (`narrowest`, 0.8 mm, about two nozzle widths), the
+  **dot size** for working it out (`dot`, 0.1 mm), how **deep** the colours go into each face (`depth`, 0.6 mm), and
+  the **printer bed** (`bed`, 256 mm).
+
+How it works (`core/filament.py`): each face is cut from the sheet, and every dot takes the nearest colour, without
+dithering. Then each colour is kept only where a disc as wide as the narrowest patch fits inside it, and the rest goes
+to the nearest colour that does fit. Each face is done on its own, so no patch crosses a gap and view B is still view A
+twisted. A few dots where three colours meet can stay narrower; the app says what share of the picture changed.
+
+**Make the print files** writes `exports/filament-<no.>-<colours>/` (`export/filament.py`): `tiles-1.3mf` and on,
+one per plate, each one object with a part for the base and one per colour; `pins.3mf`; a picture of where each
+colour goes; and `print-notes.txt`, which says which part takes which filament. Tiles lie face down, so the colours are
+the first few layers. Only flat tiles without a lid so far; saw-blade and two-ink tiles are refused. **Nothing has
+been printed**, and the files haven't been opened in Bambu Studio, PrusaSlicer or OrcaSlicer yet.
 
 ## Where the code differs from the spec
 

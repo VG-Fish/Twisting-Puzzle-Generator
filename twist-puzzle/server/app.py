@@ -10,7 +10,7 @@ import re
 import socket
 import threading
 import webbrowser
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import NotRequired, TypedDict
@@ -23,9 +23,11 @@ from PIL import Image
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from core import filament
 from core.config import Config, Picture, changed, load, read, save
 from core.lid import Lid, middle
 from core.params import Puzzle
+from export.filament import write_filament
 from export.glb import numbered_picture, puzzle_glb
 from export.proof import NO_RIDGES, write_proof
 from generate import batch, inputs
@@ -35,6 +37,8 @@ MOST_TILES = 400  # more than this and the picture has under 26 pixels a tile, a
 PAGE = Path(__file__).parent.parent / "web" / "dist"
 PRESET_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,39}")
 PROOF_NAME = re.compile(r"paper-proof-(test|mine|\d{1,18})\.pdf")
+PRINT_NAME = re.compile(r"filament-(test|mine|\d{1,18})-\d")
+PRINT_FILE = re.compile(r"(tiles-\d{1,3}|pins)\.3mf|print-notes\.txt|preview\.png|colour-\d-[0-9a-f]{6}\.png")
 MINE = "mine"  # in place of a candidate's number: the owner's two pictures, combined without the generator
 
 
@@ -219,6 +223,33 @@ def create_app(project, page=PAGE):
             return seed == MINE and config.picture.inked
         return next(c for c in look(config) if c["seed"] == seed)["inked"]
 
+    reduced, reducing = {}, threading.Lock()  # the last few sheets in filament colours: each takes a second or two
+
+    def need_flat(seed, config, lid, steep):
+        """Filament colours are only for flat tiles without a lid, so refuse any other picture with the reason."""
+        tiles = "ridges" if steep else "lid" if lid else "inks" if two_inks(seed, config) else None
+        if tiles:
+            said = {"ridges": "is on saw-blade tiles", "lid": "has a lid", "inks": "is in two inks"}[tiles]
+            raise HTTPException(422, (f"No. {seed} {said}. " if isinstance(seed, int) else "") + filament.FLAT_ONLY[tiles])
+
+    def in_filament(seed, config, image, lid, steep):
+        """A picture in filament colours (core/filament.py), or None while they are off. Only for flat tiles without a lid."""
+        f, p = config.filament, config.puzzle
+        if not f.on:
+            return None
+        refuse([x for x in problems(config) if any(name.startswith("filament.") for name in x["settings"])])
+        need_flat(seed, config, lid, steep)
+        key = (hashlib.sha256(image.tobytes()).hexdigest(), image.size, p.rows, p.cols, p.tile, p.face_gap,
+               f.colours, f.filaments, f.narrowest, f.dot)
+        done = reduced.get(key)  # kept in hand: another request may push it out of the cache
+        if done is None:
+            done = filament.reduce(image, p, f.colours, filament.read_colours(f.filaments), f.narrowest, f.dot)
+            with reducing:
+                reduced[key] = done
+                while len(reduced) > 4:
+                    reduced.pop(next(iter(reduced)))
+        return done
+
     def picture(seed, config, view="a"):
         entry = next((c for c in look(config) if c["seed"] == seed), None)
         if entry is None:
@@ -294,9 +325,10 @@ def create_app(project, page=PAGE):
         config, seed = wanted(body), seed_from(body, mine_too=True)
         refuse([p for p in problems(config) if any(name.startswith("puzzle.") for name in p["settings"])])
         image, lid, steep = sheet(seed, config), lid_for(seed, config), walls_for(seed, config)
+        colours = in_filament(seed, config, image, lid, steep)
         with building:  # the solids are remembered and shared, so build one model at a time
-            data = puzzle_glb(config.puzzle, image, layers=body.get("layers") is True, lid=lid, walls=steep,
-                              lamp=two_inks(seed, config))
+            data = puzzle_glb(config.puzzle, colours.picture() if colours else image, layers=body.get("layers") is True, lid=lid,
+                              walls=steep, lamp=two_inks(seed, config), filament=colours and colours.report())
         return Response(data, media_type="model/gltf-binary")
 
     @app.put("/api/inputs")
@@ -355,8 +387,9 @@ def create_app(project, page=PAGE):
         image = sheet(seed, config)
         if walls_for(seed, config):
             raise HTTPException(422, NO_RIDGES)
+        colours = in_filament(seed, config, image, lid_for(seed, config), None)
         try:
-            write_proof(config.puzzle, image, project / "exports" / name, config.making.paper)
+            write_proof(config.puzzle, colours.picture() if colours else image, project / "exports" / name, config.making.paper)
         except ValueError as e:
             raise HTTPException(422, str(e)) from None
         return {"name": name, "folder": str((project / "exports").resolve())}
@@ -367,6 +400,55 @@ def create_app(project, page=PAGE):
             raise HTTPException(404, "There is no such paper proof.")
         return FileResponse(project / "exports" / name, media_type="application/pdf",
                             headers={"cache-control": "no-cache", "content-disposition": f'inline; filename="{name}"'})
+
+    @app.post("/api/print")
+    def print_files(body: dict = Body()):
+        """Print files in filament colours for the picture on show, in a folder of their own under exports."""
+        config, seed = wanted(body), seed_from(body, mine_too=True)
+        refuse([p for p in problems(config) if any(re.match(r"puzzle\.|filament\.", name) for name in p["settings"])])
+        f = config.filament
+        if not f.on:
+            raise HTTPException(422, "Choose 2 to 8 filament colours first.")
+        image = sheet(seed, config)
+        colours = in_filament(seed, config, image, lid_for(seed, config), walls_for(seed, config))
+        name = f"filament-{'test' if seed is None else seed}-{f.colours}"
+        title = "Twist puzzle, " + ("test picture" if seed is None else "your pictures" if seed == MINE else f"no. {seed}")
+        try:
+            files = write_filament(config.puzzle, colours, project / "exports" / name, f.depth, f.bed, f.narrowest, title)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
+        return {"name": name, "folder": str((project / "exports" / name).resolve()), "files": [path.name for path in files]}
+
+    @app.get("/api/filaments")
+    def common_filaments():
+        """Filament colours that most makers sell, for the page's list."""
+        return {"common": [{"name": name, "code": code} for name, code in filament.COMMON]}
+
+    @app.post("/api/filaments/best")
+    def best_filaments(body: dict = Body()):
+        """The `count` common filaments that show the picture on show best. Your own list is left out: these replace it."""
+        count = body.get("count")
+        if not isinstance(count, int) or isinstance(count, bool) or not filament.FEWEST <= count <= filament.MOST:
+            raise HTTPException(422, f"Choose {filament.FEWEST} to {filament.MOST} filament colours.")
+        config, seed = wanted(body), seed_from(body, mine_too=True)
+        config = replace(config, filament=replace(config.filament, colours=count, filaments=""))
+        refuse([p for p in problems(config) if any(re.match(r"puzzle\.|filament\.", name) for name in p["settings"])])
+        image = sheet(seed, config)
+        need_flat(seed, config, lid_for(seed, config), walls_for(seed, config))
+        try:
+            found = filament.best_common(image, config.puzzle, count, config.filament.dot)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
+        return {"filaments": [{"name": name, "code": code} for name, code in found]}
+
+    @app.get("/api/print/{name}/{file}")
+    def get_print(name: str, file: str):
+        path = project / "exports" / name / file
+        if not PRINT_NAME.fullmatch(name) or not PRINT_FILE.fullmatch(file) or not path.is_file():
+            raise HTTPException(404, "There is no such print file.")
+        kind = {".3mf": "model/3mf", ".txt": "text/plain; charset=utf-8", ".png": "image/png"}[path.suffix]
+        how = "attachment" if path.suffix == ".3mf" else "inline"
+        return FileResponse(path, media_type=kind, headers={"cache-control": "no-cache", "content-disposition": f'{how}; filename="{file}"'})
 
     @app.put("/api/config")
     def put_config(body: dict = Body()):

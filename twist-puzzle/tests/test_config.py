@@ -3,7 +3,7 @@ from dataclasses import replace
 
 import pytest
 
-from core.config import SHARP, Config, Making, Picture, changed, load, save
+from core.config import SHARP, Config, Filament, Making, Picture, changed, load, save
 from core.params import Puzzle
 
 TWO = Picture(image_a="0123456789abcdef.png", image_b="fedcba9876543210.png")
@@ -151,3 +151,45 @@ def test_bad_making_settings_are_explained(change):
 def test_an_older_settings_file_without_the_new_settings_still_opens(tmp_path):
     (tmp_path / "config.json").write_text('{"puzzle": {"rows": 4}, "picture": {"prompt_a": "a fox"}}')
     assert load(tmp_path / "config.json") == Config(picture=Picture(prompt_a="a fox"))
+
+
+def test_filament_colours_are_off_unless_asked_for():
+    assert Config().filament == Filament() and not Filament().on and Filament().problems() == []
+    assert Filament(colours=4, filaments="#ffffff #000 #c8102e #0033a0").problems() == []
+
+
+@pytest.mark.parametrize("change, said", [
+    (dict(colours=1), "0 filament colours"), (dict(colours=9), "or 2 to 8"), (dict(colours=-1), "or 2 to 8"),
+    (dict(filaments="white"), "'white' isn't a colour"), (dict(filaments="#fff #ffffff"), "only be listed once"),
+    (dict(colours=3, filaments="#fff #000"), "at least 3"), (dict(filaments=" ".join(f"#{n:06x}" for n in range(13))), "at most 12"),
+    (dict(narrowest=0.1), "0.2 to 5 mm"), (dict(dot=0.01), "0.05 to 0.5 mm"), (dict(depth=0.1), "0.2 to 2 mm"),
+    (dict(bed=50.0), "100 to 1000 mm")])
+def test_bad_filament_settings_are_explained(change, said):
+    found = Config(filament=Filament(**change)).problems()
+    assert len(found) == 1 and said in found[0], found
+
+
+def test_a_list_of_filaments_waits_while_filament_colours_are_off():
+    assert Filament(colours=0, filaments="#fff #000").problems() == []
+
+
+@pytest.mark.parametrize("picture, said", [
+    (replace(TWO, own="ridges"), "flat tiles"), (replace(TWO, own="inks"), "printed inks"), (replace(TWO, lid="frame"), "No lid")])
+def test_filament_colours_are_only_for_flat_tiles_without_a_lid(picture, said):
+    config = Config(Puzzle(rows=4, cols=4), picture, filament=Filament(colours=2))
+    assert [names for message, names in config.checks() if said in message][0][0] == "filament.colours"
+    assert not any(said in problem for problem in replace(config, filament=Filament()).problems())
+
+
+def test_the_sheet_must_not_be_too_many_dots_across_or_too_thin():
+    big = Config(Puzzle(rows=10, cols=10, tile=50.0), filament=Filament(colours=2))
+    assert any("5000 dots across" in problem and "0.13 mm" in problem for problem in big.problems())
+    assert replace(big, filament=Filament(colours=2, dot=0.13)).problems() == []
+    thick = Config(Puzzle(plate=1.0), filament=Filament(colours=2, depth=1.0))
+    assert [names for message, names in thick.checks() if "less deep than the face plate" in message] == [("filament.depth", "puzzle.plate")]
+
+
+def test_filament_settings_never_make_a_picture_outdated(tmp_path):
+    assert changed(Config(), Config(filament=Filament(colours=4, filaments="#fff #000 #f00 #00f"))) == []
+    (tmp_path / "config.json").write_text('{"filament": {"colours": 2}}')
+    assert load(tmp_path / "config.json") == Config(filament=Filament(colours=2))
