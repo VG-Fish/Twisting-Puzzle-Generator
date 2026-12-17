@@ -6,13 +6,16 @@ import json
 from dataclasses import asdict
 from functools import lru_cache
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import trimesh
 from PIL import Image, ImageDraw, ImageFont
+from trimesh.exchange.gltf import export_glb
 from trimesh.visual.material import PBRMaterial
 from trimesh.visual.texture import TextureVisuals
 
+from core import inks
 from core.lid import build_plug, frame_parts, outside
 from core.params import Puzzle
 from core.ridges import AWAY, SEAT, seen_at, shape
@@ -25,14 +28,15 @@ LID = PBRMaterial(name="lid", baseColorFactor=[12, 13, 15, 255], metallicFactor=
 PIN = PBRMaterial(name="pin", baseColorFactor=[196, 146, 58, 255], metallicFactor=0.0, roughnessFactor=0.6)
 
 
-def puzzle_glb(p, picture, layers=False, lid=None, walls=None):
+def puzzle_glb(p, picture, layers=False, lid=None, walls=None, lamp=False):
     """The closed sheet showing character A, as the bytes of a .glb file.
 
     Each tile is a group called tile_<row>_<column>, placed by `pose`. Its pins are inside the
     group, so they turn with it. With layers=True the solids are cut between the hinge layers.
     The two parts of a core.lid.Lid are groups called lid_a and lid_b, after the view they are for.
     Given a picture for the walls, the tiles have saw-blade tops, with `picture` on the slopes. Both are placed so
-    that they look right from the seat in core/ridges.py.
+    that they look right from the seat in core/ridges.py. With lamp=True the picture is in the two inks of
+    core/inks.py, and the viewer is told what the blue lamp makes of it.
     """
     if p.problems():
         raise ValueError(" ".join(p.problems()))
@@ -45,6 +49,8 @@ def puzzle_glb(p, picture, layers=False, lid=None, walls=None):
     scene.metadata["puzzle"] = asdict(p)
     if walls:
         scene.metadata["ridges"] = {"seat": SEAT, "away": AWAY, "height": shape(p).height}
+    if lamp:
+        scene.metadata["lamp"] = {"bands": inks.BANDS.tolist(), "tint": inks.TINT.tolist()}
     solids = {kind: _tile_parts(_tile_settings(p), *kind, layers, bool(walls)) for kind in ((0, 0), (0, 1), (1, 0), (1, 1))}
     for kind, (parts, *_) in solids.items():
         for name, mesh in parts.items():
@@ -55,7 +61,8 @@ def puzzle_glb(p, picture, layers=False, lid=None, walls=None):
         for c in range(p.cols):
             tile, kind = f"tile_{r}_{c}", (r % 2, c % 2)
             parts, face, steep = solids[kind]
-            scene.graph.update(frame_to=tile, matrix=_shift(*pose(r, c, 0, p)[:2], 0))
+            x, y, _ = pose(r, c, 0, p)
+            scene.graph.update(frame_to=tile, matrix=_shift(x, y, 0))
             for name in parts:
                 scene.graph.update(frame_to=f"{tile}_{name}", frame_from=tile, matrix=np.eye(4),
                                    geometry=f"{name}_{kind[0]}{kind[1]}")
@@ -81,14 +88,15 @@ def puzzle_glb(p, picture, layers=False, lid=None, walls=None):
             for name, mesh in _lid_parts(p, solids, art).items():
                 scene.geometry[f"lid_{view}_{name}"] = mesh
                 scene.graph.update(frame_to=f"lid_{view}_{name}", frame_from=f"lid_{view}", matrix=np.eye(4), geometry=f"lid_{view}_{name}")
-    return trimesh.exchange.gltf.export_glb(scene, include_normals=False)  # so edges are drawn sharp
+    return export_glb(scene, include_normals=False)  # so edges are drawn sharp
 
 
 def _lid_parts(p, solids, art):
     """One part of the lid, with its picture on the top of the first solid."""
     flat, *rest = (to_mesh(solid) for solid in solids)
     top = np.all(np.isclose(flat.triangles[:, :, 2], p.plate + p.lid_plate, atol=1e-4), axis=1)
-    face, body = _pick(flat, top), trimesh.util.concatenate([_pick(flat, ~top), *rest])
+    face = _pick(flat, top)
+    body = cast(trimesh.Trimesh, trimesh.util.concatenate([_pick(flat, ~top), *rest]))
     uv = face.vertices[:, :2] / (p.cols * p.tile, p.rows * p.tile) + 0.5
     paint = PBRMaterial(name="lid picture", baseColorTexture=art.convert("RGB"), metallicFactor=0.0, roughnessFactor=1.0)
     body.visual = TextureVisuals(material=LID)

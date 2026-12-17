@@ -198,7 +198,7 @@ const picks = (id) => page.run(`[...document.getElementById("${id}").options].ma
 const across = async () => Number(/The small one is (\d+) tiles? across/.exec(await text("fit-note"))?.[1]);
 
 test("one picture fills the puzzle and the other is small, and either can be the small one", async () => {
-  assert.equal(await picks("picture-own"), "One large, one small / Both whole, on saw-blade tiles / Both the same size, side by side / Paint a new picture like them");
+  assert.equal(await picks("picture-own"), "One large, one small / Both whole, on saw-blade tiles / Both whole, in two inks with a blue lamp / Both the same size, side by side / Paint a new picture like them");
   assert.equal(await picks("picture-smaller"), "Character A / Character B");
   await add("a", "one.png");
   await says("fit-note", "from its description alone");
@@ -328,6 +328,28 @@ test("saw-blade tiles show both pictures whole, from a seat at the table", async
   await page.until("viewer.model.userData.ridges");
   await page.type("picture-own", "inset");
   await page.until("!viewer.model.userData.ridges && !viewer.glide");
+  await says("fit-note", "The large picture keeps about");
+});
+
+test("two-ink tiles show both pictures whole, B under the blue lamp", async () => {
+  const lamp = () => page.run("!document.getElementById('lamp-box').hidden && document.getElementById('lamp').checked");
+  assert.ok(await page.run("document.getElementById('lamp-box').hidden"));
+  await page.type("picture-own", "inks");
+  await says("fit-note", "lose their own colours");
+  await page.until("viewer.model.userData.lamp && !document.getElementById('lamp-box').hidden");
+  await says("picture-note", "B shows after the twist under a blue lamp");
+  assert.equal(await lamp(), false);
+  await page.click("#show-b");
+  await page.until("viewer.twist === 90 && document.getElementById('lamp').checked");
+  await page.click("#show-a");
+  await page.until("viewer.twist === 0");
+  assert.equal(await lamp(), false);
+  await built(() => page.type("picture-yellow", 0.5));
+  await page.type("picture-yellow", 2);
+  await says("picture-yellow-wrong", "from 0.2 to 1");
+  await built(() => page.type("picture-yellow", 0.75));
+  await page.type("picture-own", "inset");
+  await page.until("!viewer.model.userData.lamp && document.getElementById('lamp-box').hidden");
   await says("fit-note", "The large picture keeps about");
 });
 

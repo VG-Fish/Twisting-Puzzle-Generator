@@ -5,10 +5,11 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from manifold3d import Manifold
 
 import core.tiles
 from core.params import Puzzle
-from core.tiles import build_pin, build_tile, cyl, hinges, place_pin, place_tile
+from core.tiles import Hinge, build_pin, build_tile, cyl, hinges, place_pin, place_tile
 from core.twist import lugs
 
 GRIDS = [(2, 2), (3, 3), (4, 4), (3, 5), (6, 6)]
@@ -21,7 +22,7 @@ def boxes_meet(a, b, margin=0.0):
     return all(a[i] - margin < b[i + 3] and b[i] - margin < a[i + 3] for i in range(3))
 
 
-def build(p, ridged=False):
+def build(p, ridged=False) -> tuple[dict[tuple[int, int], Manifold], Manifold, list[Hinge]]:
     tiles = {(r, c): build_tile(r, c, p, ridged) for r, c in itertools.product(range(p.rows), range(p.cols))}
     return tiles, build_pin(p), hinges(p)
 
@@ -35,7 +36,8 @@ def collisions(p, degrees, ridged=False):
     squeeze = np.pi / 4 * (p.pin**2 - (p.pin - p.pin_grip) ** 2) * p.layer + TOUCH
     out = []
     for deg in degrees:
-        parts = [(spot, place_tile(t, *spot, deg, p), None) for spot, t in tiles.items()]
+        parts: list[tuple[tuple[int, int] | str, Manifold, tuple[int, int] | None]] = [
+            (spot, place_tile(t, *spot, deg, p), None) for spot, t in tiles.items()]
         parts += [(f"pin {h.grip}-{h.loose}", place_pin(pin, h, deg, p), h.grip) for h in joints]
         for (na, a, ga), (nb, b, gb) in itertools.combinations(parts, 2):
             if boxes_meet(a, b):

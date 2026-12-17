@@ -21,7 +21,7 @@ from tests.test_inset import large, little, noise
 from tests.test_server import model, project, settings, web  # noqa: F401
 
 SOLIDS = [Puzzle(), Puzzle(rows=3, cols=5, tile=42.0), Puzzle(rows=6, cols=5, tile=25.0), Puzzle(rows=3, cols=3, lid_plate=2.0, lid_play=0.5, plate=0.8)]
-TWO = dict(image_a="0123456789abcdef.png", image_b="fedcba9876543210.png")
+TWO = Picture(image_a="0123456789abcdef.png", image_b="fedcba9876543210.png")
 
 
 # ---- Where it goes
@@ -108,7 +108,7 @@ def lid_on(sheet, lid, rows, cols):
 
 @pytest.mark.parametrize("smaller", ["a", "b"])
 @pytest.mark.parametrize("grid", [(4, 4), (8, 8), (3, 5)])
-def test_with_the_lid_on_both_pictures_are_whole_and_untouched(tmp_path, pair, grid, smaller):
+def test_with_the_lid_on_both_pictures_are_whole_and_untouched(tmp_path, pair, grid: tuple[int, int], smaller):
     config = Config(Puzzle(rows=grid[0], cols=grid[1]), Picture(**pair, smaller=smaller, lid="frame"))
     given, found = inputs.fitted(config, tmp_path)
     sheet, said = inputs.mixed(config, tmp_path)
@@ -166,7 +166,7 @@ def test_a_crop_inside_the_picture_is_exactly_that():
 
 @pytest.mark.parametrize("image", [large(), little(), rim(), noise((512, 64)), noise((64, 512)), Image.new("RGB", (200, 200))])
 @pytest.mark.parametrize("grid", [(1, 1), (8, 8), (3, 5)])
-def test_with_a_lid_nothing_is_made_up_past_the_edges(image, grid):
+def test_with_a_lid_nothing_is_made_up_past_the_edges(image, grid: tuple[int, int]):
     found = [fit.fullest(image, *grid, choice) for choice in range(4)]
     assert len(set(found)) == 4
     for window in found + [fit.fullest(image, *grid, 500)]:
@@ -184,21 +184,22 @@ def test_a_head_is_not_cut_off_to_fit_in_more_of_the_body(top):
 # ---- The settings
 
 def test_a_lid_only_comes_with_one_large_and_one_small_picture():
-    assert not Picture(**TWO).lidded and Picture(**TWO, lid="frame").lidded
-    assert not any(Picture(**p).lidded for p in (dict(lid="frame"), TWO | dict(own="keep", lid="frame"), TWO | dict(own="redraw", lid="frame")))
+    assert not TWO.lidded and replace(TWO, lid="frame").lidded
+    assert not any(p.lidded for p in (Picture(lid="frame"), replace(TWO, own="keep", lid="frame"),
+                                     replace(TWO, own="redraw", lid="frame")))
 
 
 @pytest.mark.parametrize("puzzle, picture, said", [
     ({}, dict(lid="box"), '"none" or "frame"'), ({}, dict(lid="frame", touch_up=0.2), "touch-up to 0"), (dict(rows=2), dict(lid="frame"), "at least 3 rows")])
 def test_what_a_lid_needs_is_explained_beside_it(puzzle, picture, said):
-    (message, names), = Config(Puzzle(**puzzle), Picture(**TWO, **picture)).checks()
+    (message, names), = Config(Puzzle(**puzzle), replace(TWO, **picture)).checks()
     assert said in message and "picture.lid" in names and not any(name.startswith("puzzle.") for name in names)
     if picture["lid"] == "frame":  # with nothing for a lid to go on, the same settings are fine
         assert Config(Puzzle(**puzzle), Picture(**picture)).problems() == []
 
 
 def test_changing_the_lid_makes_a_picture_outdated():
-    one, two = (Config(picture=Picture(**TWO, lid=lid)) for lid in ("none", "frame"))
+    one, two = (Config(picture=replace(TWO, lid=lid)) for lid in ("none", "frame"))
     assert changed(one, two) == ["picture.lid"] and changed(Config(), Config(picture=Picture(lid="frame"))) == []
 
 

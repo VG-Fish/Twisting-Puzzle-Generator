@@ -12,7 +12,7 @@ export const GROUPS = [
     "picture.image_b": { label: "Picture of B", picture: true },
     "picture.style": { label: "Style and colours, for both", ...words },
     "picture.own": { label: "With two pictures of your own", spoken: "how your two pictures are used", choices: {
-      inset: "One large, one small", ridges: "Both whole, on saw-blade tiles", keep: "Both the same size, side by side", redraw: "Paint a new picture like them" } },
+      inset: "One large, one small", ridges: "Both whole, on saw-blade tiles", inks: "Both whole, in two inks with a blue lamp", keep: "Both the same size, side by side", redraw: "Paint a new picture like them" } },
     "picture.smaller": { label: "If one is small, it is", spoken: "which picture is small", choices: { a: "Character A", b: "Character B" } },
     "picture.lid": { label: "Lid, if one is small", spoken: "the lid", choices: { none: "No lid", frame: "Centre plug and pattern frame" } },
   } },
@@ -60,6 +60,7 @@ export const GROUPS = [
     "picture.balance": { label: "Share of the work for A", step: 0.05 },
     "picture.inset_size": { label: "Size of the small picture, as a share of the puzzle", step: 0.05 },
     "picture.centred": { label: "Pull of the small picture to the middle, without a lid", spoken: "pull of the small picture to the middle", step: 0.1 },
+    "picture.yellow": { label: "Strength of B's yellow ink, two-ink tiles", spoken: "the strength of the yellow ink", step: 0.05 },
     "picture.apart": { label: "Space between own pictures of the same size", step: 0.5 },
     "picture.touch_up": { label: "Touch-up of own pictures, not redrawn", step: 0.05 },
     "picture.evenness": { label: "Colour matching, own pictures of the same size or redrawn", step: 0.1 },

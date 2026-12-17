@@ -23,8 +23,10 @@ class Judge:
     def __init__(self, name=JUDGE, device="mps"):
         os.environ.setdefault("DISABLE_SAFETENSORS_CONVERSION", "1")  # or it asks the internet about the model every time
         import transformers
-        transformers.utils.logging.set_verbosity_error()
-        transformers.utils.logging.disable_progress_bar()
+        from transformers.utils import logging
+
+        logging.set_verbosity_error()
+        logging.disable_progress_bar()
         self.model = from_disk_first(lambda **where: transformers.CLIPModel.from_pretrained(name, dtype=torch.float32, **where)).to(device).eval()
         self.processor = from_disk_first(lambda **where: transformers.CLIPProcessor.from_pretrained(name, **where))
         self.device = device

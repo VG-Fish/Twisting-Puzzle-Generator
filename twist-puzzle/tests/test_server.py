@@ -99,7 +99,7 @@ def test_a_model_can_be_made_with_the_test_picture_or_a_candidate(web, project):
     for more in ({}, {"candidate": 7}, {"candidate": 7, "layers": True}):
         answer = model(web, **more)
         assert answer.status_code == 200, answer.text
-        scene = trimesh.load(io.BytesIO(answer.content), file_type="glb")
+        scene = trimesh.load_scene(io.BytesIO(answer.content), file_type="glb")
         assert "tile_3_3" in scene.graph.nodes
     image = np.asarray(scene.geometry["tile_0_0_face"].visual.material.baseColorTexture.convert("RGB"))
     assert tuple(image[0, 0]) == (0, 0, 128)
@@ -272,8 +272,9 @@ def test_candidates_are_grouped_into_the_runs_that_made_them(web, project):
             add_candidate(project, seed, config, finished=seed != 41)
     ages = {3: 500, 4: 400, 5: 300, 6: 200, 40: 900, 41: 900, 80: 100}
     for seed, age in ages.items():
+        timestamp = 1_800_000_000 - age
         for file in (project / "candidates" / str(seed)).iterdir():
-            os.utime(file, (1_800_000_000 - age,) * 2)
+            os.utime(file, (timestamp, timestamp))
     for found in (web.get("/api/project").json(), web.post("/api/check", json={"config": settings(tile=60)}).json()):
         assert {c["seed"]: c["run"] for c in found["candidates"]} == {3: 3, 4: 3, 5: 5, 6: 5, 40: 40, 41: 40, 80: 80}
         assert [(r["first"], 1_800_000_000 - r["made"]) for r in found["runs"]] == [(80, 100), (5, 300), (3, 500), (40, 900)]
@@ -295,6 +296,6 @@ def test_an_old_picture_can_be_shown_and_proofed_on_the_grid_it_was_made_for(web
     then = settings() | {"puzzle": run["config"]["puzzle"]}
     answer = model(web, then, candidate=7)
     assert answer.status_code == 200, answer.text
-    assert "tile_1_3" in trimesh.load(io.BytesIO(answer.content), file_type="glb").graph.nodes
+    assert "tile_1_3" in trimesh.load_scene(io.BytesIO(answer.content), file_type="glb").graph.nodes
     assert web.post("/api/proof", json={"config": then, "candidate": 7}).status_code == 200
     assert load(project / "config.json") == Config()

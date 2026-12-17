@@ -45,10 +45,10 @@ def build_pin(p):
 
 
 class Hinge(NamedTuple):
-    grip: tuple      # (row, col) of the tile that holds the pin tightly
-    loose: tuple     # (row, col) of the tile that turns on the pin
-    corner: tuple    # hinge corner signs in the gripping tile's own frame
-    layer: int       # layer of the loose lug, where the pin head sits
+    grip: tuple[int, int]     # (row, col) of the tile that holds the pin tightly
+    loose: tuple[int, int]    # (row, col) of the tile that turns on the pin
+    corner: tuple[int, int]   # hinge corner signs in the gripping tile's own frame
+    layer: int                # layer of the loose lug, where the pin head sits
 
 
 def hinges(p):
@@ -67,13 +67,13 @@ def hinges(p):
     return found
 
 
-def place_tile(tile, r, c, deg, p):
+def place_tile(tile: Manifold, r, c, deg, p) -> Manifold:
     """Move a tile from its own frame to its place in the sheet."""
     x, y, turn = pose(r, c, deg, p)
     return tile.rotate([0, 0, turn]).translate([x, y, 0])
 
 
-def place_pin(pin, hinge, deg, p):
+def place_pin(pin: Manifold, hinge: Hinge, deg, p) -> Manifold:
     """Move a pin to its hinge. It turns with the tile that grips it."""
     sx, sy = hinge.corner
     in_tile = pin.translate([sx * p.tile / 2, sy * p.tile / 2, -(hinge.layer + 1) * p.layer])

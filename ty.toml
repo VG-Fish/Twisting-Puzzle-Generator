@@ -1,0 +1,4 @@
+[environment]
+extra-paths = ["twist-puzzle"]
+python = "twist-puzzle/.venv"
+python-version = "3.12"

@@ -42,7 +42,7 @@ def _centre(p, place):
     return (place.col + half - (p.cols - 1) / 2) * p.tile, ((p.rows - 1) / 2 - place.row - half) * p.tile
 
 
-def outside(p):
+def outside(p) -> tuple[float, float]:
     """How wide and high the frame is (mm). It reaches past the lugs that stick out at the edges."""
     more = 2 * (p.lug_radius + p.lug_clearance)
     return p.cols * p.tile + more, p.rows * p.tile + more

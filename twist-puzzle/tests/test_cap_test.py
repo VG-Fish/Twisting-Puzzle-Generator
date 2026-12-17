@@ -12,9 +12,11 @@ from research import cap_test as trial
 def test_pair_matches_the_unfolded_profile(tmp_path):
     path = tmp_path / 'pair.3mf'
     trial.caps().export(path)
-    parts = sorted(trimesh.load_scene(path).dump(), key=lambda part: part.centroid[0])
-    assert len(parts) == 2
-    for c, part in enumerate(parts):
+    parts = trimesh.load_scene(path).dump()
+    meshes = [part for part in parts if isinstance(part, trimesh.Trimesh)]
+    assert len(meshes) == len(parts) == 2
+    meshes.sort(key=lambda part: part.centroid[0])
+    for c, part in enumerate(meshes):
         assert part.is_volume and part.euler_number == 2
         assert np.allclose(part.extents, [49.2, 49.2, 10.725])
         for ridge in trial.facets(c):

@@ -6,6 +6,7 @@ import re
 from dataclasses import asdict, dataclass, field, fields
 from operator import attrgetter
 from pathlib import Path
+from typing import cast
 
 from core.params import Puzzle
 
@@ -34,10 +35,11 @@ class Picture:
     evenness: float = 0.7         # how far the colours of those pictures are brought together first
     contrast: float = 1.0         # how much contrast is brought back at the end, only with own pictures
     strength_own: float = 0.65    # used in place of strength_start with own pictures; higher shows both at once
-    own: str = "inset"            # with two own pictures: "inset" makes one large and one small, "ridges" shows both whole on saw-blade tiles, "keep" both the same size, "redraw" paints a new one
+    own: str = "inset"            # with two own pictures: "inset" makes one large and one small, "ridges" shows both whole on saw-blade tiles, "inks" shows both whole on flat tiles with a blue lamp, "keep" both the same size, "redraw" paints a new one
     smaller: str = "b"            # only for "inset": which one is small
     inset_size: float = 0.4       # only for "inset": how far across the puzzle the small one reaches
     centred: float = 0.3          # only for "inset": how much being in the middle counts against covering the large one
+    yellow: float = 0.75          # only for "inks": how strong B's yellow ink is; more makes B clearer and tints A more
     lid: str = "none"             # only for "inset": "frame" puts the small one in the middle and adds a plug and a frame
     apart: float = 5.0            # only for "keep": 0 lays the two over each other, 5 or more puts them side by side
     touch_up: float = 0.0         # for "inset" and "keep": how freely the generator repaints at the end; 0 leaves it out
@@ -45,7 +47,7 @@ class Picture:
     @property
     def keeps(self):
         """Whether the owner's two pictures are used as they are, instead of painting a new one."""
-        return self.own in ("inset", "ridges", "keep") and bool(self.image_a and self.image_b)
+        return self.own in ("inset", "ridges", "inks", "keep") and bool(self.image_a and self.image_b)
 
     @property
     def insets(self):
@@ -55,6 +57,11 @@ class Picture:
     def ridged(self):
         """Whether the tiles have saw-blade tops, with a picture of their own for each view."""
         return self.keeps and self.own == "ridges"
+
+    @property
+    def inked(self):
+        """Whether each picture has an ink of its own, so that a blue lamp shows the second one."""
+        return self.keeps and self.own == "inks"
 
     @property
     def lidded(self):
@@ -72,7 +79,7 @@ class Picture:
 
     def tile_px(self, puzzle):
         """Pixels along one tile. The image model needs a multiple of 8, and is the only reason to stay small."""
-        size = self.size if self.paints or not (self.insets or self.ridged) else max(self.size, SHARP)
+        size = self.size if self.paints or not (self.insets or self.ridged or self.inked) else max(self.size, SHARP)
         return max(8, round(size / (puzzle.rows * puzzle.cols) ** 0.5 / 8) * 8)
 
     def problems(self):
@@ -101,8 +108,10 @@ class Picture:
         need(0 <= p.keep_noise <= 1, "The noise share must be from 0 to 1.", "keep_noise")
         need(all(0 < s <= 1 for s in (p.strength_start, p.strength_end, p.strength_own)), "Image-to-image strength must be above 0, up to 1.",
              "strength_start", "strength_end", "strength_own")
-        need(p.own in ("inset", "ridges", "keep", "redraw"), 'Your own pictures can be used with "inset", "ridges", "keep" or "redraw".', "own")
+        need(p.own in ("inset", "ridges", "inks", "keep", "redraw"), 'Your own pictures can be used with "inset", "ridges", "inks", "keep" or "redraw".', "own")
         need(not (p.ridged and p.touch_up), "Saw-blade tiles only take pictures that are left as they are. Set the touch-up to 0.", "touch_up", "own")
+        need(not (p.inked and p.touch_up), "Two-ink tiles only take pictures that are left as they are. Set the touch-up to 0.", "touch_up", "own")
+        need(0.2 <= p.yellow <= 1, "The strength of the yellow ink must be from 0.2 to 1.", "yellow")
         need(p.smaller in ("a", "b"), 'The small picture must be "a" or "b".', "smaller")
         need(0.1 <= p.inset_size <= 0.7, "The small picture must reach from 0.1 to 0.7 of the way across.", "inset_size")
         need(0 <= p.centred <= 5, "The pull to the middle must be from 0 to 5.", "centred")
@@ -148,7 +157,7 @@ class Config:
 
 GROUPS = {"puzzle": Puzzle, "picture": Picture, "making": Making}
 SHARP = 1536  # pixels along the puzzle when no image model is used; as much as is kept of the owner's pictures
-OWN_ONLY = ("evenness", "contrast", "strength_own", "own", "smaller", "inset_size", "centred", "lid", "apart", "touch_up")  # count only with own pictures
+OWN_ONLY = ("evenness", "contrast", "strength_own", "own", "smaller", "inset_size", "centred", "yellow", "lid", "apart", "touch_up")  # count only with own pictures
 
 
 def changed(then, now):
@@ -190,20 +199,28 @@ def read(data):
 
 
 def _fill(kind, values):
-    kinds, out = {f.name: f.type for f in fields(kind)}, {}
+    # Dataclasses also support string annotations, but these settings declare their types directly.
+    kinds = {f.name: cast(type[float] | type[int] | type[str], f.type) for f in fields(kind)}
+    accepted: dict[type, tuple[type | tuple[type, ...], str]] = {
+        float: ((int, float), "a number"),
+        int: (int, "a whole number"),
+        str: (str, "text"),
+    }
+    out = {}
     for name, value in values.items():
         if name not in kinds:
             raise ValueError(f"There is no setting called {name!r}. Choose from: {', '.join(kinds)}.")
-        allowed = {float: (int, float), int: int, str: str}[kinds[name]]
-        wanted = {float: "a number", int: "a whole number", str: "text"}[kinds[name]]
+        field_type = kinds[name]
+        allowed, wanted = accepted[field_type]
         if not isinstance(value, allowed) or isinstance(value, bool):
             raise ValueError(f"{name} needs {wanted}, not {value!r}.")
         try:
-            out[name] = kinds[name](value)
+            converted = field_type(value)
         except OverflowError:
             raise ValueError(f"{name} is too big.") from None
-        if kinds[name] is float and not math.isfinite(out[name]):
+        if isinstance(converted, float) and not math.isfinite(converted):
             raise ValueError(f"{name} needs an ordinary number, not {value!r}.")
-        if kinds[name] is str and any("\ud800" <= letter <= "\udfff" for letter in value):
+        if field_type is str and any("\ud800" <= letter <= "\udfff" for letter in value):
             raise ValueError(f"{name} has a character that can't be saved.")
+        out[name] = converted
     return kind(**out)

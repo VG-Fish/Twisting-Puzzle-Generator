@@ -6,6 +6,7 @@
 import argparse
 from dataclasses import asdict, fields, replace
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import trimesh
@@ -110,8 +111,9 @@ def with_changes(p, changes):
         name, _, value = change.partition("=")
         if name not in kinds:
             raise SystemExit(f"There is no setting called {name!r}. Choose from: {', '.join(kinds)}.")
+        convert = cast(type[int] | type[float], kinds[name])
         try:
-            p = replace(p, **{name: kinds[name](value)})
+            p = replace(p, **{name: convert(value)})
         except ValueError:
             raise SystemExit(f"{name} needs a number, not {value!r}.") from None
     if p.problems():

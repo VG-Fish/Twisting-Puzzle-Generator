@@ -13,6 +13,7 @@ import webbrowser
 from dataclasses import asdict
 from functools import lru_cache
 from pathlib import Path
+from typing import NotRequired, TypedDict
 
 import uvicorn
 from fastapi import Body, FastAPI, HTTPException, Request
@@ -35,6 +36,30 @@ PAGE = Path(__file__).parent.parent / "web" / "dist"
 PRESET_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,39}")
 PROOF_NAME = re.compile(r"paper-proof-(test|mine|\d{1,18})\.pdf")
 MINE = "mine"  # in place of a candidate's number: the owner's two pictures, combined without the generator
+
+
+class Candidate(TypedDict):
+    seed: int
+    finished: bool
+    score: dict[str, float] | None
+    lid: bool
+    ridged: bool
+    inked: bool
+    changed: list[str]
+    fits: bool
+    run: int
+    error: NotRequired[str]
+
+
+class Run(TypedDict):
+    first: int
+    made: float
+    config: dict[str, object] | None
+
+
+class History(TypedDict):
+    candidates: list[Candidate]
+    runs: list[Run]
 
 
 def create_app(project, page=PAGE):
@@ -74,34 +99,46 @@ def create_app(project, page=PAGE):
         if found:
             raise HTTPException(422, " ".join(p["message"] for p in found))
 
-    def history(config):
+    def history(config: Config) -> History:
         """Every candidate, whether these settings have made it outdated, and the runs they came from, newest first.
 
         Nothing writes runs down. The pictures of one have numbers in a row and the very same settings, which also
         holds for pictures made before the app showed runs."""
-        out, runs, before = [], [], None
+        out: list[Candidate] = []
+        runs: list[Run] = []
+        before = None
         folders = [f for f in candidates.iterdir() if re.fullmatch(r"\d{1,18}", f.name) and f.is_dir()] if candidates.is_dir() else []
         for folder in sorted(folders, key=lambda f: int(f.name)):
+            seed = int(folder.name)
             files = [folder / name for name in ("a.png", "b.png", "config.json")]
-            entry = {"seed": int(folder.name), "finished": all(f.exists() for f in files[:2]), "score": None, "lid": False, "ridged": False}
+            finished = all(f.exists() for f in files[:2])
+            score = None
             try:
                 found = json.loads((folder / "score.json").read_text(encoding="utf-8"))
-                entry["score"] = {name: float(found[name]) for name in ("a", "b", "worst")}
+                score = {name: float(found[name]) for name in ("a", "b", "worst")}
             except (OSError, ValueError, KeyError, TypeError):
                 pass
             try:
                 then = load(folder / "config.json")
                 names = changed(then, config)
-                entry |= {"changed": names, "lid": then.picture.lidded, "ridged": then.picture.ridged, "fits": not {"puzzle.rows", "puzzle.cols"} & set(names)}
             except (ValueError, OSError):
-                then = None
-                entry |= {"changed": [], "fits": False, "error": "Its settings can't be read."}
+                then, names = None, []
             made = min((f.stat().st_mtime for f in files if f.exists()), default=folder.stat().st_mtime)
-            if then is None or before != (entry["seed"] - 1, then):
-                runs.append({"first": entry["seed"], "made": made, "config": then and asdict(then)})
+            if then is None or before != (seed - 1, then):
+                runs.append({"first": seed, "made": made, "config": then and asdict(then)})
             runs[-1]["made"] = min(made, runs[-1]["made"])
-            out.append(entry | {"run": runs[-1]["first"]})
-            before = entry["seed"], then
+            entry: Candidate = {
+                "seed": seed, "finished": finished, "score": score,
+                "lid": then is not None and then.picture.lidded,
+                "ridged": then is not None and then.picture.ridged,
+                "inked": then is not None and then.picture.inked,
+                "changed": names, "fits": then is not None and not {"puzzle.rows", "puzzle.cols"} & set(names),
+                "run": runs[-1]["first"],
+            }
+            if then is None:
+                entry["error"] = "Its settings can't be read."
+            out.append(entry)
+            before = seed, then
         return {"candidates": out, "runs": sorted(runs, key=lambda run: (run["made"], run["first"]), reverse=True)}
 
     def look(config):
@@ -127,11 +164,11 @@ def create_app(project, page=PAGE):
         p = config.picture
         refuse([x for x in problems(config) if {"puzzle.rows", "puzzle.cols", "picture.size", "picture.image_a", "picture.image_b",
                                                 "picture.evenness", "picture.contrast", "picture.balance", "picture.own",
-                                                "picture.smaller", "picture.inset_size", "picture.centred", "picture.lid", "picture.apart"} & set(x["settings"])])
+                                                "picture.smaller", "picture.inset_size", "picture.centred", "picture.yellow", "picture.lid", "picture.apart"} & set(x["settings"])])
         try:  # only what matters to the result, so changing anything else uses the remembered one
             return make(Config(Puzzle(rows=config.puzzle.rows, cols=config.puzzle.cols), Picture(
                 image_a=p.image_a, image_b=p.image_b, size=p.size, balance=p.balance, evenness=p.evenness, contrast=p.contrast,
-                own=p.own, smaller=p.smaller, inset_size=p.inset_size, centred=p.centred, lid=p.lid, apart=p.apart)))
+                own=p.own, smaller=p.smaller, inset_size=p.inset_size, centred=p.centred, yellow=p.yellow, lid=p.lid, apart=p.apart)))
         except ValueError as e:
             raise HTTPException(409, str(e)) from None
 
@@ -161,6 +198,12 @@ def create_app(project, page=PAGE):
             return mine(config, walls) if config.picture.ridged else None
         ridged = seed is not None and next(c for c in look(config) if c["seed"] == seed)["ridged"]
         return picture(seed, config, "b") if ridged else None
+
+    def two_inks(seed, config):
+        """Whether a picture is in two inks, for the blue lamp."""
+        if seed is None or seed == MINE:
+            return seed == MINE and config.picture.inked
+        return next(c for c in look(config) if c["seed"] == seed)["inked"]
 
     def picture(seed, config, view="a"):
         entry = next((c for c in look(config) if c["seed"] == seed), None)
@@ -238,7 +281,8 @@ def create_app(project, page=PAGE):
         refuse([p for p in problems(config) if any(name.startswith("puzzle.") for name in p["settings"])])
         image, lid, steep = sheet(seed, config), lid_for(seed, config), walls_for(seed, config)
         with building:  # the solids are remembered and shared, so build one model at a time
-            data = puzzle_glb(config.puzzle, image, layers=body.get("layers") is True, lid=lid, walls=steep)
+            data = puzzle_glb(config.puzzle, image, layers=body.get("layers") is True, lid=lid, walls=steep,
+                              lamp=two_inks(seed, config))
         return Response(data, media_type="model/gltf-binary")
 
     @app.put("/api/inputs")

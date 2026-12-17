@@ -25,13 +25,13 @@ def little():
 
 
 @lru_cache(maxsize=None)
-def made(grid, smaller="b", **change):
+def made(grid: tuple[int, int], smaller="b", **change):
     """The layout, both views of the sheet, and which pixels belong to the small picture's tiles."""
     found = fit.inset(large(), little(), *grid, PX, back=smaller == "a", **change)
     return found, views(found, grid, smaller), square(found, grid)
 
 
-def views(found, grid, smaller="b"):
+def views(found, grid: tuple[int, int], smaller="b"):
     big, small = fit.pixels(found.big), fit.pixels(found.small)
     a, b = (small, big) if smaller == "a" else (big, small)
     sheet = fit.lay(a, b, fit.owner_of(fit.solid(found.small), *grid, smaller), *grid)
@@ -51,7 +51,7 @@ def near(p, colour, off=0.08):
 
 @pytest.mark.parametrize("smaller", ["a", "b"])
 @pytest.mark.parametrize("grid", GRIDS)
-def test_the_large_picture_is_untouched_outside_the_small_ones_tiles(grid, smaller):
+def test_the_large_picture_is_untouched_outside_the_small_ones_tiles(grid: tuple[int, int], smaller):
     found, seen, inside = made(grid, smaller)
     view, whole = seen["b" if smaller == "a" else "a"], fit.pixels(found.big)
     assert np.array_equal(view[~inside], whole[~inside])
@@ -98,7 +98,7 @@ def test_nothing_of_the_large_subject_pokes_into_the_small_picture(smaller, cent
 
 @pytest.mark.parametrize("grid", [*GRIDS, (2, 2), (2, 7), (8, 8)])
 @pytest.mark.parametrize("share", [0.1, 0.4, 0.7])
-def test_the_small_picture_sits_on_whole_tiles_about_the_size_asked_for(grid, share):
+def test_the_small_picture_sits_on_whole_tiles_about_the_size_asked_for(grid: tuple[int, int], share):
     row, col, across = fit.inset(blob((300, 300), (150, 150), 80), little(), *grid, 8, share).place
     assert 0 <= row <= grid[0] - across and 0 <= col <= grid[1] - across
     assert across >= 1 and (abs(across - share * min(grid)) <= 0.5 or across == 1)
@@ -107,7 +107,7 @@ def test_the_small_picture_sits_on_whole_tiles_about_the_size_asked_for(grid, sh
 @pytest.mark.parametrize("smaller", ["a", "b"])
 @pytest.mark.parametrize("grid, share, place", [((4, 4), 0.4, (1, 1, 2)), ((6, 6), 0.4, (2, 2, 2)), ((3, 5), 0.4, (1, 2, 1)),
                                                 ((5, 3), 0.4, (2, 1, 1)), ((4, 6), 0.5, (1, 2, 2))])
-def test_a_strong_pull_puts_the_small_picture_in_the_middle(grid, share, place, smaller):
+def test_a_strong_pull_puts_the_small_picture_in_the_middle(grid: tuple[int, int], share, place, smaller):
     for choice in range(1 if grid == (5, 3) else 2):
         found = fit.inset(large(), little(), *grid, 8, share, centred=5, back=smaller == "a")
         assert found.place == place
@@ -121,7 +121,7 @@ def test_a_weaker_pull_or_a_smaller_picture_covers_less_of_the_large_one():
 
 
 @pytest.mark.parametrize("grid", GRIDS)
-def test_the_four_choices_are_in_clearly_different_places(grid):
+def test_the_four_choices_are_in_clearly_different_places(grid: tuple[int, int]):
     found = [made(grid, choice=n)[0].place for n in range(4)]
     near = max(1, found[0][2] / 2)
     for n, one in enumerate(found):
@@ -130,7 +130,7 @@ def test_the_four_choices_are_in_clearly_different_places(grid):
 
 
 @pytest.mark.parametrize("grid, share", [((2, 2), 1.0), ((2, 2), 0.4), ((3, 5), 1.0), ((3, 3), 0.7)])
-def test_running_out_of_places_still_gives_one(grid, share):
+def test_running_out_of_places_still_gives_one(grid: tuple[int, int], share):
     row, col, across = fit.inset(large(), little(), *grid, 8, share, choice=50).place
     assert 0 <= row <= grid[0] - across and 0 <= col <= grid[1] - across
 
@@ -146,7 +146,7 @@ def noise(size=(300, 300)):
     (Image.new("RGB", (200, 200), "black"), Image.new("RGB", (200, 200), "black")), (noise(), noise()),
     (noise((512, 64)), little()), (large(), noise((64, 512))), (blob((64, 512), (32, 300), 30), blob((512, 64), (200, 32), 30)),
 ], ids=["blank large", "blank small", "both blank", "both busy", "wide large", "tall small", "both thin"])
-def test_awkward_pictures_do_not_break_anything(big, small, grid):
+def test_awkward_pictures_do_not_break_anything(big, small, grid: tuple[int, int]):
     for back in (False, True):
         found = fit.inset(big, small, *grid, PX, back=back)
         assert found.big.size == found.small.size == (grid[1] * PX, grid[0] * PX) and found.small.mode == "RGBA"

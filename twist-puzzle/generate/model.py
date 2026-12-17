@@ -1,16 +1,18 @@
 """The image model, and the Mac rules for running it."""
 import gc
+from typing import cast
 
 import torch
-import diffusers
-import transformers
-from diffusers import DDIMScheduler, StableDiffusionImg2ImgPipeline
+from diffusers import StableDiffusionImg2ImgPipeline
+from diffusers.schedulers.scheduling_ddim import DDIMScheduler
+from diffusers.utils import logging as diffusers_logging
+from transformers.utils import logging as transformers_logging
 
 from generate.files import from_disk_first
 
-for library in (diffusers, transformers):  # loading chatter that would bury the progress lines
-    library.utils.logging.set_verbosity_error()
-    library.utils.logging.disable_progress_bar()
+for logging in (diffusers_logging, transformers_logging):  # loading chatter that would bury the progress lines
+    logging.set_verbosity_error()
+    logging.disable_progress_bar()
 
 
 class Model:
@@ -20,7 +22,8 @@ class Model:
         self.pipe = from_disk_first(lambda **where: StableDiffusionImg2ImgPipeline.from_pretrained(
             name, dtype=torch.float32, use_safetensors=True,
             safety_checker=None, feature_extractor=None, requires_safety_checker=False, **where))
-        self.pipe.scheduler = DDIMScheduler.from_config(self.pipe.scheduler.config)
+        scheduler = cast(DDIMScheduler, DDIMScheduler.from_config(self.pipe.scheduler.config, return_unused_kwargs=False))
+        self.pipe.scheduler = scheduler
         self.pipe.set_progress_bar_config(disable=True)
         self.pipe.to(device)
         if sliced:
@@ -28,7 +31,7 @@ class Model:
         for part in (self.pipe.unet, self.pipe.vae, self.pipe.text_encoder):
             part.requires_grad_(False)
         self.device = device
-        self.alphas = self.pipe.scheduler.alphas_cumprod.to(device)
+        self.alphas = scheduler.alphas_cumprod.to(device)
 
     @torch.no_grad()
     def embed(self, text):

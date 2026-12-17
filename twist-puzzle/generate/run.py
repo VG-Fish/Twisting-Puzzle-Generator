@@ -16,6 +16,7 @@ import numpy as np
 import torch
 from PIL import Image
 
+from core import inks
 from core.config import Config, load, save
 from core.twist import twist as reference_twist
 from generate import fit
@@ -47,7 +48,7 @@ class Candidate:
         self.rng = torch.Generator().manual_seed(seed)  # on the CPU, so it can be saved anywhere
         self.done = 0
         self.shared = None   # the picture itself, once it has been repainted together
-        self.targets = None  # what each view is pulled towards, in the paper's clean-up
+        self.targets: dict[str, torch.Tensor] | None = None  # what each view is pulled towards, in the paper's clean-up
         self.prompts = {v: model.embed(self.picture.text(v)) for v in "ab"}
         self.avoid = model.embed(self.picture.avoid)
         self.given = {v: p.to(model.device) for v, p in (given or {}).items()}  # the owner's own pictures, fitted
@@ -71,7 +72,8 @@ class Candidate:
 
     def views(self):
         a = self.canvas() if self.shared is None else self.shared
-        return {"a": a, "b": self.given["b"] if self.picture.ridged else twist(a, self.puzzle.rows, self.puzzle.cols)}
+        b = self.given["b"] if self.picture.ridged else twist(a, self.puzzle.rows, self.puzzle.cols)
+        return {"a": a, "b": to_tensor(inks.under_lamp(to_array(b))).to(a.device) if self.picture.inked else b}
 
     def step(self):
         if self.picture.keeps:
@@ -92,12 +94,14 @@ class Candidate:
 
     def join_given(self):
         """The two given pictures joined patch by patch, then each view lightly repainted on its own. Every
-        patch is taken from its owner's repaint: averaging the two would smear the detail away. Saw-blade tiles have
-        room for both, so there is nothing to join."""
+        patch is taken from its owner's repaint: averaging the two would smear the detail away. Saw-blade tiles and
+        two inks have room for both, so there is nothing to join."""
         p, grid = self.picture, (self.puzzle.rows, self.puzzle.cols)
         if p.ridged:
             return self.given["a"]
         a, b = (to_array(self.given[v][:, :3]) for v in "ab")
+        if p.inked:
+            return to_tensor(inks.sheet(a, b, *grid, p.yellow)).to(self.model.device)
         if p.insets:
             owner, join = fit.owner_of(to_array(self.given[p.smaller][:, 3:]), *grid, p.smaller), fit.lay
         else:
@@ -158,8 +162,10 @@ class Candidate:
             self.picture.clean_steps, seed=self.seed * 1000 + 2 * self.round + (v == "b")) for v in "ab"}
 
     def clean_loss(self):
+        targets = self.targets
+        assert targets is not None  # each clean-up round starts by repainting the targets
         views, share = self.views(), {"a": self.picture.balance, "b": 1 - self.picture.balance}
-        return sum(2 * share[v] * match_loss(views[v], self.targets[v]) for v in "ab")
+        return sum(2 * share[v] * match_loss(views[v], targets[v]) for v in "ab")
 
     def final(self):
         """Both finished views. Averaging two given pictures costs contrast, so that is brought back first.
@@ -167,7 +173,7 @@ class Candidate:
         with torch.no_grad():
             views = self.views()
             a = np.asarray(to_image(views["a"]))
-        if self.picture.ridged:
+        if self.picture.ridged or self.picture.inked:
             return Image.fromarray(a), to_image(views["b"])
         if self.given and not self.picture.keeps:
             a = np.asarray(fit.to_image(fit.lift(a.astype(np.float32) / 255, self.picture.contrast)))

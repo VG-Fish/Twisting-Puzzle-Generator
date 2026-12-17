@@ -77,7 +77,7 @@ def render_report(root, report, text):
                 number += 1
             headings.add(name)
             token.attrSet("id", name)
-        if token.type == "inline":
+        if token.type == "inline" and token.children is not None:
             paragraph = idx > 0 and tokens[idx - 1].type == "paragraph_open"
             for i, child in enumerate(token.children):
                 if child.type not in {"link_open", "image"}:

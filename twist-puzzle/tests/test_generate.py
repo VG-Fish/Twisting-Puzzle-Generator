@@ -44,9 +44,9 @@ class FakeModel:
 
 
 def small(**changes):
-    picture = dict(prompt_a="red", prompt_b="blue", rough_steps=12, rounds=2, round_steps=10, size=64,
-                   clean_guidance=1.0, clean_steps=10, strength_start=0.7)
-    return Config(Puzzle(rows=2, cols=2), Picture(**(picture | changes)))
+    picture = Picture(prompt_a="red", prompt_b="blue", rough_steps=12, rounds=2, round_steps=10, size=64,
+                      clean_guidance=1.0, clean_steps=10, strength_start=0.7)
+    return Config(Puzzle(rows=2, cols=2), replace(picture, **changes))
 
 
 @pytest.mark.parametrize("rows, cols", [(2, 2), (4, 4), (3, 5), (6, 6)])

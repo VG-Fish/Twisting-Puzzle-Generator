@@ -17,7 +17,7 @@ from export.print3d import main, write_hinge_test
 def parts(tmp_path_factory):
     folder = tmp_path_factory.mktemp("exports")
     write_hinge_test(Puzzle(), folder)
-    scene = trimesh.load(folder / "hinge-test.3mf")
+    scene = trimesh.load_scene(folder / "hinge-test.3mf")
     out = {}
     for node in scene.graph.nodes_geometry:
         move, geometry = scene.graph[node]

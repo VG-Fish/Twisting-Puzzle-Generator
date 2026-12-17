@@ -204,6 +204,7 @@ function combined() {
   const { own, touch_up, lid } = config.picture;
   if (own === "redraw") return "Your two pictures laid over each other, with no repainting. Make pictures to turn them into clean characters.";
   if (own === "ridges") return "Both of your pictures whole. A is on the slopes of the tiles, and B is on their steep walls. Make pictures to try other crops.";
+  if (own === "inks") return "Both of your pictures whole on flat tiles. A is for daylight, and B shows after the twist under a blue lamp. Make pictures to try other crops.";
   if (own === "inset" && lid === "frame") return "One of your pictures large and the other small in the middle, with a lid. Make pictures to try other crops of the large one.";
   const how = own === "keep" ? "Your two pictures side by side" : "One of your pictures large and the other small";
   return `${how}, with no repainting. Make pictures to try ${touch_up ? "other places for them and touch them up" : "other places for them"}.`;
@@ -432,7 +433,7 @@ async function update(wait = 0) {
 
 // What the combined pictures depend on.
 const pictureKey = () => JSON.stringify([config.puzzle.rows, config.puzzle.cols,
-  ...["image_a", "image_b", "size", "balance", "evenness", "contrast", "own", "smaller", "inset_size", "centred", "lid", "apart", "touch_up"].map((name) => config.picture[name])]);
+  ...["image_a", "image_b", "size", "balance", "evenness", "contrast", "own", "smaller", "inset_size", "centred", "yellow", "lid", "apart", "touch_up"].map((name) => config.picture[name])]);
 
 let fitted = ""; // what the note about the two pictures was worked out from
 
@@ -454,6 +455,9 @@ function largeAndSmall(kept, across) {
 const SAW_BLADE = "Both pictures show whole from a seat at the table, looking down at about 45°. From straight above, B is scrambled. " +
   "Try it with Viewing angle, beside the puzzle. There are no print files or paper proof for these tiles yet.";
 
+const TWO_INKS = "Both pictures show whole on flat tiles, but lose their own colours. A is for daylight, and patches of B tint it blue and yellow. " +
+  "For B, twist the tiles and switch on the Blue lamp, above the puzzle. This is worked out from one published set of ink readings, and hasn't been printed.";
+
 async function showFit(signal) {
   const key = pictureKey(), { image_a, image_b } = config.picture;
   if (key === fitted) return;
@@ -462,9 +466,10 @@ async function showFit(signal) {
   if (bothMine()) {
     try {
       const { agreement, kept, across } = await ask("POST", "fit", { config }, signal);
-      if (config.picture.own === "ridges") {
+      const whole = { ridges: SAW_BLADE, inks: TWO_INKS }[config.picture.own];
+      if (whole) {
         fitted = key;
-        return say($("fit-note"), SAW_BLADE);
+        return say($("fit-note"), whole);
       }
       const verdict = kept !== null ? "" : agreement >= 0.35 ? "These two go together well." :
         agreement >= 0.22 ? "These two go together fairly well. Some pictures in a batch should work." :
@@ -487,8 +492,12 @@ const tidy = (number) => (Math.round(number * 10) / 10).toLocaleString("en");
 
 function showSizes() {
   const { closed, open, thick, pins } = sizes(viewer.puzzle);
-  const { lid: cover, ridges } = viewer.model.userData;
+  const { lid: cover, ridges, lamp } = viewer.model.userData;
   $("lid-box").hidden = !cover;
+  if ($("lamp-box").hidden !== !lamp) { // B is for the lamp, so switch it on if that is the view on show
+    $("lamp-box").hidden = !lamp;
+    setLamp(Boolean(lamp) && viewer.twist === 90);
+  }
   $("seat").hidden = !ridges;
   showGood();
   showSeat();
@@ -546,6 +555,15 @@ const fold = () => { $("seat").open = !narrow.matches; };
 narrow.addEventListener("change", fold);
 fold();
 
+// ---- The blue lamp, for two-ink tiles
+
+function setLamp(on) {
+  if (!viewer.model?.userData.lamp) on = false;
+  if ($("lamp").checked === on) return;
+  $("lamp").checked = on;
+  viewer.switchLamp(on);
+}
+
 // ---- Twisting
 
 let turning = null; // the running animation, if any
@@ -564,12 +582,15 @@ function stop() {
   $("play").textContent = "Play";
 }
 
+// Twist to one of the two views. B needs the lamp, which comes on when the tiles are in place.
 function twistTo(target) {
   stop();
+  if (target < 90) setLamp(false);
   const from = viewer.twist, time = calm.matches ? 1 : Math.max(1, Math.abs(target - from) * 11);
   run((passed) => {
     const part = Math.min(1, passed / time);
     setTwist(from + (target - from) * ease(part));
+    if (part === 1 && target === 90) setLamp(true);
     return part < 1;
   });
 }
@@ -578,14 +599,16 @@ function play() {
   if ($("play").textContent === "Stop") return stop();
   stop();
   // There and back, resting a moment at each closed position. Starts from the current angle.
-  const move = 2600, rest = 800, loop = 2 * (move + rest);
+  const move = 2600, rest = viewer.model?.userData.lamp ? 2000 : 800, loop = 2 * (move + rest);
   let low = 0, high = 1;
   for (let n = 0; n < 30; n += 1) ease((low + high) / 2) * 90 < viewer.twist ? (low = (low + high) / 2) : (high = (low + high) / 2);
   const begin = low * move;
+  let there = false; // at B, so the lamp switches just once each way, and can be switched by hand in between
   run((passed) => {
     const at = (passed + begin) % loop;
     const part = at < move ? at / move : at < move + rest ? 1 : at < 2 * move + rest ? 1 - (at - move - rest) / move : 0;
     setTwist(90 * ease(part));
+    if (there !== (part === 1)) setLamp((there = !there));
     return true;
   });
   $("play").textContent = "Stop";
@@ -609,6 +632,7 @@ $("show-a").addEventListener("click", () => { viewer.front(); twistTo(0); });
 $("show-b").addEventListener("click", () => { viewer.front(); twistTo(90); });
 $("pins").addEventListener("change", (event) => viewer.set({ pins: event.target.checked }));
 $("lid").addEventListener("change", (event) => viewer.set({ lid: event.target.checked }));
+$("lamp").addEventListener("change", (event) => viewer.switchLamp(event.target.checked));
 $("side").addEventListener("click", () => (viewer.seenFromBehind() ? viewer.front() : viewer.fromBehind()));
 viewer.controls.addEventListener("change", () => { $("side").textContent = viewer.seenFromBehind() ? "See the front" : "See the back"; });
 $("spread").addEventListener("input", (event) => {

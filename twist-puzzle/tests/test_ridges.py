@@ -26,7 +26,7 @@ from tests.test_server import model, project, settings, web  # noqa: F401
 SOLIDS = [Puzzle(), Puzzle(rows=8, cols=8, tile=25.0), Puzzle(rows=3, cols=5, tile=42.0), Puzzle(rows=2, cols=3, plate=0.8, ridge_width=2.0),
           Puzzle(rows=2, cols=2, tile=22.0, ridge_width=25.0, ridge_height=2.5, ridge_lean=15.0), Puzzle(rows=2, cols=2, ridge_lean=0.0)]
 KINDS = list(itertools.product(range(2), range(2)))
-TWO = dict(image_a="0123456789abcdef.png", image_b="fedcba9876543210.png")
+TWO = Picture(image_a="0123456789abcdef.png", image_b="fedcba9876543210.png")
 
 
 # ---- The solids
@@ -136,11 +136,12 @@ def test_a_picture_for_the_walls_has_to_fit_the_grid_too():
 # ---- The settings
 
 def test_saw_blade_tiles_need_two_pictures_of_your_own():
-    assert Picture(**TWO, own="ridges").ridged and not Picture(**TWO).ridged and not Picture(own="ridges").ridged
-    assert not Picture(**TWO, own="ridges").paints and Picture().own == "inset"
-    (message, names), = Config(picture=Picture(**TWO, own="ridges", touch_up=0.2)).checks()
+    ridged = replace(TWO, own="ridges")
+    assert ridged.ridged and not TWO.ridged and not Picture(own="ridges").ridged
+    assert not ridged.paints and Picture().own == "inset"
+    (message, names), = Config(picture=replace(ridged, touch_up=0.2)).checks()
     assert "touch-up to 0" in message and "picture.own" in names
-    one, two = (Config(picture=Picture(**TWO, own=own)) for own in ("inset", "ridges"))
+    one, two = Config(picture=TWO), Config(picture=ridged)
     assert changed(one, two) == ["picture.own"]
     assert changed(two, replace(two, puzzle=Puzzle(ridge_width=5.0))) == []  # the pictures are put on afterwards
 
@@ -158,14 +159,15 @@ def made(folder, pair, seed=4, rows=4, cols=4, **change):
 
 
 @pytest.mark.parametrize("grid", [(4, 4), (3, 5)])
-def test_both_pictures_are_whole_and_untouched(tmp_path, pair, grid):
+def test_both_pictures_are_whole_and_untouched(tmp_path, pair, grid: tuple[int, int]):
     folders = [made(tmp_path, pair, seed, *grid) for seed in (4, 5)]
     for choice, folder in enumerate(folders):
         for view, source in (("a", large()), ("b", little())):
             seen = np.asarray(Image.open(folder / f"{view}.png").convert("RGB")).astype(int)
             want = fit.crop(source, fit.fullest(source, *grid, choice), seen.shape[1::-1])
             assert seen.shape[0] * grid[1] == seen.shape[1] * grid[0] and np.abs(seen - np.asarray(want)).max() <= 1
-    assert not np.array_equal(*(np.asarray(Image.open(folder / "a.png")) for folder in folders))
+    first, second = (np.asarray(Image.open(folder / "a.png")) for folder in folders)
+    assert not np.array_equal(first, second)
     assert run.estimate(load(folders[0] / "config.json"), NoModel()) == {"rough-in": 0, "clean-up": 0}
 
 

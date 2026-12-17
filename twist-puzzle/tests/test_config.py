@@ -1,11 +1,12 @@
 import json
+from dataclasses import replace
 
 import pytest
 
 from core.config import SHARP, Config, Making, Picture, changed, load, save
 from core.params import Puzzle
 
-TWO = dict(image_a="0123456789abcdef.png", image_b="fedcba9876543210.png")
+TWO = Picture(image_a="0123456789abcdef.png", image_b="fedcba9876543210.png")
 
 
 def test_saving_and_loading_gives_the_same_settings(tmp_path):
@@ -98,8 +99,9 @@ def test_settings_for_own_pictures_only_count_when_there_are_some():
     then = Config()
     for change in ({"evenness": 0.2}, {"contrast": 0.5}, {"strength_own": 0.9}, {"own": "redraw"}, {"own": "keep"}, {"smaller": "a"},
                    {"inset_size": 0.5}, {"centred": 1.0}, {"apart": 1.0}, {"touch_up": 0.5}):
-        assert changed(then, Config(picture=Picture(**change))) == []
-        one, two = Picture(image_a="0123456789abcdef.png"), Picture(image_a="0123456789abcdef.png", **change)
+        assert changed(then, Config(picture=replace(Picture(), **change))) == []
+        one = Picture(image_a=TWO.image_a)
+        two = replace(one, **change)
         assert changed(Config(picture=one), Config(picture=two)) == [f"picture.{name}" for name in change]
     assert changed(then, Config(picture=Picture(image_b="0123456789abcdef.png"))) == ["picture.image_b"]
     assert changed(then, Config(making=Making(batch=3, paper="a4"))) == []
@@ -107,7 +109,7 @@ def test_settings_for_own_pictures_only_count_when_there_are_some():
 
 @pytest.mark.parametrize("change, said", [
     (dict(evenness=1.1), "from 0 to 1"), (dict(contrast=-0.1), "from 0 to 1"), (dict(strength_own=0.0), "above 0"),
-    (dict(own="copy"), '"inset", "ridges", "keep" or "redraw"'), (dict(smaller="c"), '"a" or "b"'), (dict(smaller=""), '"a" or "b"'),
+    (dict(own="copy"), '"inset", "ridges", "inks", "keep" or "redraw"'), (dict(smaller="c"), '"a" or "b"'), (dict(smaller=""), '"a" or "b"'),
     (dict(inset_size=0.05), "from 0.1 to 0.7"), (dict(inset_size=0.8), "from 0.1 to 0.7"), (dict(inset_size=float("nan")), "from 0.1 to 0.7"),
     (dict(centred=-0.1), "from 0 to 5"), (dict(centred=5.1), "from 0 to 5"),
     (dict(apart=-1.0), "from 0 to 10"), (dict(apart=11.0), "from 0 to 10"),
@@ -117,28 +119,28 @@ def test_bad_picture_settings_are_explained(change, said):
 
 
 def test_pictures_are_only_kept_when_there_are_two():
-    assert Picture(**TWO).keeps and Picture(**TWO, own="keep").keeps
-    assert not any(p.keeps for p in (Picture(), Picture(image_a=TWO["image_a"]), Picture(**TWO, own="redraw")))
+    assert TWO.keeps and replace(TWO, own="keep").keeps
+    assert not any(p.keeps for p in (Picture(), Picture(image_a=TWO.image_a), replace(TWO, own="redraw")))
 
 
 def test_one_is_made_small_unless_told_otherwise():
-    assert Picture(**TWO).insets and Picture(**TWO).smaller == "b"
-    assert not any(p.insets for p in (Picture(), Picture(image_a=TWO["image_a"]), Picture(**TWO, own="keep"), Picture(**TWO, own="redraw")))
+    assert TWO.insets and TWO.smaller == "b"
+    assert not any(p.insets for p in (Picture(), Picture(image_a=TWO.image_a), replace(TWO, own="keep"), replace(TWO, own="redraw")))
 
 
 def test_the_image_model_is_only_needed_to_paint():
-    assert not Picture(**TWO).paints and not Picture(**TWO, own="keep").paints
-    assert all(p.paints for p in (Picture(), Picture(image_a=TWO["image_a"]), Picture(**TWO, own="redraw"),
-                                  Picture(**TWO, touch_up=0.2), Picture(**TWO, own="keep", touch_up=0.2)))
+    assert not TWO.paints and not replace(TWO, own="keep").paints
+    assert all(p.paints for p in (Picture(), Picture(image_a=TWO.image_a), replace(TWO, own="redraw"),
+                                  replace(TWO, touch_up=0.2), replace(TWO, own="keep", touch_up=0.2)))
 
 
 @pytest.mark.parametrize("rows, cols", [(4, 4), (6, 6), (8, 8), (3, 5)])
 def test_a_small_picture_is_sharper_when_no_image_model_is_used(rows, cols):
     grid = Puzzle(rows=rows, cols=cols)
-    usual, sharp = Picture().tile_px(grid), Picture(**TWO).tile_px(grid)
+    usual, sharp = Picture().tile_px(grid), TWO.tile_px(grid)
     assert sharp % 8 == 0 and sharp > 2 * usual and 0.8 < (sharp * sharp * rows * cols) / SHARP**2 < 1.2
     for change in (dict(touch_up=0.2), dict(own="keep"), dict(own="redraw"), dict(image_b="")):
-        assert Picture(**(TWO | change)).tile_px(grid) == usual
+        assert replace(TWO, **change).tile_px(grid) == usual
 
 
 @pytest.mark.parametrize("change", [dict(batch=0), dict(batch=101), dict(paper="a5")])

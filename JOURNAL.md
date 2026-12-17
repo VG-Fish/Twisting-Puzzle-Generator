@@ -14,7 +14,7 @@ What was tried, what happened and what was decided. Newest first.
 | Two pictures of your own: large and small, side by side, or repainted | Built |
 | Lid | Built, off by default. The preference now is **no lid** |
 | Saw-blade tile tops | **Built** in the 3D viewer, off by default. Two loose test caps and paper or vinyl artwork ready, unprinted |
-| Two inks and a blue lamp | Simulated only. The cleanest way found to keep tiles flat with no cover, but each picture is one colour |
+| Two inks and a blue lamp | **Built** in the 3D viewer, off by default. Flat tiles and no cover, but the pictures lose their own colours |
 | Film cover that slides after the turn | Simulated only. The strongest result so far. Print-at-home test pages are ready, not printed |
 | Full set of print files (Stage 5), character training (Stage 6) | Not started |
 
@@ -22,7 +22,7 @@ What was tried, what happened and what was decided. Newest first.
 
 **Open questions**
 
-- Is it worth giving up the original colours to have flat tiles with no cover? If so, the two-ink tiles could go in the 3D viewer.
+- Which is better on screen: saw-blade tiles in full colour from one seat, or two-ink flat tiles from anywhere with a lamp?
 - Do the two test caps print sharply enough, and can the folded strips reach the bottoms of the grooves?
 - How do they compare with the sliding film on paper? Film works from straight above but is a loose part.
 - Will a colour printer accept the ridge profile and keep the two colours separate at each tip?
@@ -30,12 +30,26 @@ What was tried, what happened and what was decided. Newest first.
 - The app uses picture no. 9, but no. 7 was the one approved.
 - No licence has been chosen for the code.
 
+## 16 December: two-ink tiles and a blue lamp in the app (Built)
+
+Choose **Both whole, in two inks with a blue lamp** under **With two pictures of your own**. The tiles are flat, with no lid. **Show B** twists them
+and switches on the lamp, and the **Blue lamp** box does it by hand. Nothing has been printed, and the inks come from one published set of readings.
+
+- **A correction.** The entry below first said 5–10% of the wrong picture shows. For A in daylight that was too kind, because it was compared with a
+  low-contrast copy. Compared fairly, 12–17% of the light and dark belonged to B.
+- **Fixed by working out both inks together at every point.** How bright a point looks in daylight now depends on A alone, and how much blue light it sends back depends
+  on B alone. B's share of A's light and dark is 0% in the simulation. Its blue and yellow tint is still there, and plain to see.
+- **Under the lamp 5–7% is still A,** because the test leaves some white light in the room, 5% as bright as the lamp.
+- **The cost is contrast.** A's darkest parts are a mid grey-green, not black.
+- The strength of the yellow ink is a setting, 0.75 to start with. More makes B clearer and A paler.
+
 ## 16 December: ideas from the papers (Simulated)
 
 Read the seven papers in `PAPERS.md` and tried four ideas. In every test, view B is the one flat sheet after the actual twist.
 
 - **A different ink for each picture works.** Painting A is in cyan and painting B in yellow. In daylight A is whole, with pale patches of B. After the twist, a blue
-  lamp shows B whole. The wrong picture makes up 5–10% of each view. With a red lamp for A as well, that falls to 1% for A and 5% for B in a dim room.
+  lamp shows B whole. The wrong picture makes up about 5–6% of B, and 12–17% of the light and dark in A (corrected: see above). With a red lamp for A as well, that falls
+  to 1% for A and 5% for B in a dim room.
 - **The cost is colour.** A is green, yellow and blue, and B is shades of blue. Deep blue light is also dim and hard to see detail in, which the figures don't count. Xerox
   has shown two pictures on one sheet this way, without the twist.
 - **One picture from afar and one up close:** both can be recognised, and neither is clean.

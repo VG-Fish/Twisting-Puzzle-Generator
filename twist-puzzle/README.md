@@ -82,8 +82,8 @@ pick.
 Add one or two pictures in the app (PNG, JPEG, HEIC and most other kinds). Each is copied into `inputs/`.
 
 A flat tile shows the same face before and after the twist. So pieces of each picture always show in the other one's
-view, whichever way you join them. With two pictures, **With two pictures of your own** decides where those pieces go, or
-swaps the flat tiles for saw-blade ones, which show both pictures whole.
+view, whichever way you join them. With two pictures, **With two pictures of your own** decides where those pieces go. Two of
+the choices show both pictures whole instead: saw-blade tiles in full colour, or flat tiles in two inks with a blue lamp.
 
 **One large, one small** (the default, `"own": "inset"`):
 
@@ -148,6 +148,22 @@ Each candidate keeps its lid's pictures as `lid-a.png` and `lid-b.png`.
 The solids are in `core/ridges.py`. There are no print files for them yet: how to print and colour them is still open. The paper proof
 refuses them, because paper squares are flat. The hinge test is the same for both kinds of tile.
 
+**Both whole, in two inks with a blue lamp** (`"own": "inks"`):
+
+- The tiles are flat and have no lid. Picture A is mostly in cyan ink and picture B in yellow. A shows in daylight. After the
+  twist, a blue lamp makes the yellow dark and the cyan pale, so B shows.
+- **Show B** twists the tiles and switches the lamp on. **Show A** switches it off. The **Blue lamp** box, above the puzzle, works at
+  any angle.
+- **Both pictures lose their own colours.** In daylight A is as light and dark as it should be, but B tints it with patches of blue and
+  yellow. Under the lamp B is blue all over, and about 5–7% of its fine detail belongs to A. That is with white light left in the room, 5% as bright as the lamp.
+- **Strength of B's yellow ink** (`yellow`, 0.75), under **Making the picture**, can be from 0.2 to 1. More makes B clearer under the
+  lamp, and makes A a little paler and more tinted.
+- Both pictures are cropped to the sheet. The generator isn't used, so the touch-up has to be 0. Each candidate in a batch tries another
+  crop. `a.png` is the sheet in daylight, and `b.png` is the twisted sheet under the lamp.
+- **Nothing has been printed.** The inks in `core/inks.py` come from one published set of readings. A home printer mixes its own
+  inks and may add black, so the paper proof shows the daylight colours but may not work under a lamp. The lamp on screen is also
+  brighter than a real one would look.
+
 **Both the same size, side by side** (`"own": "keep"`):
 
 1. **Placing** (`generate/fit.py`, about a second). It tries many sizes and positions of both pictures. It keeps a
@@ -160,7 +176,7 @@ The other picture's pieces usually show beside the subject. Under **Making the p
 the same size** (`apart`) decides where: 0 lays the two over each other, and 5 (the default) puts them side by side. At 5,
 both pairs of example paintings kept over 90% of their detail.
 
-The two flat ways leave the generator out too. **Touch-up** (`touch_up`, 0 by default) lets it lightly repaint each view at the end.
+The large-and-small and side-by-side ways leave the generator out too. **Touch-up** (`touch_up`, 0 by default) lets it lightly repaint each view at the end.
 On the example paintings that changed faces, blurred the small picture and hid no seams.
 
 **Paint a new picture like them** (`"own": "redraw"`) is also what happens with only one picture:

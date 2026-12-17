@@ -89,6 +89,7 @@ def test_a_small_picture_is_scored_only_where_it_shows(project, monkeypatch, sma
     assert batch.run_batch(project, [seed], Tidy(), Watching(), quiet) == {}
     folder, other = project / "candidates" / str(seed), "b" if smaller == "a" else "a"
     where = Image.open(folder / f"given-{smaller}.png").getchannel("A").getbbox()
+    assert where is not None
     size = (where[2] - where[0], where[3] - where[1])
     assert max(size) <= 96 and sorted(seen) == sorted([(192, 192)] * 2 + [size] * 2)  # both the view and the given picture
     marks = json.loads((folder / "score.json").read_text())

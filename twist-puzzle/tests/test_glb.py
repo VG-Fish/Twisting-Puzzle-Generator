@@ -18,7 +18,7 @@ GRIDS = [Puzzle(), Puzzle(rows=3, cols=5, tile=42.0), Puzzle(rows=2, cols=2, lay
 
 
 def read(data):
-    scene = trimesh.load(io.BytesIO(data), file_type="glb")
+    scene = trimesh.load_scene(io.BytesIO(data), file_type="glb")
     return scene, set(scene.graph.nodes)
 
 
@@ -43,7 +43,7 @@ def test_the_parts_are_the_printed_solids_in_their_places(p):
     scene, _ = read(puzzle_glb(p, numbered_picture(p)))
     for r, c in itertools.product(range(p.rows), range(p.cols)):
         body, face = part(scene, f"tile_{r}_{c}_body"), part(scene, f"tile_{r}_{c}_face")
-        whole = trimesh.util.concatenate([trimesh.Trimesh(m.vertices, m.faces) for m in (body, face)])
+        whole = trimesh.Trimesh(body.vertices, body.faces) + trimesh.Trimesh(face.vertices, face.faces)
         whole.merge_vertices()
         want = place_tile(build_tile(r, c, p), r, c, 0, p)
         assert whole.is_watertight

@@ -46,7 +46,7 @@ def test_a_perfect_pair_is_recognised():
 
 
 @pytest.mark.parametrize("grid", [(4, 4), (3, 5), (2, 7), (6, 2)])
-def test_every_fit_fills_the_sheet(grid):
+def test_every_fit_fills_the_sheet(grid: tuple[int, int]):
     a, b = blob((640, 480), (200, 200), 100), blob((480, 640), (240, 300), 120)
     for choice in range(4):
         found = fit.fit(a, b, *grid, 32, choice=choice)
@@ -89,7 +89,7 @@ def busy(seed, size=(400, 400), centre=(200, 200), radius=110):
     return image
 
 
-def joined(apart, balance=0.5, grid=(4, 4)):
+def joined(apart, balance=0.5, grid: tuple[int, int] = (4, 4)):
     found = fit.fit(busy(1), busy(2), *grid, 64, evenness=0, apart=apart)
     a, b = fit.pixels(found.a), fit.pixels(found.b)
     owner, kept = fit.share_out(a, b, *grid, balance)

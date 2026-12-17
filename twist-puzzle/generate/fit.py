@@ -142,13 +142,23 @@ def importance(image):
     return fine * (0.15 + subject(image))
 
 
+def _crop_box(window: Crop, size: tuple[int, int], bounds: tuple[int, int]) -> tuple[float, float, float, float]:
+    """Map the window to pixels within the padded image."""
+    w, h = size
+    limit_w, limit_h = bounds
+    return (
+        min(max(0, (window.left + MARGIN) * w), limit_w),
+        min(max(0, (window.top + MARGIN) * h), limit_h),
+        min(max(0, (window.right + MARGIN) * w), limit_w),
+        min(max(0, (window.bottom + MARGIN) * h), limit_h),
+    )
+
+
 def crop(image, window, size):
     """What a window shows, at this size."""
     past = (window.left < -0.001, window.top < -0.001, window.right > 1.001, window.bottom > 1.001)
-    wide, w, h = extended(image, past), image.width, image.height
-    box = [(window.left + MARGIN) * w, (window.top + MARGIN) * h, (window.right + MARGIN) * w, (window.bottom + MARGIN) * h]
-    limit = [wide.width, wide.height] * 2
-    return wide.resize(size, Image.Resampling.LANCZOS, [min(max(0, v), top) for v, top in zip(box, limit)])
+    wide = extended(image, past)
+    return wide.resize(size, Image.Resampling.LANCZOS, _crop_box(window, image.size, wide.size))
 
 
 def windows(image, rows, cols):
@@ -178,14 +188,13 @@ def look(image, rows, cols, back):
     total = stands_out.sum() + 1e-6
     wide = extended(image)
     mask = Image.fromarray(np.pad(stands_out, [(round(n * MARGIN),) * 2 for n in stands_out.shape]))
-    size, w, h = (cols * cell(rows, cols), rows * cell(rows, cols)), image.width, image.height
+    size = (cols * cell(rows, cols), rows * cell(rows, cols))
     matters = Image.fromarray(np.pad(importance(image), [(round(n * MARGIN),) * 2 for n in stands_out.shape]).astype(np.float32))
     crops, views, worth, parts = list(windows(image, rows, cols)), [], [], []
     order = np.arange(size[0] * size[1]).reshape(size[1], size[0], 1)
     order = (twist(order, rows, cols, back=True) if back else order).ravel()  # where each turned-back pixel comes from
     for c in crops:
-        box = [(c.left + MARGIN) * w, (c.top + MARGIN) * h, (c.right + MARGIN) * w, (c.bottom + MARGIN) * h]
-        box = [min(max(0, v), top) for v, top in zip(box, (wide.width, wide.height) * 2)]
+        box = _crop_box(c, image.size, wide.size)
         view = (pixels(wide.resize(size, Image.Resampling.BOX, box)) @ TO_TONE.T).reshape(-1, 3)[order]
         view = (view - view.mean(0)).ravel()
         views.append(view / (np.linalg.norm(view) + 1e-3))
@@ -287,7 +296,7 @@ def fit_one(image, rows, cols, px):
 class Inset(NamedTuple):
     big: Image.Image    # the size of the sheet
     small: Image.Image  # the same size, in its own view. See-through where the big picture's pieces show
-    place: tuple        # the first row and column of the small picture, and how many tiles it is across
+    place: tuple[int, int, int]  # the first row and column of the small picture, and how many tiles it is across
     kept: float         # share of the big picture's subject and detail that still shows
 
 
@@ -310,11 +319,11 @@ def spot(big, rows, cols, across, centred=0.3, choice=0):
     smear[edge[0][0]:edge[0][0] + h, edge[1][0]:edge[1][0] + w] = 0
     smear, total = Image.fromarray(smear), np.asarray(matters).sum() + 1e-6
     down, along = rows - across + 1, cols - across + 1
-    off = np.maximum(*np.meshgrid(*(np.abs(np.linspace(-1, 1, m)) if m > 1 else np.zeros(1) for m in (down, along)), indexing="ij"))
+    row_offsets, col_offsets = (np.abs(np.linspace(-1, 1, m)) if m > 1 else np.zeros(1) for m in (down, along))
+    off = np.maximum(row_offsets[:, None], col_offsets[None, :])
     found, scores = [], []  # covering the big picture costs a little more than leaving the same part out of the frame
     for c in windows(image, rows, cols):
-        box = [(c.left + MARGIN) * w, (c.top + MARGIN) * h, (c.right + MARGIN) * w, (c.bottom + MARGIN) * h]
-        box = [min(max(0, v), top) for v, top in zip(box, (matters.width, matters.height) * 2)]
+        box = _crop_box(c, image.size, matters.size)
         inside = max(0, min(1, c.right) - max(0, c.left)) * max(0, min(1, c.bottom) - max(0, c.top))
         empty = 1 - inside / ((c.right - c.left) * (c.bottom - c.top))
         if empty > 0.2:
@@ -391,7 +400,8 @@ def under_lid(big, small, rows, cols, px, place, choice=0, back=False):
     sheet = np.zeros((rows * px, cols * px, 4), np.uint8)
     sheet[box] = np.dstack([np.asarray(piece), np.full((side, side), 255, np.uint8)])
     matters = twist(needed(whole)[..., None], rows, cols, back)
-    return Inset(whole, Image.fromarray(sheet, "RGBA"), tuple(place), 1 - float(matters[box].sum() / (matters.sum() + 1e-6)))
+    kept = 1 - float(matters[box].sum() / (matters.sum() + 1e-6))
+    return Inset(whole, Image.fromarray(sheet, "RGBA"), (place.row, place.col, place.across), kept)
 
 
 def lid_art(big, small, rows, cols, place):
@@ -403,7 +413,8 @@ def lid_art(big, small, rows, cols, place):
     inside[box] = 1
     each = max(1, round(4 / place.across))  # copies along a tile, to make them about a quarter of the size
     piece = Image.fromarray((pixels(small)[box] * 255).round().astype(np.uint8))
-    copy = pixels(piece.resize((max(1, px // each),) * 2, Image.Resampling.LANCZOS))
+    copy_side = max(1, px // each)
+    copy = pixels(piece.resize((copy_side, copy_side), Image.Resampling.LANCZOS))
     tile = pixels(Image.fromarray((np.tile(copy, (each, each, 1)) * 255).round().astype(np.uint8)).resize((px, px)))
     grey = tile.mean(2, keepdims=True)
     pattern = np.tile(DIM * (grey + tile) / 2, (rows, cols, 1))

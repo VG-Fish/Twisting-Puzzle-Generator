@@ -5,6 +5,8 @@ import { direction, Seats } from "./seat.js";
 import { pose, sizes } from "./twist.js";
 
 const MAT = "#1d5c55";
+// The room by day, and with just the blue lamp on: what is behind the puzzle, the two lights and the lines on the mat
+const ROOM = { back: [MAT, "#040d26"], sun: ["#fffaf0", "#2b4fd0"], sky: ["#ffffff", "#16266e"], ground: ["#7d8f8b", "#060c24"], lines: ["#a5d6cc", "#2c4fb8"] };
 const LAYERS = ["#e9dcbc", "#b9d3cb", "#e2b49a", "#a9bfd3"]; // so the four hinge depths can be told apart
 const SPREAD = 0.4; // the widest gap between spread layers, as a share of the tile size
 const OFF = 8; // degrees of twist by which the lid is out of the way. It has to come off before the tiles can turn
@@ -24,12 +26,14 @@ export class Viewer {
     this.controls.addEventListener("start", () => { this.glide = null; });
 
     // The light moves with the camera, so the hinges on the back are lit too.
-    const lamp = new THREE.DirectionalLight("#fffaf0", 2.2);
-    lamp.position.set(-0.6, 0.9, 1);
-    this.camera.add(lamp);
-    this.scene.add(this.camera, new THREE.HemisphereLight("#ffffff", "#7d8f8b", 1.3));
+    const sun = new THREE.DirectionalLight(ROOM.sun[0], 2.2), sky = new THREE.HemisphereLight(ROOM.sky[0], ROOM.ground[0], 1.3);
+    sun.position.set(-0.6, 0.9, 1);
+    this.camera.add(sun);
+    this.scene.add(this.camera, sky);
     this.mat = cuttingMat();
     this.scene.add(this.mat);
+    this.room = { back: this.scene.background, sun: sun.color, sky: sky.color, ground: sky.groundColor, lines: this.mat.material.uniforms.ink.value };
+    this.lamp = { value: 0 }; // 0 is daylight and 1 is the blue lamp. The pictures on the tiles share this very object
 
     this.twist = 0;
     this.spread = 0;
@@ -72,6 +76,7 @@ export class Viewer {
     this.seats = ridges ? new Seats(this.renderer, this.tiles, this.puzzle, ridges) : null;
     this.best = this.seats?.best(ridges.seat) ?? null;
     this.tilt = this.best ? THREE.MathUtils.degToRad(90 - this.best.down) : 0;
+    if (!model.userData.lamp) this.shine(0);
     this.place();
     if (!before) {
       this.camera.position.setFromSphericalCoords(this.distance(), Math.PI / 2 + this.tilt, 0);
@@ -100,6 +105,7 @@ export class Viewer {
       map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping; // or its opposite edges blend into each other
       map.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
       mesh.material = new THREE.MeshBasicMaterial({ map });
+      if (this.model.userData.lamp) this.useLamp(mesh.material, this.model.userData.lamp);
     }
     if (mesh.name.startsWith("lid_")) mesh.material = mesh.material.clone(); // each part fades on its own
     const layer = /_layer_(\d)$/.exec(mesh.name);
@@ -112,6 +118,37 @@ export class Viewer {
       mesh.userData.rest = mesh.position.z;
       mesh.userData.drop = Math.round(-mesh.position.z / this.puzzle.layer); // the layer its head sits in
     }
+  }
+
+  // Let the lamp light a two-ink picture. Under it only brightness is left, and how much each colour adds to that comes
+  // from core/inks.py.
+  useLamp(material, { bands, tint }) {
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, { lamp: this.lamp, bands: { value: bands }, tint: { value: tint } });
+      shader.fragmentShader = "uniform float lamp; uniform vec3 bands, tint;\n" + shader.fragmentShader.replace("#include <map_fragment>",
+        "#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, bands) * tint, lamp);");
+    };
+  }
+
+  // Set the light at once, from 0 for daylight to 1 for the blue lamp.
+  shine(part) {
+    this.dimming = null;
+    this.lamp.value = part;
+    for (const [name, colour] of Object.entries(this.room)) colour.lerpColors(new THREE.Color(ROOM[name][0]), new THREE.Color(ROOM[name][1]), part);
+    this.draw();
+  }
+
+  // Fade to the blue lamp, or back to daylight.
+  switchLamp(on, seconds = 0.5) {
+    if (calm.matches) return this.shine(+on);
+    const from = this.lamp.value, start = performance.now();
+    const step = (now) => {
+      if (this.dimming !== step) return;
+      const part = Math.min(1, Math.max(0, (now - start) / 1000 / seconds));
+      this.shine(from + (on - from) * part);
+      if (part < 1) requestAnimationFrame((this.dimming = step));
+    };
+    requestAnimationFrame((this.dimming = step));
   }
 
   // Put every tile where this twist angle, and this much spreading of the layers, says it goes.

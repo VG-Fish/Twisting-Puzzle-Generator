@@ -14,6 +14,7 @@ import pytest
 import uvicorn
 from PIL import Image
 
+from core import inks
 from core.config import Config, Picture, save
 from core.params import Puzzle
 from core.ridges import seen_at, shape
@@ -110,6 +111,22 @@ def ridged(tmp_path_factory):
     return use_page("ridges.browser.js", project, OUT=str(out)), out
 
 
+@pytest.fixture(scope="module")
+def inked(tmp_path_factory):
+    """Two-ink tiles, and flat ones to go back to."""
+    project, out = tmp_path_factory.mktemp("inked"), tmp_path_factory.mktemp("inked-pictures")
+    save(Config(), project / "config.json")
+    add_candidate(project, 7)
+    add_candidate(project, 8, config=Config(picture=Picture(image_a="0123456789abcdef.png", image_b="fedcba9876543210.png", own="inks")))
+    Image.fromarray(two_inks()).save(project / "candidates" / "8" / "a.png")
+    return use_page("inks.browser.js", project, OUT=str(out)), out
+
+
+def two_inks():
+    a = np.asarray(busy_picture()) / 255
+    return (inks.sheet(a, a[::-1, ::-1], 4, 4, 1.0) * 255).round().astype(np.uint8)
+
+
 # Makes a "picture" every second and a half, and can be stopped and carried on like the real thing.
 BATCH = """
 import shutil, sys, time, json
@@ -139,10 +156,11 @@ def test_pictures_batches_and_picking(tmp_path, monkeypatch):
     pictures.mkdir()
     save(Config(), project / "config.json")
     fox = Config(Puzzle(rows=3, cols=5), Picture(prompt_a="a fox in a red scarf"))
+    timestamp = time.time() - 40 * 86400
     for seed in (70, 71):  # an older run, with another character on another grid
         add_candidate(project, seed, seed / 10, fox)
         for file in (project / "candidates" / str(seed)).iterdir():
-            os.utime(file, (time.time() - 40 * 86400,) * 2)
+            os.utime(file, (timestamp, timestamp))
     for seed, score in ((2, 4.0), (3, 9.0), (4, -2.0)):
         add_candidate(project, seed, score)
     unfinished = project / "candidates" / "5"
@@ -223,6 +241,18 @@ def test_each_view_shows_its_own_picture_undistorted(ridged, degrees):
     right, other = (np.abs(seen - soft(one)).mean() for one in ((b, a) if degrees else (a, b)))
     shifted = min(np.abs(seen - np.roll(soft(b if degrees else a), by, axis)).mean() for by in (-1, 1) for axis in (0, 1))
     assert right < 8 and right < other / 4 and right < shifted, f"off by {right:.1f} of 255, and {shifted:.1f} if moved by 3 mm"
+
+
+def test_using_the_blue_lamp(inked):
+    assert inked[0].returncode == 0, inked[0].stdout[-6000:]
+
+
+@pytest.mark.parametrize("name, degrees, lamp", [("daylight", 0, False), ("daylight", 90, False), ("lamp", 0, True), ("lamp", 90, True)])
+def test_the_lamp_on_screen_matches_the_inks(inked, name, degrees, lamp):
+    want = twist(two_inks(), 4, 4) if degrees else two_inks()
+    if lamp:
+        want = (inks.under_lamp(want / 255) * 255).round().astype(np.uint8)
+    compare(inked[1], name, (4, 4), degrees, want)
 
 
 def compare(out, name, grid, degrees, want):

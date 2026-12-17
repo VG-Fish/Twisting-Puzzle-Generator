@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageOps
 
+from core import inks
 from core.lid import Lid, middle
 from generate import fit
 from generate.files import write
@@ -102,7 +103,7 @@ def fitted(config, project, choice=0):
     if len(given) == 1:
         (view, image), = given.items()
         return {view: fit.fit_one(image, puzzle.rows, puzzle.cols, px)}, {}
-    if p.ridged:  # neither has to make room for the other
+    if p.ridged or p.inked:  # neither has to make room for the other
         return {v: fit.crop(i, fit.fullest(i, puzzle.rows, puzzle.cols, choice), (puzzle.cols * px, puzzle.rows * px)) for v, i in given.items()}, {}
     if p.insets:
         small, big = p.smaller, "a" if p.smaller == "b" else "b"
@@ -132,6 +133,12 @@ def walls(config, given):
     return given["b"] if config.picture.ridged else None
 
 
+def two_inks(config, given):
+    """The sheet with a picture in each ink, as it looks in daylight."""
+    a, b = (fit.pixels(given[v]) for v in "ab")
+    return fit.to_image(inks.sheet(a, b, config.puzzle.rows, config.puzzle.cols, config.picture.yellow))
+
+
 def mixed(config, project, ready=None):
     """The two given pictures made into one sheet, as view A, with no generator. A quick look at how well they
     go together. Returns the sheet, and how well: their agreement, the share of detail kept (by both, or by the large
@@ -143,9 +150,12 @@ def mixed(config, project, ready=None):
     found = {"agreement": None, "kept": None, "across": None} | found
     if p.ridged:  # nothing to join: view B has a picture of its own, see `walls`
         return given["a"], found
+    if p.inked:
+        return two_inks(config, given), found
     if p.insets:
         owner = fit.owner_of(fit.solid(given[p.smaller]), puzzle.rows, puzzle.cols, p.smaller)
-        return fit.to_image(fit.lay(*(fit.pixels(given[v]) for v in "ab"), owner, puzzle.rows, puzzle.cols)), found
+        a, b = fit.pixels(given["a"]), fit.pixels(given["b"])
+        return fit.to_image(fit.lay(a, b, owner, puzzle.rows, puzzle.cols)), found
     if p.keeps:
         a, b = fit.pixels(given["a"]), fit.pixels(given["b"])
         owner, kept = fit.share_out(a, b, puzzle.rows, puzzle.cols, p.balance)
