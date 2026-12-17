@@ -1,0 +1,39 @@
+:root {
+  color: #14302c;
+  background: #f5f8f7;
+  font: 16px/1.55 "Avenir Next", Avenir, system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: #1d5c55; text-underline-offset: .18em; }
+a:focus-visible { outline: 3px solid #c9932f; outline-offset: 3px; }
+header { display: flex; align-items: baseline; gap: 1.3rem; padding: .9rem max(1rem, calc((100% - 1260px) / 2)); background: #103a35; }
+header a { color: #e6f2ef; white-space: nowrap; }
+header a:first-child { font-weight: 700; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; align-items: start; gap: 2rem; max-width: 1310px; margin: auto; padding: 2rem 1.5rem; }
+article { padding: clamp(1rem, 3vw, 2.5rem); border: 1px solid #c9d5d1; border-radius: 10px; background: white; overflow-wrap: anywhere; }
+article > :first-child { margin-top: 0; }
+article > :last-child { margin-bottom: 0; }
+h1, h2, h3 { line-height: 1.2; }
+h1 { font-size: clamp(1.8rem, 4vw, 2.75rem); margin-bottom: .5em; }
+article h2, article h3 { margin: 1.6em 0 .5em; }
+nav h2 { margin: .5rem .65rem 0; font-size: 1rem; }
+nav ul { margin: .5rem 0 0; padding: 0; list-style: none; }
+nav a { display: block; padding: .45rem .65rem; border-radius: 5px; }
+nav a[aria-current] { background: #e2eeea; color: #14302c; font-weight: 600; }
+table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .94rem; }
+th, td { padding: .55rem .7rem; border: 1px solid #c9d5d1; }
+th { background: #e9f1ee; }
+td:first-child { min-width: 7.5em; }
+pre { padding: .8rem 1rem; overflow-x: auto; background: #f5f8f7; }
+code { font-size: .9em; }
+.comparisons { display: grid; gap: .9rem; margin: 1rem 0; }
+figure { margin: 0; overflow: hidden; border: 1px solid #c9d5d1; border-radius: 6px; }
+figure a { display: block; background: #14302c; }
+img { display: block; max-width: 100%; height: auto; margin: auto; }
+figcaption { padding: .45rem .75rem; color: #4d6661; font-size: .9rem; }
+
+@media (max-width: 800px) {
+  .layout { grid-template-columns: minmax(0, 1fr); padding: 1rem .75rem; gap: 1.5rem; }
+}

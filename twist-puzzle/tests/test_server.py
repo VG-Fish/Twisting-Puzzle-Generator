@@ -56,6 +56,44 @@ def test_the_project_opens_with_its_settings_and_candidates(web, project):
     assert [(c["seed"], c["finished"]) for c in found["candidates"]] == [(7, True), (12, False)]
 
 
+def test_experiment_reports_and_comparisons_appear_on_reload(web, project):
+    assert "No experiment reports yet" in web.get("/experiments").text
+    research = project / "research"
+    group = research / "picture trials"
+    group.mkdir(parents=True)
+    old = research / "old.md"
+    old.write_text("# Earlier trial", encoding="utf-8")
+    os.utime(old, (1, 1))
+    assert "<h1 id=\"earlier-trial\">Earlier trial</h1>" in web.get("/experiments").text
+
+    latest = group / "new.md"
+    latest.write_text("# Latest trial\n\n| Trial | Score |\n| --- | ---: |\n| New | 2 |\n\n"
+                      "[Comparison](comparison.png) · [Scores](score.json) · [Earlier](../old.md#earlier-trial)\n\n"
+                      "<script>throw 1</script>", encoding="utf-8")
+    Image.new("RGB", (2, 2)).save(group / "comparison.png")
+    (group / "score.json").write_text('{"score": 2}', encoding="utf-8")
+    shown = web.get("/experiments").text
+    assert "Latest trial</h1>" in shown and "<table>" in shown and "<script>" not in shown
+    assert 'href="/experiments/old.md#earlier-trial"' in shown
+    assert 'src="/experiments/picture%20trials/comparison.png"' in shown
+    assert web.get("/experiments/picture%20trials/comparison.png").headers["content-type"] == "image/png"
+    assert web.get("/experiments/picture%20trials/score.json").json() == {"score": 2}
+    assert "Latest trial</h1>" in web.get("/experiments/picture%20trials/new.md").text
+    assert "Earlier trial</h1>" in web.get("/experiments/old.md").text
+
+
+def test_experiment_links_and_files_stay_inside_the_research_folder(web, project):
+    research = project / "research"
+    research.mkdir()
+    (research / "outside.json").symlink_to(project / "config.json")
+    (research / "active.html").write_text("<script>throw 1</script>", encoding="utf-8")
+    (research / "notes.md").write_text("# Trial\n\n[Settings](../config.json) · [Copy](outside.json)", encoding="utf-8")
+    report = web.get("/experiments/notes.md").text
+    assert "config.json" not in report and "outside.json" not in report
+    for file in ("outside.json", "active.html", "%2E%2E/config.json"):
+        assert web.get(f"/experiments/{file}").status_code == 404
+
+
 def test_a_model_can_be_made_with_the_test_picture_or_a_candidate(web, project):
     add_candidate(project, 7)
     for more in ({}, {"candidate": 7}, {"candidate": 7, "layers": True}):

@@ -7,6 +7,7 @@ dependencies = [
     "fastapi==0.168.1",
     "lxml",
     "manifold3d==4.0.0",
+    "markdown-it-py==4.3.0",
     "networkx",
     "numpy",
     "pillow>=13.0.0",

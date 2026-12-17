@@ -28,6 +28,7 @@ from core.params import Puzzle
 from export.glb import numbered_picture, puzzle_glb
 from export.proof import NO_RIDGES, write_proof
 from generate import batch, inputs
+from server.experiments import experiment_routes
 
 MOST_TILES = 400  # more than this and the picture has under 26 pixels a tile, and the viewer crawls
 PAGE = Path(__file__).parent.parent / "web" / "dist"
@@ -44,6 +45,7 @@ def create_app(project, page=PAGE):
     # Stops a website that points its own name at this Mac. Other sites are already stopped by the
     # browser, because every change here needs JSON or PUT and the server never grants cross-site access.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    app.include_router(experiment_routes(project / "research"))
     building, saving, starting = threading.Lock(), threading.Lock(), threading.Lock()
 
     def current():

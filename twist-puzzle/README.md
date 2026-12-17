@@ -44,6 +44,15 @@ Tests: `uv run pytest tests/test_viewer.py` uses the page in an invisible Chrome
 with `core/twist.py`. `npm test` in `web/` checks the page's twist formula against positions written by Python;
 after changing `core/twist.py`, refresh those with `uv run python -m export.glb`.
 
+## Experiment results
+
+Open **Experiments** in the viewer at `http://127.0.0.1:8000/experiments`. The page opens the most recently
+updated report and lists the older ones. Each report has its own link.
+
+For each new experiment, save or update a Markdown report under `projects/default/research/` (or the active
+project's `research/` folder). Keep comparison images and measurements there too and link to them with relative
+paths. The site picks up report changes on reload and previews linked images alongside the results.
+
 ## Making pictures without the app
 
 ```sh

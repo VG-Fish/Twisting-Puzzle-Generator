@@ -13,17 +13,130 @@ What was tried, what happened and what was decided. Newest first.
 | 3D viewer, picture generator, batches, paper proof | Built |
 | Two pictures of your own: large and small, side by side, or repainted | Built |
 | Lid | Built, off by default. The preference now is **no lid** |
-| Saw-blade tile tops | **Built** in the 3D viewer, not the default. No print files yet |
+| Saw-blade tile tops | **Built** in the 3D viewer, off by default. Two loose test caps and paper or vinyl artwork ready, unprinted |
 | Film cover that slides after the turn | Simulated only. The strongest result so far. Print-at-home test pages are ready, not printed |
 | Full set of print files (Stage 5), character training (Stage 6) | Not started |
 
 **Open questions**
 
-- Whether printed vinyl on saw-blade caps looks good enough. It is the cheapest sharp-looking way found to colour them, and is not tried yet.
-- Whether to try the sliding film on paper before making print files for saw-blade tiles. It keeps tiles flat and works from straight above, but it is a loose part.
+- Do the two test caps print sharply enough, and can the folded strips reach the bottoms of the grooves?
+- How do they compare with the sliding film on paper? Film works from straight above but is a loose part.
+- Will a colour printer accept the ridge profile and keep the two colours separate at each tip?
 - An eight-picture batch has not yet run to the end; the one tried was stopped with five finished.
 - The app uses picture no. 9, but no. 7 was the one approved.
 - No licence has been chosen for the code.
+
+## 16 December: follow the eyes through the twist (Simulated)
+
+Marked the eyes, nose and mouth in the four paintings and tested the new experiments in order, using an exact twist for every preview.
+
+1. **Choose the crop by where the other face lands.** The worst overlap on Vermeer 4 × 4 fell from 87% to 50%, but a stray eye went into the dark
+   background. Scoring the actual renders and charging for fragments in quiet areas worked better. The worse view’s RGB error over eyes, nose and
+   mouth fell from 24.15 to 23.45 on Vermeer 4 × 4 and 35.89 to 30.82 on Seasons 8 × 8, out of 255. Stray features still show.
+2. **Correct the spots where faces cross.** The masks covered 4–7% of a sheet. Within them, 70–88% of pixels had at least one channel too far apart
+   for one colour to come within 16 levels of both targets. Small corrections usually helped one view more than the other. Both sets of facial
+   features improved in only one of eight cases.
+3. **Denoise both views with the same local correction at every step.** Cached Stable Diffusion 1.5, tested on two pair and grid settings with
+   two seeds each, changed the result of the simple colour repair by less than one RGB level RMS across the sheet.
+
+The experiments and results (`twist-puzzle/projects/default/research/amenable/landmark-experiments.md`) and
+the Vermeer render comparison (`twist-puzzle/projects/default/research/amenable/out/render-rerank-vermeer-4.png`) are on this Mac only.
+
+## 16 December: small edits before making a flat puzzle (Simulated)
+
+Tried shifting and lightly editing both original paintings before joining them, on Vermeer and Seasons at 4 × 4 and 8 × 8. Each preview
+uses one flat sheet and the actual twist. The amount the two targets agree, the visible seams and the quality of the finished faces are separate checks.
+
+| Input edit | Result |
+| --- | --- |
+| Pan up to 3%, scale up to 4%, rotate up to 3° | The Vermeer 4 × 4 targets’ RGB difference fell from .212 to .197. Both views’ seams softened. One Seasons seam score worsened. |
+| Add smooth brightness offsets of at most 8 out of 255 | Tile-border error fell 17–24% at 384 pixels in the four fixed-crop cases. It fell 9–20% when the same offsets were applied at 768 pixels. |
+| Combine framing and brightness | On Vermeer 4 × 4 the border error fell from 26.08 to 16.27 before the twist and from 33.66 to 24.44 after. Both faces still have stray features. |
+| Limit local warps and pin prominent subjects | Less than 1.5% better target agreement with the subject pinned. Letting the entire subject move lowered the difference more and increased error in both finished views. |
+| Learn a separate colour palette for each target | Larger changes made the inputs agree more and left the second view further from its original. The turned fragments still show. |
+| Inpaint just the conflicting background with cached Stable Diffusion 1.5 | At two strengths and seed 0, simply matching broad background colours gave better agreement for both pairs. The finished pictures were nearly identical. |
+
+Even an optimistic ±8-pixel shift in both originals and ±16 levels per colour channel leaves at least 9.05% of the Vermeer 4 × 4 sheet outside
+that edit budget on the earlier generator crops. That calculation permits each pixel to move independently. Try scoring where stray eyes and mouths
+land when choosing the crop. This would favour the frames that keep unwanted features clear of the intended face.
+
+The report, scripts and measurements (`twist-puzzle/projects/default/research/amenable/new-input-edits.md`) and
+the combined Vermeer comparison (`twist-puzzle/projects/default/research/amenable/out/new-combined-vermeer-4.png`) are on this Mac only.
+
+## 16 December: can the generator keep both faces on flat tiles? (Simulated)
+
+**Still no clean pair.** The earlier experiments bent the pictures, simplified their colours, protected the faces or turned the whole sheet after
+the twist. On the 4 × 4 Vermeers, strong bending reduced the root mean square colour difference between the two targets on the same sheet
+from 0.235 to 0.100 on a 0–1 scale. It also stretched the faces. Turning the whole sheet moved stray eyes onto clothing.
+
+In all ten earlier Vermeer repaints, across 4 × 4 and 8 × 8 grids, the Mac found a face only in A. The unfinished second method now has
+three trials on the same 4 × 4 crop, all with seed 0. Every result is one sheet shown before and after the actual twist.
+
+| Repaint | Face detected | What shows |
+| --- | --- | --- |
+| Earlier version at strength 0.8 | A only | A keeps the blue turban. B is scrambled. |
+| Give more weight to whichever view is further from its target and restore contrast | B only | B looks convincing, but its eyes and mouth lie sideways in A. |
+| Also let each patch favour the picture that needs its detail | B only | Blue cloth cuts across B’s eye. A has a sideways mouth on the cheek. |
+| Also mix 15% of each original crop back in at each step | Neither | Both faces are blurred and broken. |
+
+This is one pair and one seed. The first new run changed two things at once. It shows the second portrait can win, but doesn't establish why.
+The face detector missed both faces in the starting collage, so look at the pictures too. The app is unchanged.
+
+## 16 December: two loose caps to try before making sixteen (Simulated, print files ready)
+
+**Try this first for a puzzle without a cover.** In `twist-puzzle/projects/default/exports/cap-test/`, print `cap-pair.3mf` flat side down
+and `cap-art.pdf` at actual size on Letter paper or printable vinyl. Check the 50 mm line. The page has the folds, two optional end pieces and instructions.
+Use paper first to check the fit. Check that the eyes in *Girl with a Pearl Earring* line up across the strips. Lift the caps, turn them in opposite
+directions and put them back 0.8 mm apart. Look for pieces of the face in *Summer*. Both are close-ups for this pair alone.
+
+The caps are mirror images, each 49.2 mm square with a 1.5 mm base and eight sharp ridges 9.225 mm high. **No hinges or locating pegs.**
+The file reopened as two watertight solids. A test encoded coordinates as colours in a PDF and checked 288 points across all 32 panels against the view from
+45° and 550 mm. Real tip rounding, folds and adhesive thickness could still spoil it.
+
+## 16 December: what happens when resin tips are flattened (Simulated)
+
+**A 0.5 mm flat is a poor starting point.** Cutting 0.75 mm off all eight ridges on a 49.2 mm cap gives 0.5 mm across the six middle tops, but
+0.395 and 0.605 mm at the ends. The height left is 8.475 mm. The flat tops show in both pictures. Even redrawing them all exactly 0.5 mm wide
+and sharing them in the same proportion on every ridge leaves at least 5.55% wrong in the worse view at the original 8° wall lean.
+
+On a 4 × 4 sheet, count how much visible coloured area belongs to the other picture. Aim for at most 5% in **each** view. For the flat tops
+below, each picture continues halfway across the top from its own side.
+
+| Ridges per cap | Tip width | Wall lean | Height above base | Wrong before / after at 45°, 550 mm | Worst before / after across the extra tests |
+| --- | --- | --- | --- | --- | --- |
+| 8 | Sharp | 8° | 9.225 mm | 2.34% / 1.07% | 3.10% / 1.23% (eye only) |
+| 8 | 0.5 mm | 13° | 10.17 mm | 4.44% / 4.68% | 6.88% / 6.41% |
+| 5 | 0.8 mm | 13° | 16.27 mm | 4.41% / 4.65% | 6.28% / 5.82% |
+| 4 | 0.8 mm | 15° | 21.85 mm | 3.57% / 3.82% | 4.87% / 4.84% |
+
+The extra tests moved the eye 4.7° either way (about 32 mm) and shifted every colour boundary on the tops by 0, ±0.05 or ±0.10 mm.
+Each column takes its own worst result. These are assumed errors. Even with perfect colour placement the five-ridge version reached 5.33% before the turn
+from the side. No glare, shadow, blurred ink or gaps in the artwork were counted.
+
+**Cost of the extra margin.** The last design would use about 509 cm³ for 16 solid caps including the bases, up from 237 cm³ with sharp tips.
+The earlier resin price estimate would no longer apply. Check a sample before ordering a set. The app still uses sharp ridges.
+
+## 16 December: where to order the sharpest colour print (Read about)
+
+For the 16 ridged caps in full-colour resin. No files were uploaded, so there are no real quotes yet. Figures are each company's own.
+
+| Website | Printing | Takes our pictures as | Watch out for |
+| --- | --- | --- | --- |
+| **[Shapeways](https://www.shapeways.com/materials/high-definition-full-color)** (first choice) | Mimaki, over 10 million colours, [20 µm layers at best](https://mimaki.com/product/3d/3d-inkjet/3duj-553/specification.html) | [Zip of OBJ, MTL and PNG, under 64 MB](https://support.shapeways.com/hc/en-nl/articles/17000648918300-How-to-upload-your-3D-model) | No price published; details under 0.8 mm may not survive |
+| [JLC3DP](https://jlc3dp.com/help/article/full-color-resin) | [About 10 million colours, 21 µm layers at best](https://jlc3dp.com/help/article/what-is-wjp-3d-printing) | [Zip of OBJ, MTL and PNG, or 3MF; 4K pictures advised](https://jlc3dp.com/help/article/instructions-for-placing-full-color-printing-orders) | US duty, 40% when last updated in March |
+| [SNL Creative](https://snlcreative.com/services/3d-printing/polyjet/) | Stratasys PolyJet, over 500,000 colours, 14–20 µm layers, 600 dpi | 3MF, or zip of OBJ, MTL and picture | Instant quote tool or email |
+| [Xometry](https://www.xometry.com/capabilities/3d-printing-service/polyjet-3d/) | Stratasys PolyJet, over 600,000 colours, 25 µm layers | [3MF online, other formats by review](https://www.xometry.com/resources/3d-printing/full-color-3d-printing/) | Asks for rigid features of 1.27 mm or more, so ridge tips may be refused |
+
+**Why Shapeways.** [FacFox](https://facfox.com/docs/kb/full-color-3d-printing-showdown-5-technologies-compared), which sells all these kinds of print, puts Mimaki and JLC3DP's kind ahead of PolyJet for sharp colour, and Mimaki first on
+faces. SNL's layers are the thinnest, but the difference is a few thousandths of a millimetre.
+
+**Source detail also limits the print.** Across a 200 mm sheet the example paintings have at most 960 dots (about 120 per inch), and the second Vermeer only 534 (about 68). The app enlarges them to 1536, which adds
+no detail. 4096 dots would be about 520 per inch.
+
+**Correction after checking the guides.** None of these suppliers explicitly approves the proposed 0.5 mm tapered tips.
+[Shapeways](https://www.shapeways.com/materials/high-definition-full-color) lists 0.8 mm relief and 1 mm walls.
+[JLC3DP](https://jlc3dp.com/help/article/wjp-products-design-guidelines) lists 1.5 mm walls at 50 mm. Ask how the ridge is classified.
+The resin version still needs a suitable tip profile and a coloured OBJ or 3MF export.
 
 ## 16 December: how to make saw-blade tiles, and the cost (Read about)
 
@@ -297,6 +410,13 @@ pictures are cropped, matched in colour and joined, and never repainted unless a
 - The test file was sliced for an Ender 3 with supports, and not printed.
 
 ## Where the evidence is
+
+From `twist-puzzle/`, run `.venv/bin/python -m research.cap_test` to remake the two-cap files and `.venv/bin/python -m research.cap_optics` to repeat
+the viewing tests. The latter writes five tables in `projects/default/research/tips/`. See `tips/README.md` for the measurements and
+`cap-requirements.md` alongside the folder for the printing guides.
+
+In the same local research folder, `amenable/audit.md` checks the flat-tile trials. `amenable/out/balance-vermeer-4.png` compares the new runs
+with the targets, the starting sheet and the earlier repaint. Each row shows the sheet on the left and its actual twist on the right, except the targets.
 
 The film test pages are `film-test-paper.pdf` and `film-test-see-through.pdf` in `twist-puzzle/projects/default/exports/`, made by `cover_print.py` in the folder below.
 
