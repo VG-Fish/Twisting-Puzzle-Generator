@@ -33,6 +33,38 @@ What was tried, what happened and what was decided. Newest first.
 - No licence has been chosen for the code.
 - How much would the enlarger's grain and the faint tile-edge lines show on an invented sheet printed at full size?
 
+## 17 December: moving cells (Simulated): no help
+
+Tried the idea from the entry below on both example pairs, at 4 × 4 and 8 × 8. Both pictures were cut into 1.6 mm cells, which could swap places up to 6% of
+the sheet away. Each cell had to stay half like what was originally in its place.
+
+- **The numbers improved a little.** The share of the sheet where the two pictures disagree fell from 47–57% to 37–47%.
+- **What you see didn't.** Each view still shows the other picture as strongly as a plain average does, about half.
+- **The moved cells cut up the Vermeer faces.** The face finder lost the girl on the 4 × 4 sheet.
+- **Letting cells match freely turns one picture into the other,** as in the original: view A became 96–100% picture B.
+- **Why:** each cell can be used only once. A dark eye in one picture needs dark cells nearby in the other, and there are rarely enough. When any nearby
+  colour could be copied instead, the 16 December bound left only 2% mismatched.
+
+Not added to the app. The report, script and pictures are in `twist-puzzle/projects/default/research/amenable/moving-cells.md`, on this Mac only, and on the
+Experiments page. The plain average and the best setting are candidates 930000 to 931101 in the 3D viewer.
+
+## 17 December: rearranging pixels, from the "Obama algorithm" (Read about)
+
+Spu7Nix's video [How I Invented the Obama Algorithm](https://www.youtube.com/watch?v=9q1uC5FilOs) (27 November 2026). Its transcript couldn't
+be read, so this comes from the code, [Spu7Nix/obamify](https://github.com/Spu7Nix/obamify) (MIT licence), `src/app/calculate/`.
+
+- **What it does.** It turns any picture into another by moving its pixels, without changing any colour. Both pictures are cut into a grid of cells (128 × 128 by default),
+  and each cell of the first is given a place in the second. The cost of a place is the colour difference, times an importance weight, plus a charge for distance
+  moved. The weights come from a hand-painted map for the built-in face, and are even for your own target. Raising **proximity importance** keeps cells
+  near home, for a gentler change.
+- **Two solvers.** The exact Hungarian method, which is very slow for large grids, and a fast one: swap two random cells when that lowers the total, within a distance
+  that shrinks by 1% each round.
+- **How it applies here.** The twist is a fixed rearrangement, so the method can't choose where pieces go. Each spot on a flat sheet must still serve two
+  pictures, and moving cells doesn't change that. What could carry over is letting small cells of **your two pictures** move a little before they are joined,
+  so that each spot's two colours agree, with a slider like proximity importance for how far they may go. An earlier bound (16 December, below) left at least
+  9% of the Vermeer 4 × 4 sheet unmatched with moves of up to 8 pixels. Larger moves were never measured; they would make the pictures look more like
+  mosaics. Not tried.
+
 ## 17 December: filament colours (Built, not printed)
 
 For a printer that changes filament (an AMS or an MMU). Set **Filament colours** to 2–8 in the new **Print in filament** section; 0 turns it off.
