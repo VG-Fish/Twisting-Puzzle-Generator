@@ -14,17 +14,38 @@ What was tried, what happened and what was decided. Newest first.
 | Two pictures of your own: large and small, side by side, or repainted | Built |
 | Lid | Built, off by default. The preference now is **no lid** |
 | Saw-blade tile tops | **Built** in the 3D viewer, off by default. Two loose test caps and paper or vinyl artwork ready, unprinted |
+| Two inks and a blue lamp | Simulated only. The cleanest way found to keep tiles flat with no cover, but each picture is one colour |
 | Film cover that slides after the turn | Simulated only. The strongest result so far. Print-at-home test pages are ready, not printed |
 | Full set of print files (Stage 5), character training (Stage 6) | Not started |
 
+**No printing for now** (decided 16 December). New ideas should work on screen, in the 3D viewer. The printing questions below wait.
+
 **Open questions**
 
+- Is it worth giving up the original colours to have flat tiles with no cover? If so, the two-ink tiles could go in the 3D viewer.
 - Do the two test caps print sharply enough, and can the folded strips reach the bottoms of the grooves?
 - How do they compare with the sliding film on paper? Film works from straight above but is a loose part.
 - Will a colour printer accept the ridge profile and keep the two colours separate at each tip?
 - An eight-picture batch has not yet run to the end; the one tried was stopped with five finished.
 - The app uses picture no. 9, but no. 7 was the one approved.
 - No licence has been chosen for the code.
+
+## 16 December: ideas from the papers (Simulated)
+
+Read the seven papers in `PAPERS.md` and tried four ideas. In every test, view B is the one flat sheet after the actual twist.
+
+- **A different ink for each picture works.** Painting A is in cyan and painting B in yellow. In daylight A is whole, with pale patches of B. After the twist, a blue
+  lamp shows B whole. The wrong picture makes up 5–10% of each view. With a red lamp for A as well, that falls to 1% for A and 5% for B in a dim room.
+- **The cost is colour.** A is green, yellow and blue, and B is shades of blue. Deep blue light is also dim and hard to see detail in, which the figures don't count. Xerox
+  has shown two pictures on one sheet this way, without the twist.
+- **One picture from afar and one up close:** both can be recognised, and neither is clean.
+- **Painting the leftovers as cloth, flowers or fruit** with Stable Diffusion 1.5 failed in all eight trials. Gentle settings left the stray eyes, and strong ones damaged the faces.
+- **Inventing both pictures** gave no good pair in 12 tries. The owl or cat nearly always came out well and its partner broke up. Easy partners (flowers, jungle) did no better
+  than a diver, and repeating the middle steps, as LookingGlass does, made no clear difference.
+
+**Not tried:** PTDiffusion's own method for hiding a given picture in a scene, and the pixel-based image model the first two papers used, which is a large download.
+
+The report (`twist-puzzle/projects/default/research/papers/ideas-from-papers.md`) and its pictures are on this Mac only. It also shows on the Experiments page.
 
 ## 16 December: follow the eyes through the twist (Simulated)
 
