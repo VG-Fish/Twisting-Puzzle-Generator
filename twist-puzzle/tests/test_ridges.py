@@ -1,4 +1,5 @@
-"""Saw-blade tile tops: the solids, the pictures on them, candidates and the server. None of this needs the image model."""
+"""Ridged tile tops, saw-blades and V-ridges: the solids, the pictures on them, candidates and the server. None of this
+needs the image model."""
 import itertools
 import json
 from dataclasses import replace
@@ -9,10 +10,10 @@ from PIL import Image
 
 from core.config import Config, Picture, changed, load, save
 from core.params import Puzzle
-from core.ridges import AWAY, SEAT, build_ridges, seen_at, shape
+from core.ridges import AWAY, SEAT, build_ridges, build_vridges, on_b, seen_at, shape
 from core.tiles import build_tile, place_tile
 from core.twist import pose, sign
-from export.glb import numbered_picture, puzzle_glb
+from export.glb import EDGE, numbered_picture, puzzle_glb
 from export.print3d import to_mesh
 from export.proof import main as proof_main
 from generate import fit, inputs, run
@@ -26,6 +27,7 @@ from tests.test_server import model, project, settings, web  # noqa: F401
 SOLIDS = [Puzzle(), Puzzle(rows=8, cols=8, tile=25.0), Puzzle(rows=3, cols=5, tile=42.0), Puzzle(rows=2, cols=3, plate=0.8, ridge_width=2.0),
           Puzzle(rows=2, cols=2, tile=22.0, ridge_width=25.0, ridge_height=2.5, ridge_lean=15.0), Puzzle(rows=2, cols=2, ridge_lean=0.0)]
 KINDS = list(itertools.product(range(2), range(2)))
+SHAPES = ["saw", "v"]
 TWO = Picture(image_a="0123456789abcdef.png", image_b="fedcba9876543210.png")
 
 
@@ -40,8 +42,9 @@ def test_a_whole_number_of_ridges_fits_on_every_tile():
 
 @pytest.mark.parametrize("p", [*SOLIDS, *random_puzzles(10, seed=3)], ids=lambda p: f"{p.tile:.0f}mm-{p.plate:.1f}")
 @pytest.mark.parametrize("r, c", KINDS)
-def test_a_ridged_tile_is_one_watertight_piece_with_the_same_hinges(p, r, c):
-    flat, tile = build_tile(r, c, p), build_tile(r, c, p, ridged=True)
+@pytest.mark.parametrize("ridges", SHAPES)
+def test_a_ridged_tile_is_one_watertight_piece_with_the_same_hinges(p, r, c, ridges):
+    flat, tile = build_tile(r, c, p), build_tile(r, c, p, ridges)
     assert to_mesh(tile).volume > flat.volume()  # to_mesh refuses loose pieces and holes
     assert (flat - tile).volume() < 1e-3  # nothing is taken away
     extra = tile - flat
@@ -60,11 +63,29 @@ def test_every_wall_faces_the_seat_after_the_twist(r, c):
         assert len(sideways) >= 2 * shape(p).count and (sideways @ [*wanted, 0] > 0.9).all()
 
 
+@pytest.mark.parametrize("r, c", KINDS)
+def test_each_face_of_a_v_ridge_faces_the_seat_in_one_view_only(r, c):
+    """The seat is to the south. Before the twist the faces for A lean towards it and those for B away from it, and after
+    the twist the other way round. The two kinds of face are the same size."""
+    p = Puzzle()
+    mesh = to_mesh(build_vridges(r, c, p))
+    normals, areas = mesh.face_normals[mesh.triangles_center[:, 2] > p.plate], mesh.area_faces[mesh.triangles_center[:, 2] > p.plate]
+    b, slopes = on_b(normals, r, c, "v"), np.abs(normals[:, 2]) > 0.1
+    assert slopes.mean() > 0.5 and np.allclose(np.abs(normals[slopes, 2]), np.cos(np.arctan(2 * p.ridge_height)), atol=1e-6)
+    for degrees, shown in ((0, ~b), (90, b)):
+        turn = np.radians(pose(r, c, degrees, p)[2])
+        towards = -(normals[:, :2] @ [np.sin(turn), np.cos(turn)])  # how much each face leans to the south, once turned
+        assert (towards[shown] > -1e-6).all() and (towards[~shown] < 1e-6).all()
+        assert (towards[shown & slopes] > 0.6).all() and (towards[~shown & slopes] < -0.6).all()
+    assert areas[b].sum() == pytest.approx(areas[~b].sum(), rel=1e-6)
+
+
 @pytest.mark.parametrize("p", [Puzzle(), Puzzle(rows=3, cols=5), Puzzle(rows=3, cols=3, tile=25.0), *random_puzzles(5, seed=4)],
                          ids=lambda p: f"{p.rows}x{p.cols}-{p.tile:.0f}mm")
-def test_ridged_tiles_never_collide_or_rub(p):
-    assert collisions(p, range(91), ridged=True) == []
-    assert smallest_gap(p, range(0, 91, 15), ridged=True) >= min(p.face_gap, p.layer_gap, p.lug_clearance) - 0.02
+@pytest.mark.parametrize("ridges", SHAPES)
+def test_ridged_tiles_never_collide_or_rub(p, ridges):
+    assert collisions(p, range(91), ridges) == []
+    assert smallest_gap(p, range(0, 91, 15), ridges) >= min(p.face_gap, p.layer_gap, p.lug_clearance) - 0.02
 
 
 @pytest.mark.parametrize("change, said", [
@@ -99,24 +120,31 @@ def test_every_point_lines_up_with_a_flat_picture_halfway_up_the_ridges(p):
 
 @pytest.mark.parametrize("p", SOLIDS[:4])
 @pytest.mark.parametrize("layers", [False, True])
-def test_the_model_has_picture_a_on_the_slopes_and_b_on_the_walls(p, layers):
+@pytest.mark.parametrize("ridges", SHAPES)
+def test_the_model_has_picture_a_on_the_faces_for_a_and_b_on_those_for_b(p, layers, ridges):
+    """On saw-blades, A is on the slopes and B on the steep walls."""
     a, b = (Image.new("RGB", (p.cols * 16, p.rows * 16), colour) for colour in ("red", "blue"))
-    data = puzzle_glb(p, a, layers, walls=b)
+    data = puzzle_glb(p, a, layers, walls=b, ridges=ridges)
     scene, names = read(data)
     tree = json.loads(data[20:20 + int.from_bytes(data[12:16], "little")])
-    assert tree["scenes"][0]["extras"]["ridges"] == {"seat": SEAT, "away": AWAY, "height": pytest.approx(shape(p).height)} and len(tree["images"]) == 2
+    assert tree["scenes"][0]["extras"]["ridges"] == {"seat": SEAT, "away": AWAY, "height": pytest.approx(shape(p).height), "shape": ridges}
+    assert len(tree["images"]) == 2
     flat_scene, flat_names = read(puzzle_glb(p, a, layers))
     assert names - flat_names == {f"tile_{r}_{c}_steep_face" for r, c in itertools.product(range(p.rows), range(p.cols))}
     below = "plate" if layers else "body"
     for r, c in itertools.product(range(p.rows), range(p.cols)):
         assert np.allclose(part(scene, f"tile_{r}_{c}_{below}").bounds, part(flat_scene, f"tile_{r}_{c}_{below}").bounds)
-        above = build_tile(r, c, p, ridged=True).split_by_plane([0, 0, 1], p.plate)[0]
+        above = build_tile(r, c, p, ridges).split_by_plane([0, 0, 1], p.plate)[0]
         area = 0
         for name, degrees, colour in (("face", 0, (255, 0, 0)), ("steep_face", 90, (0, 0, 255))):
             mesh = part(scene, f"tile_{r}_{c}_{name}")
             assert mesh.visual.material.baseColorTexture.convert("RGB").getpixel((3, 3)) == colour
-            facing = mesh.face_normals[:, 0] * sign(r, c)
-            assert (facing < -0.9).all() if name == "steep_face" else (facing > -0.1).all()
+            assert (on_b(mesh.face_normals, r, c, ridges) == (name == "steep_face")).all()
+            if ridges == "saw":
+                facing = mesh.face_normals[:, 0] * sign(r, c)
+                assert (facing < -0.9).all() if name == "steep_face" else (facing > -0.1).all()
+            sides = np.linalg.norm(mesh.triangles - np.roll(mesh.triangles, 1, axis=1), axis=2)
+            assert sides.max() <= EDGE + 1e-6  # small enough for the picture to follow the perspective
             area += mesh.area
             # every corner has the colour of the picture behind it, once its own view is closed
             local = scene.geometry[f"tile_{r}_{c}_{name}"]
@@ -135,10 +163,12 @@ def test_a_picture_for_the_walls_has_to_fit_the_grid_too():
 
 # ---- The settings
 
-def test_saw_blade_tiles_need_two_pictures_of_your_own():
-    ridged = replace(TWO, own="ridges")
-    assert ridged.ridged and not TWO.ridged and not Picture(own="ridges").ridged
-    assert not ridged.paints and Picture().own == "inset"
+@pytest.mark.parametrize("own, ridges", [("ridges", "saw"), ("vridges", "v")])
+def test_ridged_tiles_need_two_pictures_of_your_own(own, ridges):
+    ridged = replace(TWO, own=own)
+    assert ridged.ridged and ridged.ridges == ridges and not TWO.ridged and TWO.ridges is None
+    assert not Picture(own=own).ridged and Picture(own=own).ridges is None
+    assert not ridged.paints and Picture().own == "inset" and ridged.keeps
     (message, names), = Config(picture=replace(ridged, touch_up=0.2)).checks()
     assert "touch-up to 0" in message and "picture.own" in names
     one, two = Config(picture=TWO), Config(picture=ridged)
@@ -153,14 +183,15 @@ def pair(tmp_path):
     return dict(image_a=inputs.add(tmp_path, saved(large())), image_b=inputs.add(tmp_path, saved(little())))
 
 
-def made(folder, pair, seed=4, rows=4, cols=4, **change):
-    config = Config(Puzzle(rows=rows, cols=cols), Picture(**pair, own="ridges", **change))
+def made(folder, pair, seed=4, rows=4, cols=4, own="ridges", **change):
+    config = Config(Puzzle(rows=rows, cols=cols), Picture(**pair, own=own, **change))
     return run.work(run.start(config, seed, folder / "candidates"), NoModel(), log=lambda *_: None)
 
 
 @pytest.mark.parametrize("grid", [(4, 4), (3, 5)])
-def test_both_pictures_are_whole_and_untouched(tmp_path, pair, grid: tuple[int, int]):
-    folders = [made(tmp_path, pair, seed, *grid) for seed in (4, 5)]
+@pytest.mark.parametrize("own", ["ridges", "vridges"])
+def test_both_pictures_are_whole_and_untouched(tmp_path, pair, grid: tuple[int, int], own):
+    folders = [made(tmp_path, pair, seed, *grid, own=own) for seed in (4, 5)]
     for choice, folder in enumerate(folders):
         for view, source in (("a", large()), ("b", little())):
             seen = np.asarray(Image.open(folder / f"{view}.png").convert("RGB")).astype(int)
@@ -194,37 +225,43 @@ def colours(answer, name):
     return np.asarray(scene.geometry[f"tile_0_0_{name}"].visual.material.baseColorTexture.convert("RGB")).astype(int)
 
 
-def test_the_combined_pictures_show_on_saw_blade_tiles(web, project, pair):  # noqa: F811
-    ridged = settings(**pair, own="ridges")
+@pytest.mark.parametrize("own, ridges", [("ridges", "saw"), ("vridges", "v")])
+def test_the_combined_pictures_show_on_ridged_tiles(web, project, pair, own, ridges):  # noqa: F811
+    ridged = settings(**pair, own=own)
     answer = model(web, ridged, candidate="mine")
-    assert extras(answer)["ridges"]["seat"] == SEAT
-    given, _ = inputs.fitted(Config(picture=Picture(**pair, own="ridges")), project)
+    assert extras(answer)["ridges"]["seat"] == SEAT and extras(answer)["ridges"]["shape"] == ridges
+    given, _ = inputs.fitted(Config(picture=Picture(**pair, own=own)), project)
     for view, name in (("a", "face"), ("b", "steep_face")):
         assert np.abs(colours(answer, name) - np.asarray(given[view]).astype(int)).max() <= 1
     assert "ridges" not in extras(model(web, ridged))  # the test picture is for flat tiles
     assert "ridges" not in extras(model(web, settings(**pair), candidate="mine"))
     assert set(web.post("/api/fit", json={"config": ridged}).json().values()) == {None}
-    assert model(web, settings(**pair, own="ridges", touch_up=0.2), candidate="mine").status_code == 422
-    assert model(web, settings(image_a=pair["image_a"], own="ridges"), candidate="mine").status_code == 409
-    assert model(web, settings(**pair, own="ridges", ridge_height=0.5), candidate="mine").status_code == 422
+    assert model(web, settings(**pair, own=own, touch_up=0.2), candidate="mine").status_code == 422
+    assert model(web, settings(image_a=pair["image_a"], own=own), candidate="mine").status_code == 409
+    assert model(web, settings(**pair, own=own, ridge_height=0.5), candidate="mine").status_code == 422
 
 
 def test_a_candidate_keeps_its_kind_of_tiles_whatever_the_settings_are_now(web, project, pair):  # noqa: F811
     made(project, pair, 4)
+    made(project, pair, 6, own="vridges")
     run.work(run.start(Config(picture=Picture(**pair)), 9, project / "candidates"), NoModel(), log=lambda *_: None)
-    found = web.get("/api/project").json()["candidates"]
-    assert [(c["seed"], c["ridged"]) for c in found] == [(4, True), (9, False)]
-    for config in (settings(), settings(**pair, own="ridges")):
-        assert "ridges" in extras(model(web, config, candidate=4)) and "ridges" not in extras(model(web, config, candidate=9))
+    found = web.get("/api/project").json()
+    assert [(c["seed"], c["ridged"], c["ridges"]) for c in found["candidates"]] == [(4, True, "saw"), (6, True, "v"), (9, False, None)]
+    assert sorted(run["kind"] for run in found["runs"]) == ["inset", "ridges", "vridges"]
+    for config in (settings(), settings(**pair, own="ridges"), settings(**pair, own="vridges")):
+        assert extras(model(web, config, candidate=4))["ridges"]["shape"] == "saw" and "ridges" not in extras(model(web, config, candidate=9))
+        assert extras(model(web, config, candidate=6))["ridges"]["shape"] == "v"
     wide = extras(model(web, settings(ridge_width=12.5), candidate=4))["ridges"]["height"]
     assert wide == pytest.approx(2 * shape(Puzzle()).height)
     (project / "candidates" / "4" / "b.png").write_bytes(b"not a picture")
     assert model(web, candidate=4).status_code == 409
 
 
-def test_there_is_no_paper_proof_of_saw_blade_tiles(web, project, pair):  # noqa: F811
+def test_there_is_no_paper_proof_of_ridged_tiles(web, project, pair):  # noqa: F811
     made(project, pair, 4)
-    for body in (dict(config=settings(), candidate=4), dict(config=settings(**pair, own="ridges"), candidate="mine")):
+    made(project, pair, 6, own="vridges")
+    for body in (dict(config=settings(), candidate=4), dict(config=settings(), candidate=6),
+                 dict(config=settings(**pair, own="ridges"), candidate="mine"), dict(config=settings(**pair, own="vridges"), candidate="mine")):
         answer = web.post("/api/proof", json=body)
         assert answer.status_code == 422 and "saw-blade" in answer.json()["detail"]
     assert web.post("/api/proof", json=dict(config=settings(**pair, own="ridges"))).status_code == 200  # the test picture is flat

@@ -30,7 +30,7 @@ TO_XYZ = np.array([[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0
 WHITE = TO_XYZ.sum(axis=1)  # daylight (D65), the white of a screen
 MOST_DOTS = 4096      # across the sheet, so the viewer can still draw it
 FLAT_ONLY = {         # why filament colours can't be used, and what to do instead
-    "ridges": "Filament colours only work on flat tiles so far. Set the filament colours to 0 for saw-blade tiles.",
+    "ridges": "Filament colours only work on flat tiles so far. Set the filament colours to 0 for ridged tiles.",
     "inks": "Two-ink tiles need printed inks, not filament. Set the filament colours to 0 for them.",
     "lid": "The lid has no print files yet, so filament colours only work without one. Choose No lid, or set the filament colours to 0.",
 }

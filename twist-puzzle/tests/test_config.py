@@ -109,7 +109,7 @@ def test_settings_for_own_pictures_only_count_when_there_are_some():
 
 @pytest.mark.parametrize("change, said", [
     (dict(evenness=1.1), "from 0 to 1"), (dict(contrast=-0.1), "from 0 to 1"), (dict(strength_own=0.0), "above 0"),
-    (dict(own="copy"), '"inset", "ridges", "inks", "keep" or "redraw"'), (dict(smaller="c"), '"a" or "b"'), (dict(smaller=""), '"a" or "b"'),
+    (dict(own="copy"), '"inset", "ridges", "vridges", "inks", "keep" or "redraw"'), (dict(smaller="c"), '"a" or "b"'), (dict(smaller=""), '"a" or "b"'),
     (dict(inset_size=0.05), "from 0.1 to 0.7"), (dict(inset_size=0.8), "from 0.1 to 0.7"), (dict(inset_size=float("nan")), "from 0.1 to 0.7"),
     (dict(centred=-0.1), "from 0 to 5"), (dict(centred=5.1), "from 0 to 5"),
     (dict(apart=-1.0), "from 0 to 10"), (dict(apart=11.0), "from 0 to 10"),

@@ -36,7 +36,7 @@ class Picture:
     evenness: float = 0.7         # how far the colours of those pictures are brought together first
     contrast: float = 1.0         # how much contrast is brought back at the end, only with own pictures
     strength_own: float = 0.65    # used in place of strength_start with own pictures; higher shows both at once
-    own: str = "inset"            # with two own pictures: "inset" makes one large and one small, "ridges" shows both whole on saw-blade tiles, "inks" shows both whole on flat tiles with a blue lamp, "keep" both the same size, "redraw" paints a new one
+    own: str = "inset"            # with two own pictures: "inset" makes one large and one small, "ridges" shows both whole on saw-blade tiles, "vridges" on diagonal V-ridges, "inks" shows both whole on flat tiles with a blue lamp, "keep" both the same size, "redraw" paints a new one
     smaller: str = "b"            # only for "inset": which one is small
     inset_size: float = 0.4       # only for "inset": how far across the puzzle the small one reaches
     centred: float = 0.3          # only for "inset": how much being in the middle counts against covering the large one
@@ -48,7 +48,7 @@ class Picture:
     @property
     def keeps(self):
         """Whether the owner's two pictures are used as they are, instead of painting a new one."""
-        return self.own in ("inset", "ridges", "inks", "keep") and bool(self.image_a and self.image_b)
+        return self.own in ("inset", "ridges", "vridges", "inks", "keep") and bool(self.image_a and self.image_b)
 
     @property
     def insets(self):
@@ -56,8 +56,13 @@ class Picture:
 
     @property
     def ridged(self):
-        """Whether the tiles have saw-blade tops, with a picture of their own for each view."""
-        return self.keeps and self.own == "ridges"
+        """Whether the tiles have ridged tops, with a picture of their own for each view."""
+        return self.ridges is not None
+
+    @property
+    def ridges(self):
+        """The shape of the ridges on the tiles, "saw" or "v" (see core/ridges.py), or None if the tiles are flat."""
+        return {"ridges": "saw", "vridges": "v"}.get(self.own) if self.keeps else None
 
     @property
     def inked(self):
@@ -109,8 +114,9 @@ class Picture:
         need(0 <= p.keep_noise <= 1, "The noise share must be from 0 to 1.", "keep_noise")
         need(all(0 < s <= 1 for s in (p.strength_start, p.strength_end, p.strength_own)), "Image-to-image strength must be above 0, up to 1.",
              "strength_start", "strength_end", "strength_own")
-        need(p.own in ("inset", "ridges", "inks", "keep", "redraw"), 'Your own pictures can be used with "inset", "ridges", "inks", "keep" or "redraw".', "own")
-        need(not (p.ridged and p.touch_up), "Saw-blade tiles only take pictures that are left as they are. Set the touch-up to 0.", "touch_up", "own")
+        need(p.own in ("inset", "ridges", "vridges", "inks", "keep", "redraw"),
+             'Your own pictures can be used with "inset", "ridges", "vridges", "inks", "keep" or "redraw".', "own")
+        need(not (p.ridged and p.touch_up), "Ridged tiles only take pictures that are left as they are. Set the touch-up to 0.", "touch_up", "own")
         need(not (p.inked and p.touch_up), "Two-ink tiles only take pictures that are left as they are. Set the touch-up to 0.", "touch_up", "own")
         need(0.2 <= p.yellow <= 1, "The strength of the yellow ink must be from 0.2 to 1.", "yellow")
         need(p.smaller in ("a", "b"), 'The small picture must be "a" or "b".', "smaller")

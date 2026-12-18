@@ -95,8 +95,18 @@ def run(tmp_path_factory):
 @pytest.fixture(scope="module")
 def ridged(tmp_path_factory):
     """Saw-blade tiles in plain red and blue, and with two busy pictures. Also a flat puzzle to go back to."""
-    project, out = tmp_path_factory.mktemp("ridged"), tmp_path_factory.mktemp("ridged-pictures")
-    two = Picture(image_a="0123456789abcdef.png", image_b="fedcba9876543210.png", own="ridges")
+    return ridged_page(tmp_path_factory, "ridges")
+
+
+@pytest.fixture(scope="module")
+def vridged(tmp_path_factory):
+    """The same with V-ridges."""
+    return ridged_page(tmp_path_factory, "vridges")
+
+
+def ridged_page(tmp_path_factory, own):
+    project, out = tmp_path_factory.mktemp(own), tmp_path_factory.mktemp(f"{own}-pictures")
+    two = Picture(image_a="0123456789abcdef.png", image_b="fedcba9876543210.png", own=own)
     save(Config(), project / "config.json")
     for seed, config in ((7, Config()), (8, Config(picture=two)), (9, Config(picture=two)),
                          (10, Config(Puzzle(rows=3, cols=5, tile=30.0), two))):
@@ -108,7 +118,7 @@ def ridged(tmp_path_factory):
                 size = file.size
             Image.new("RGB", size, colour).save(path)
     busy_picture().transpose(Image.Transpose.ROTATE_180).save(project / "candidates" / "9" / "b.png")
-    return use_page("ridges.browser.js", project, OUT=str(out)), out
+    return use_page(f"{own}.browser.js", project, OUT=str(out)), out
 
 
 @pytest.fixture(scope="module")
@@ -222,24 +232,52 @@ def from_seat(out, name, size, whole_picture=False):
         return shot.convert("RGB").transform((size, size), Image.Transform.PERSPECTIVE, move, Image.Resampling.BILINEAR)
 
 
-@pytest.mark.parametrize("name", ["plain", "plain-3x5"])
-@pytest.mark.parametrize("degrees", [0, 90])
-def test_hardly_any_of_the_wrong_picture_shows_from_the_seat(ridged, name, degrees):
-    seen = np.asarray(from_seat(ridged[1], f"{name}-{degrees}", 900)).astype(int)
+def test_using_v_ridges(vridged):
+    assert vridged[0].returncode == 0, vridged[0].stdout[-6000:]
+
+
+def wrong_and_right(out, name, degrees):
+    seen = np.asarray(from_seat(out, f"{name}-{degrees}", 900)).astype(int)
     red, blue = ((seen[..., one] > 128) & (seen[..., other] < 100) for one, other in ((0, 2), (2, 0)))
     right, wrong = (blue, red) if degrees else (red, blue)
     print(f"{name} at {degrees}: right {right.mean():.1%}, wrong {wrong.mean():.1%}")
-    assert wrong.mean() < 0.05 and right.mean() > 0.92
+    return wrong.mean(), right.mean()
 
 
+@pytest.mark.parametrize("name", ["plain", "plain-3x5"])
 @pytest.mark.parametrize("degrees", [0, 90])
-def test_each_view_shows_its_own_picture_undistorted(ridged, degrees):
+def test_hardly_any_of_the_wrong_picture_shows_from_the_seat(ridged, name, degrees):
+    wrong, right = wrong_and_right(ridged[1], name, degrees)
+    assert wrong < 0.05 and right > 0.92
+
+
+@pytest.mark.parametrize("name", ["plain", "plain-3x5"])
+@pytest.mark.parametrize("degrees", [0, 90])
+def test_v_ridges_show_less_of_the_wrong_picture_still(vridged, name, degrees):
+    wrong, right = wrong_and_right(vridged[1], name, degrees)
+    assert wrong < 0.01 and right > 0.96
+
+
+def test_v_ridges_look_clean_from_a_wide_range_of_seats(vridged):
+    """Simulated with another camera: good from 20 to 60 degrees down, and 22.5 degrees to either side (JOURNAL.md)."""
+    found = json.loads((vridged[1] / "seats.json").read_text())
+    print(found)
+    best = found["best"]
+    assert best["down"] == 45 and best["downs"][0] <= 25 and best["downs"][1] >= 55 and best["asides"][0] <= -15 and best["asides"][1] >= 15
+    assert max(found["at"]["45,0"].values()) < 0.01 and max(found["at"]["70,0"].values()) > 0.05
+
+
+@pytest.mark.parametrize("which", ["ridged", "vridged"])
+@pytest.mark.parametrize("degrees", [0, 90])
+def test_each_view_shows_its_own_picture_undistorted(which, degrees, request):
+    out = request.getfixturevalue(which)[1]
     a = busy_picture()
     b = a.transpose(Image.Transpose.ROTATE_180)
     soft = lambda image: np.asarray(image.resize((64, 64), Image.Resampling.BOX)).astype(int)[3:-3, 3:-3]  # beside the sheet there is only mat
-    seen = soft(from_seat(ridged[1], f"busy-{degrees}", 512, whole_picture=True))
+    seen = soft(from_seat(out, f"busy-{degrees}", 512, whole_picture=True))
     right, other = (np.abs(seen - soft(one)).mean() for one in ((b, a) if degrees else (a, b)))
     shifted = min(np.abs(seen - np.roll(soft(b if degrees else a), by, axis)).mean() for by in (-1, 1) for axis in (0, 1))
+    print(f"{which} at {degrees}: off by {right:.1f} of 255, {other:.1f} from the other picture, {shifted:.1f} if moved by 3 mm")
     assert right < 8 and right < other / 4 and right < shifted, f"off by {right:.1f} of 255, and {shifted:.1f} if moved by 3 mm"
 
 

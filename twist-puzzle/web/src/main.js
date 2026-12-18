@@ -204,6 +204,7 @@ function combined() {
   const { own, touch_up, lid } = config.picture;
   if (own === "redraw") return "Your two pictures laid over each other, with no repainting. Make pictures to turn them into clean characters.";
   if (own === "ridges") return "Both of your pictures whole. A is on the slopes of the tiles, and B is on their steep walls. Make pictures to try other crops.";
+  if (own === "vridges") return "Both of your pictures whole. A is on one side of the diagonal ridges, and B on the other. Make pictures to try other crops.";
   if (own === "inks") return "Both of your pictures whole on flat tiles. A is for daylight, and B shows after the twist under a blue lamp. Make pictures to try other crops.";
   if (own === "inset" && lid === "frame") return "One of your pictures large and the other small in the middle, with a lid. Make pictures to try other crops of the large one.";
   const how = own === "keep" ? "Your two pictures side by side" : "One of your pictures large and the other small";
@@ -230,6 +231,7 @@ const gridOf = (first) => (({ rows, cols }) => `${rows} × ${cols}`)(runOf(first
 const KINDS = {
   deepfloyd: ["Both pictures invented with DeepFloyd IF", "A pixel image model paints one picture that turns into the other after the twist. Flat tiles and nothing else. Research licence only."],
   inks: ["Your pictures in two inks, with a blue lamp", "Both of your pictures whole on flat tiles. A is for daylight, and B shows after the twist under a blue lamp."],
+  vridges: ["Your pictures on V-ridges", "Both of your pictures whole. A is on one side of diagonal ridges and B on the other, seen from about 45°."],
   ridges: ["Your pictures on saw-blade tiles", "Both of your pictures whole. A is on the slopes of ridged tiles and B on their steep walls, seen from about 45°."],
   lid: ["Your pictures large and small, with a lid", "One of your pictures large and the other small in the middle. A plug and a frame hide the stray pieces."],
   inset: ["Your pictures large and small", "One of your pictures large and the other small in the middle, on flat tiles. Stray pieces of the other one show."],
@@ -584,6 +586,10 @@ function largeAndSmall(kept, across) {
 const SAW_BLADE = "Both pictures show whole from a seat at the table, looking down at about 45°. From straight above, B is scrambled. " +
   "Try it with Viewing angle, beside the puzzle. There are no print files or paper proof for these tiles yet.";
 
+const V_RIDGES = "Both pictures show whole from a seat at the table, looking down anywhere from about 20° to 60°, and sitting up to about 20° to either side. " +
+  "From straight above, they are mixed. Try it with Viewing angle, beside the puzzle. The sharp tips of the ridges can't be printed yet, " +
+  "and there are no print files or paper proof for these tiles.";
+
 const TWO_INKS = "Both pictures show whole on flat tiles, but lose their own colours. A is for daylight, and patches of B tint it blue and yellow. " +
   "For B, twist the tiles and switch on the Blue lamp, above the puzzle. This is worked out from one published set of ink readings, and hasn't been printed.";
 
@@ -595,7 +601,7 @@ async function showFit(signal) {
   if (bothMine()) {
     try {
       const { agreement, kept, across } = await ask("POST", "fit", { config }, signal);
-      const whole = { ridges: SAW_BLADE, inks: TWO_INKS }[config.picture.own];
+      const whole = { ridges: SAW_BLADE, vridges: V_RIDGES, inks: TWO_INKS }[config.picture.own];
       if (whole) {
         fitted = key;
         return say($("fit-note"), whole);

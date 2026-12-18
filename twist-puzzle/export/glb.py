@@ -18,24 +18,26 @@ from trimesh.visual.texture import TextureVisuals
 from core import inks
 from core.lid import build_plug, frame_parts, outside
 from core.params import Puzzle
-from core.ridges import AWAY, SEAT, seen_at, shape
+from core.ridges import AWAY, SEAT, on_b, seen_at, shape
 from core.tiles import build_pin, build_tile, hinges
-from core.twist import pose, sign
+from core.twist import pose
 from export.print3d import to_mesh
 
 BODY = PBRMaterial(name="tile", baseColorFactor=[226, 222, 212, 255], metallicFactor=0.0, roughnessFactor=0.85)
 LID = PBRMaterial(name="lid", baseColorFactor=[12, 13, 15, 255], metallicFactor=0.0, roughnessFactor=0.8)
 PIN = PBRMaterial(name="pin", baseColorFactor=[196, 146, 58, 255], metallicFactor=0.0, roughnessFactor=0.6)
+EDGE = 6.0  # mm; the longest edge of a ridge's triangles. The picture is placed at their corners only, and bends with the perspective between them
 
 
-def puzzle_glb(p, picture, layers=False, lid=None, walls=None, lamp=False, filament=None):
+def puzzle_glb(p, picture, layers=False, lid=None, walls=None, ridges="saw", lamp=False, filament=None):
     """The closed sheet showing character A, as the bytes of a .glb file.
 
     Each tile is a group called tile_<row>_<column>, placed by `pose`. Its pins are inside the
     group, so they turn with it. With layers=True the solids are cut between the hinge layers.
     The two parts of a core.lid.Lid are groups called lid_a and lid_b, after the view they are for.
-    Given a picture for the walls, the tiles have saw-blade tops, with `picture` on the slopes. Both are placed so
-    that they look right from the seat in core/ridges.py. With lamp=True the picture is in the two inks of
+    Given a picture for the walls, the tiles have ridged tops in the shape `ridges` ("saw" or "v"), with `picture` on
+    the faces for view A and `walls` on those for view B. Both are placed so that they look right from the seat in
+    core/ridges.py. With lamp=True the picture is in the two inks of
     core/inks.py, and the viewer is told what the blue lamp makes of it. Given the report of a picture in filament
     colours (core/filament.py), the viewer is told which colours it has and how faithful it is.
     """
@@ -49,12 +51,12 @@ def puzzle_glb(p, picture, layers=False, lid=None, walls=None, lamp=False, filam
     scene = trimesh.Scene()
     scene.metadata["puzzle"] = asdict(p)
     if walls:
-        scene.metadata["ridges"] = {"seat": SEAT, "away": AWAY, "height": shape(p).height}
+        scene.metadata["ridges"] = {"seat": SEAT, "away": AWAY, "height": shape(p).height, "shape": ridges}
     if lamp:
         scene.metadata["lamp"] = {"bands": inks.BANDS.tolist(), "tint": inks.TINT.tolist()}
     if filament:
         scene.metadata["filament"] = filament
-    solids = {kind: _tile_parts(_tile_settings(p), *kind, layers, bool(walls)) for kind in ((0, 0), (0, 1), (1, 0), (1, 1))}
+    solids = {kind: _tile_parts(_tile_settings(p), *kind, layers, ridges if walls else None) for kind in ((0, 0), (0, 1), (1, 0), (1, 1))}
     for kind, (parts, *_) in solids.items():
         for name, mesh in parts.items():
             scene.geometry[f"{name}_{kind[0]}{kind[1]}"] = mesh
@@ -122,15 +124,16 @@ def _tile_settings(p):
 
 
 @lru_cache(maxsize=64)
-def _tile_parts(p, r, c, layers, ridged):
-    """The named parts of one tile, and its printed face on its own. The steep walls of a saw-blade tile come last."""
-    solid, parts = build_tile(r, c, p, ridged), {}
+def _tile_parts(p, r, c, layers, ridges):
+    """The named parts of one tile, and its printed face on its own. On a ridged tile the face is its ridges, in two
+    parts: the faces for view A, then those for view B (the steep walls of a saw-blade)."""
+    solid, parts = build_tile(r, c, p, ridges), {}
     whole = to_mesh(solid)
-    if ridged:  # below its face it is the same as a flat tile
-        ridges = _plain(solid.split_by_plane([0, 0, 1], p.plate)[0])
-        ridges = _pick(ridges, ~np.all(np.isclose(ridges.triangles[:, :, 2], p.plate, atol=1e-4), axis=1))  # leave out the cut itself
-        steep = ridges.face_normals[:, 0] * sign(r, c) < -0.5
-        return _tile_parts(p, r, c, layers, False)[0], _pick(ridges, ~steep), _pick(ridges, steep)
+    if ridges:  # below its face it is the same as a flat tile
+        tops = _plain(solid.split_by_plane([0, 0, 1], p.plate)[0])
+        tops = _finer(_pick(tops, ~np.all(np.isclose(tops.triangles[:, :, 2], p.plate, atol=1e-4), axis=1)))  # leave out the cut itself
+        b = on_b(tops.face_normals, r, c, ridges)
+        return _tile_parts(p, r, c, layers, None)[0], _pick(tops, ~b), _pick(tops, b)
     top = np.all(np.isclose(whole.triangles[:, :, 2], p.plate, atol=1e-4), axis=1)
     if layers:
         plate, below = solid.split_by_plane([0, 0, 1], 0)
@@ -160,6 +163,12 @@ def _plain(solid):
     """A layer can be in several pieces, which is fine here: it is only for looking at."""
     m = solid.to_mesh()
     return trimesh.Trimesh(m.vert_properties[:, :3], m.tri_verts, process=True)
+
+
+def _finer(mesh):
+    """The same surface in triangles no longer than EDGE along any side."""
+    vertices, faces = trimesh.remesh.subdivide_to_size(mesh.vertices, mesh.faces, EDGE)
+    return trimesh.Trimesh(vertices, faces, process=True)
 
 
 def _pick(mesh, triangles):

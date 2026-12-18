@@ -23,9 +23,9 @@ class Puzzle:
     min_wall: float = 1.2         # thinnest wall the printer can hold
     lid_plate: float = 1.2        # thickness of the lid, for puzzles that have one
     lid_play: float = 0.3         # space between the lid and the edge of the sheet
-    ridge_width: float = 6.25     # about how wide each ridge of a saw-blade tile is; a whole number must fit
+    ridge_width: float = 6.25     # about how wide each ridge of a ridged tile is; a whole number must fit
     ridge_height: float = 1.5     # how many times as high as it is wide
-    ridge_lean: float = 8.0       # degrees the steep walls lean out over the next ridge
+    ridge_lean: float = 8.0       # degrees the steep walls lean out over the next ridge; saw-blades only
 
     def problems(self):
         """Plain-language reasons these settings can't be built. Empty means OK."""

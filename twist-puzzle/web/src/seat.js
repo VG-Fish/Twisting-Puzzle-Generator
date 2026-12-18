@@ -1,4 +1,4 @@
-// Where to sit to see saw-blade tiles at their best. The slopes are drawn in red and the steep walls in blue, very small
+// Where to sit to see ridged tiles at their best. The faces for A are drawn in red and those for B in blue, very small
 // and out of sight. Counting the dots says how much of the wrong picture shows from any seat, in both views.
 import * as THREE from "three";
 import { pose } from "./twist.js";

@@ -63,7 +63,8 @@ def test_bad_filament_settings_are_refused_with_a_reason(web, change, said):  # 
     assert any(said in one["message"] and any(name.startswith("filament.") for name in one["settings"]) for one in found)
 
 
-@pytest.mark.parametrize("picture, said", [(dict(own="ridges"), "saw-blade"), (dict(own="inks"), "two inks"), (dict(lid="frame"), "has a lid")])
+@pytest.mark.parametrize("picture, said", [(dict(own="ridges"), "saw-blade"), (dict(own="vridges"), "V-ridges"), (dict(own="inks"), "two inks"),
+                                           (dict(lid="frame"), "has a lid")])
 def test_candidates_that_are_not_flat_tiles_without_a_lid_are_refused(web, project, picture, said):  # noqa: F811
     folder = add_candidate(project, 8, Config(picture=Picture(**TWO, **picture)), size=(256, 256))
     for view in "ab":

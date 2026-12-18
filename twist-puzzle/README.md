@@ -85,8 +85,8 @@ pick.
 Add one or two pictures in the app (PNG, JPEG, HEIC and most other kinds). Each is copied into `inputs/`.
 
 A flat tile shows the same face before and after the twist. So pieces of each picture always show in the other one's
-view, whichever way you join them. With two pictures, **With two pictures of your own** decides where those pieces go. Two of
-the choices show both pictures whole instead: saw-blade tiles in full colour, or flat tiles in two inks with a blue lamp.
+view, whichever way you join them. With two pictures, **With two pictures of your own** decides where those pieces go. Three of
+the choices show both pictures whole instead: saw-blade tiles or V-ridges in full colour, or flat tiles in two inks with a blue lamp.
 
 **One large, one small** (the default, `"own": "inset"`):
 
@@ -140,16 +140,29 @@ Each candidate keeps its lid's pictures as `lid-a.png` and `lid-b.png`.
 - Both pictures are cropped to the sheet, and about 2% is lost at the left and right edges. Nothing else is changed. The generator isn't used, so the touch-up has to be 0. Each
   candidate in a batch tries another crop. Scores say little, because each view shows your picture as it is.
 - More tiles don't make it clearer, so the default 4 × 4 of 50 mm is fine. A sheet 400 mm wide is too big to look clean from 550 mm away.
-- **Saw-blade tiles**, under Advanced, has three settings. They only change the solids, so you can change them after picking a picture.
+- **Ridged tiles**, under Advanced, has three settings. They only change the solids, so you can change them after picking a picture.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | **Ridge width** (`ridge_width`) | 6.25 mm | Rounded so that a whole number fits: 8 on a 50 mm tile, 4 on a 25 mm one |
 | **Ridge height** (`ridge_height`) | 1.5 times the width | Higher ridges hide A better after the twist, and make the tiles thicker: 24.3 mm instead of 15 mm |
-| **Lean of the steep walls** (`ridge_lean`) | 8° | Leaning out hides B better before the twist |
+| **Lean of the steep walls, saw-blades only** (`ridge_lean`) | 8° | Leaning out hides B better before the twist |
 
 The solids are in `core/ridges.py`. There are no print files for them yet: how to print and colour them is still open. The paper proof
 refuses them, because paper squares are flat. The hinge test is the same for both kinds of tile.
+
+**Both whole, on diagonal V-ridges** (`"own": "vridges"`):
+
+- The ridges run from corner to corner of each tile, and both faces of each ridge are equally steep (72° with the default height).
+  Before the twist you see the ridges from one side, and after it from the other. On even tiles the faces leaning south-east carry A
+  and those leaning north-west carry B; odd tiles are mirrored. Where the ridges end at the tile's edges, the ends carry whichever
+  picture faces them.
+- **Much less of the wrong picture shows than with saw-blades, from many more seats.** From 45° the viewer counts 0.1% of the
+  wrong picture in each view of a 4 × 4 sheet, against 0.7% and 0.2% for saw-blades. Both pictures look clean from 10° to 60° down
+  and up to 22.5° to either side. From straight above, the two are mixed. Above about 60° the faces turned away start to show.
+- Everything else is as for saw-blades: the same width and height settings (the lean is for saw-blades only), the same crops,
+  no generator, no print files and no paper proof. **The tips are sharp.** Rounding them to 0.8 mm, as a print would, shows
+  3.5% of the wrong picture in simulation (`projects/default/research/shapes/tile-shapes.md`).
 
 **Both whole, in two inks with a blue lamp** (`"own": "inks"`):
 

@@ -48,6 +48,7 @@ class Candidate(TypedDict):
     score: dict[str, float] | None
     lid: bool
     ridged: bool
+    ridges: str | None
     inked: bool
     changed: list[str]
     fits: bool
@@ -66,7 +67,7 @@ def kind(picture: Picture | None) -> str:
     """The way a run's two pictures were made to share the tiles, to sort runs into kinds for looking through."""
     if picture is None:
         return "damaged"
-    for name, used in (("ridges", picture.ridged), ("inks", picture.inked), ("lid", picture.lidded),
+    for name, used in (("vridges", picture.ridges == "v"), ("ridges", picture.ridged), ("inks", picture.inked), ("lid", picture.lidded),
                        ("inset", picture.insets), ("keep", picture.keeps)):
         if used:
             return name
@@ -149,6 +150,7 @@ def create_app(project, page=PAGE):
                 "seed": seed, "finished": finished, "score": score,
                 "lid": then is not None and then.picture.lidded,
                 "ridged": then is not None and then.picture.ridged,
+                "ridges": then.picture.ridges if then is not None else None,
                 "inked": then is not None and then.picture.inked,
                 "changed": names, "fits": then is not None and not {"puzzle.rows", "puzzle.cols"} & set(names),
                 "run": runs[-1]["first"],
@@ -210,12 +212,18 @@ def create_app(project, page=PAGE):
             raise HTTPException(409, f"The pictures for candidate {seed}'s lid are damaged or missing.") from None
         return Lid(middle(then.puzzle.rows, then.puzzle.cols, then.picture.inset_size), "a" if then.picture.smaller == "b" else "b", art)
 
+    def ridges_for(seed, config):
+        """The shape of the ridges a picture is for, "saw" or "v", or None if it is for flat tiles. A candidate keeps the
+        shape it was made for."""
+        if seed is None or seed == MINE:
+            return config.picture.ridges if seed == MINE else None
+        return next(c for c in look(config) if c["seed"] == seed)["ridges"]
+
     def walls_for(seed, config):
-        """The picture on the steep walls of saw-blade tiles, or None if a picture is for flat ones."""
-        if seed == MINE:
-            return mine(config, walls) if config.picture.ridged else None
-        ridged = seed is not None and next(c for c in look(config) if c["seed"] == seed)["ridged"]
-        return picture(seed, config, "b") if ridged else None
+        """The picture on the faces of ridged tiles that view B shows, or None if a picture is for flat ones."""
+        if not ridges_for(seed, config):
+            return None
+        return mine(config, walls) if seed == MINE else picture(seed, config, "b")
 
     def two_inks(seed, config):
         """Whether a picture is in two inks, for the blue lamp."""
@@ -225,20 +233,20 @@ def create_app(project, page=PAGE):
 
     reduced, reducing = {}, threading.Lock()  # the last few sheets in filament colours: each takes a second or two
 
-    def need_flat(seed, config, lid, steep):
+    def need_flat(seed, config, lid, ridges):
         """Filament colours are only for flat tiles without a lid, so refuse any other picture with the reason."""
-        tiles = "ridges" if steep else "lid" if lid else "inks" if two_inks(seed, config) else None
+        tiles = "ridges" if ridges else "lid" if lid else "inks" if two_inks(seed, config) else None
         if tiles:
-            said = {"ridges": "is on saw-blade tiles", "lid": "has a lid", "inks": "is in two inks"}[tiles]
+            said = {"ridges": "is on V-ridges" if ridges == "v" else "is on saw-blade tiles", "lid": "has a lid", "inks": "is in two inks"}[tiles]
             raise HTTPException(422, (f"No. {seed} {said}. " if isinstance(seed, int) else "") + filament.FLAT_ONLY[tiles])
 
-    def in_filament(seed, config, image, lid, steep):
+    def in_filament(seed, config, image, lid, ridges):
         """A picture in filament colours (core/filament.py), or None while they are off. Only for flat tiles without a lid."""
         f, p = config.filament, config.puzzle
         if not f.on:
             return None
         refuse([x for x in problems(config) if any(name.startswith("filament.") for name in x["settings"])])
-        need_flat(seed, config, lid, steep)
+        need_flat(seed, config, lid, ridges)
         key = (hashlib.sha256(image.tobytes()).hexdigest(), image.size, p.rows, p.cols, p.tile, p.face_gap,
                f.colours, f.filaments, f.narrowest, f.dot)
         done = reduced.get(key)  # kept in hand: another request may push it out of the cache
@@ -324,11 +332,11 @@ def create_app(project, page=PAGE):
     def model(body: dict = Body()):
         config, seed = wanted(body), seed_from(body, mine_too=True)
         refuse([p for p in problems(config) if any(name.startswith("puzzle.") for name in p["settings"])])
-        image, lid, steep = sheet(seed, config), lid_for(seed, config), walls_for(seed, config)
-        colours = in_filament(seed, config, image, lid, steep)
+        image, lid, steep, ridges = sheet(seed, config), lid_for(seed, config), walls_for(seed, config), ridges_for(seed, config)
+        colours = in_filament(seed, config, image, lid, ridges)
         with building:  # the solids are remembered and shared, so build one model at a time
             data = puzzle_glb(config.puzzle, colours.picture() if colours else image, layers=body.get("layers") is True, lid=lid,
-                              walls=steep, lamp=two_inks(seed, config), filament=colours and colours.report())
+                              walls=steep, ridges=ridges or "saw", lamp=two_inks(seed, config), filament=colours and colours.report())
         return Response(data, media_type="model/gltf-binary")
 
     @app.put("/api/inputs")
@@ -385,7 +393,7 @@ def create_app(project, page=PAGE):
         refuse([p for p in problems(config) if any(re.match(r"puzzle\.|making\.paper", name) for name in p["settings"])])
         name = f"paper-proof-{'test' if seed is None else seed}.pdf"
         image = sheet(seed, config)
-        if walls_for(seed, config):
+        if ridges_for(seed, config):
             raise HTTPException(422, NO_RIDGES)
         colours = in_filament(seed, config, image, lid_for(seed, config), None)
         try:
@@ -410,7 +418,7 @@ def create_app(project, page=PAGE):
         if not f.on:
             raise HTTPException(422, "Choose 2 to 8 filament colours first.")
         image = sheet(seed, config)
-        colours = in_filament(seed, config, image, lid_for(seed, config), walls_for(seed, config))
+        colours = in_filament(seed, config, image, lid_for(seed, config), ridges_for(seed, config))
         name = f"filament-{'test' if seed is None else seed}-{f.colours}"
         title = "Twist puzzle, " + ("test picture" if seed is None else "your pictures" if seed == MINE else f"no. {seed}")
         try:
@@ -434,7 +442,7 @@ def create_app(project, page=PAGE):
         config = replace(config, filament=replace(config.filament, colours=count, filaments=""))
         refuse([p for p in problems(config) if any(re.match(r"puzzle\.|filament\.", name) for name in p["settings"])])
         image = sheet(seed, config)
-        need_flat(seed, config, lid_for(seed, config), walls_for(seed, config))
+        need_flat(seed, config, lid_for(seed, config), ridges_for(seed, config))
         try:
             found = filament.best_common(image, config.puzzle, count, config.filament.dot)
         except ValueError as e:

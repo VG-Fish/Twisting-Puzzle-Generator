@@ -202,7 +202,7 @@ const picks = (id) => page.run(`[...document.getElementById("${id}").options].ma
 const across = async () => Number(/The small one is (\d+) tiles? across/.exec(await text("fit-note"))?.[1]);
 
 test("one picture fills the puzzle and the other is small, and either can be the small one", async () => {
-  assert.equal(await picks("picture-own"), "One large, one small / Both whole, on saw-blade tiles / Both whole, in two inks with a blue lamp / Both the same size, side by side / Paint a new picture like them");
+  assert.equal(await picks("picture-own"), "One large, one small / Both whole, on saw-blade tiles / Both whole, on diagonal V-ridges / Both whole, in two inks with a blue lamp / Both the same size, side by side / Paint a new picture like them");
   assert.equal(await picks("picture-smaller"), "Character A / Character B");
   await add("a", "one.png");
   await says("fit-note", "from its description alone");

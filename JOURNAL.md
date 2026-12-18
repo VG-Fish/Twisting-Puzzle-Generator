@@ -14,7 +14,7 @@ What was tried, what happened and what was decided. Newest first.
 | Two pictures of your own: large and small, side by side, or repainted | Built |
 | Lid | Built, off by default. The preference now is **no lid** |
 | Saw-blade tile tops | **Built** in the 3D viewer, off by default. Two loose test caps and paper or vinyl artwork ready, unprinted |
-| Diagonal V-ridges | Simulated only. **The best result for a puzzle with nothing extra:** 0.17% / 0.13% wrong from 45°, good from 20–60° down. Not in the app yet |
+| Diagonal V-ridges | **Built** in the 3D viewer, off by default. **The best result for a puzzle with nothing extra:** 0.1% wrong in each view from 45° in the viewer, clean from 10–60° down and ±22.5° to the side. Sharp tips, not printed |
 | Lens sheet over a flat print | Simulated only. Cleanest on screen, from 60–77.5° down, but needs factory precision |
 | Masks spanning two tiles | Simulated only. The only way found that works from straight above, but dim and gridded |
 | Two inks and a blue lamp | **Built** in the 3D viewer, off by default. Flat tiles and no cover, but the pictures lose their own colours |
@@ -27,7 +27,8 @@ What was tried, what happened and what was decided. Newest first.
 
 **Open questions**
 
-- Which is better on screen: saw-blade tiles in full colour from one seat, or two-ink flat tiles from anywhere with a lamp?
+- Which is better on screen: V-ridges in full colour from a seat at the table, or two-ink flat tiles from anywhere with a lamp?
+- How sharp can a colour print service make the V-ridge tips, and does the second colour land on the right face?
 - Do the two test caps print sharply enough, and can the folded strips reach the bottoms of the grooves?
 - How do they compare with the sliding film on paper? Film works from straight above but is a loose part.
 - Will a colour printer accept the ridge profile and keep the two colours separate at each tip?
@@ -35,6 +36,43 @@ What was tried, what happened and what was decided. Newest first.
 - The app uses picture no. 9, but no. 7 was the one approved.
 - No licence has been chosen for the code.
 - How much would the enlarger's grain and the faint tile-edge lines show on an invented sheet printed at full size?
+
+## 18 December: V-ridges in the app (Built)
+
+**What.** A new choice for two pictures of your own: **Both whole, on diagonal V-ridges** (`"own": "vridges"`). The ridges run
+from corner to corner, both faces equally steep, mirrored on odd tiles. They use the saw-blade's width and height settings
+(8 ridges of 6.2 mm on a 50 mm tile, 9.3 mm tall, faces 72°), and are cut off square at the tile's edges. The faces leaning
+south-east on even tiles carry A, those leaning north-west carry B, and each end carries the picture that faces it. Pictures are
+fitted exactly as for saw-blades. Code: `core/ridges.py` (`build_vridges`, `on_b`), `export/glb.py`, `server/app.py`, the web page.
+
+**Viewer fix, for both shapes.** Ridge faces are now split into triangles no longer than 6 mm, so the pictures follow the
+perspective instead of being spread straight across 50 mm triangles. Busy test pictures seen from the seat are now off by
+0.7 of 255 on V-ridges and 0.9–1.4 on saw-blades.
+
+**Measured in the real viewer, from 45°** (browser tests in `tests/test_viewer.py`, plain red A and blue B):
+
+| | Saw-blade | V-ridges |
+| --- | --- | --- |
+| Wrong picture, 4 × 4, before / after the twist | 0.7% / 0.2% | 0.1% / 0.1% |
+| Wrong picture, 3 × 5 | 1.4% / 0.6% | 0.2% / 0.2% |
+| Viewer's seat finder at 45° | 2% / 1% | 0.17% / 0.15% |
+| Good seats, looking down | about 30–47.5° (simulated) | 10–60° (10° is the slider's end) |
+| Good seats, to the side | ±7.5° (simulated) | ±22.5° |
+
+At 55° down V-ridges show 1.7% / 0.6%, at 60° 4.1% / 3.2%, at 70° 15% / 14%: the faces turned away start to show.
+
+**Checks.** Every V-ridged tile is one watertight piece with the same hinges, on the same puzzles as the saw-blade. No tiles
+collide or rub at any whole degree of the twist on 4 × 4, 3 × 5, 3 × 3 and five random puzzles. Before the twist every A face
+leans towards the seat and every B face away, and after it the other way round. A and B faces have the same area. A candidate
+keeps its shape of ridge whatever the settings are now. Full test suite and browser tests pass.
+
+**Examples.** 942000–942061: the 16 pairs of `research/ridgepics` on V-ridges, two crops each, made by `ridgepics/vcandidates.py`.
+Their pictures are pixel for pixel those of the saw-blade examples 940000–940061, so the two can be set side by side.
+The improved saw-blade examples 940100–940161 were pre-bent for the old 50 mm triangles; with the finer triangles they are now
+off by up to about 0.4 mm the other way. Their crops still hold.
+
+**Not done.** The tips are sharp; rounded to 0.8 mm for printing they show about 3.5% of the wrong picture in simulation. No
+print files or paper proof. The saw-blade's "too low to hide A" rule also applies to V-ridges, which is stricter than they need.
 
 ## 18 December: six more directions, judged against "print it and it works" (Simulated and Read about)
 

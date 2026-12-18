@@ -4,14 +4,15 @@ from typing import NamedTuple
 
 from manifold3d import Manifold, CrossSection
 
-from core.ridges import build_ridges
+from core import ridges as ridged_tops
 from core.twist import lugs, pose
 
 def cyl(x, y, d, z0, z1):
     return Manifold.cylinder(z1 - z0, d/2, d/2, 64).translate([x, y, z0])
 
-def build_tile(r, c, p, ridged=False):
-    """Face is the top of the plate (z = p.plate). Hinges hang below z = 0. A saw-blade tile has ridges on its face."""
+def build_tile(r, c, p, ridges=None):
+    """Face is the top of the plate (z = p.plate). Hinges hang below z = 0. With ridges ("saw" or "v", see core/ridges.py)
+    the face has ridges on it."""
     if p.problems():
         raise ValueError(" ".join(p.problems()))
     half, depth = p.tile / 2, 4 * p.layer
@@ -36,7 +37,7 @@ def build_tile(r, c, p, ridged=False):
         tile -= cyl(x, y, hole, z0 - .01, z1 - p.layer_gap)
         if not grips:
             tile -= cyl(x, y, p.head + p.head_clearance, z0 - .01, z0 + p.head_height + .2)
-    return tile + build_ridges(r, c, p) if ridged else tile
+    return tile + ridged_tops.build(r, c, p, ridges) if ridges else tile
 
 def build_pin(p):
     """Head at z = 0. Push it in from the back of the puzzle."""

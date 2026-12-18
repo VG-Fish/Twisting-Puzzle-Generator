@@ -70,7 +70,7 @@ export class Viewer {
       if (node.isMesh) this.prepare(node);
     });
     this.scene.add(model);
-    // Saw-blade tiles only work from a seat at the table. Flat ones are clearest from straight above.
+    // Ridged tiles only work from a seat at the table. Flat ones are clearest from straight above.
     const { ridges } = model.userData;
     this.seats?.discard();
     this.seats = ridges ? new Seats(this.renderer, this.tiles, this.puzzle, ridges) : null;
@@ -190,7 +190,7 @@ export class Viewer {
     return Math.max((height / 2 / half / room) * Math.cos(tilt), width / 2 / half / this.camera.aspect / 0.96) + (height / 2) * Math.sin(tilt) + this.puzzle.plate;
   }
 
-  // Where the picture is clearest: straight above flat tiles, or a seat at the table for saw-blade ones.
+  // Where the picture is clearest: straight above flat tiles, or a seat at the table for ridged ones.
   front() {
     if (!this.puzzle) return;
     this.aside = 0;
