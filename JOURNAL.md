@@ -5,7 +5,7 @@ What was tried, what happened and what was decided. Newest first.
 **How sure is it?** Each entry is marked **Built** (in the app, with tests), **Simulated** (worked out on the computer only) or
 **Read about** (someone else's work). Nothing has been printed yet, so nothing here is proven on a real puzzle.
 
-## Where things stand (17 December 2026)
+## Where things stand (18 December 2026)
 
 | Part | State |
 | --- | --- |
@@ -14,6 +14,9 @@ What was tried, what happened and what was decided. Newest first.
 | Two pictures of your own: large and small, side by side, or repainted | Built |
 | Lid | Built, off by default. The preference now is **no lid** |
 | Saw-blade tile tops | **Built** in the 3D viewer, off by default. Two loose test caps and paper or vinyl artwork ready, unprinted |
+| Diagonal V-ridges | Simulated only. **The best result for a puzzle with nothing extra:** 0.17% / 0.13% wrong from 45°, good from 20–60° down. Not in the app yet |
+| Lens sheet over a flat print | Simulated only. Cleanest on screen, from 60–77.5° down, but needs factory precision |
+| Masks spanning two tiles | Simulated only. The only way found that works from straight above, but dim and gridded |
 | Two inks and a blue lamp | **Built** in the 3D viewer, off by default. Flat tiles and no cover, but the pictures lose their own colours |
 | Film cover that slides after the turn | Simulated only. The strongest result so far. Print-at-home test pages are ready, not printed |
 | Both pictures invented for the twist, with DeepFloyd IF | Simulated. Flat tiles and nothing else. 12 sheets in the 3D viewer, and the best 7 enlarged to print size. Research-licence only |
@@ -32,6 +35,100 @@ What was tried, what happened and what was decided. Newest first.
 - The app uses picture no. 9, but no. 7 was the one approved.
 - No licence has been chosen for the code.
 - How much would the enlarger's grain and the faint tile-edge lines show on an invented sheet printed at full size?
+
+## 18 December: six more directions, judged against "print it and it works" (Simulated and Read about)
+
+Six research agents each took one direction. The test: room light, no lamp, lid or loose part, and your own two pictures changed only as the twist needs. Nothing
+was printed, and the app is unchanged except for four new topics on the Experiments page. All reports are on this Mac only, under
+`twist-puzzle/projects/default/research/`.
+
+| Rank | Idea | Wrong picture | Where it works | What it costs |
+| --- | --- | --- | --- | --- |
+| 1 | **Diagonal V-ridges** (new) | 0.17% / 0.13% from 45° | 20–60° down, ±22.5° to the side | Same 9.3 mm height as the saw-blade; still a colour-printed relief |
+| 2 | Saw-blade tiles (built), with better picture mapping | 1.9% / 0.8% | 30–47° down, ±7.5° | Picture B only 55% as bright as A in room light |
+| 3 | Diagonal lens sheet over a flat print | 0.1% / 0.3% from 60° | 57.5–77.5° down, ±15° | Each square must sit within 0.02–0.05 mm of its print |
+| 4 | Black masks spanning two tiles, which never turn | 0–0.2% from straight above | Everywhere | Only 35–39% of the light; a coarse black grid; one assembly step |
+| — | DeepFloyd starting from your own pictures | — | — | Repaints both pictures; fails "changes nothing more" |
+
+"Wrong picture" is the share of the view, with A red and B blue, before / after the twist, on 4 × 4 tiles of 50 mm with the eye 550 mm away.
+
+**Settled: nothing fixed to the tiles works from straight above.** Seen straight down in even light, a turned tile looks exactly like its own top view turned. For the
+saw-blade and the V-ridge, wrong before plus wrong after came to 100%, the flat-tile limit. A seat at an angle is needed, unless something stays still while the tiles turn
+(idea 4). The published work agrees: Sakurai and others measured no contrast at all from straight above.
+
+### Diagonal V-ridges (Simulated): the best result so far
+
+Report: `shapes/tile-shapes.md`; start with `shapes/contact-redblue.png`.
+
+- **The shape.** Ridges with two equal steep faces, running diagonally across each tile, mirrored on odd tiles. A goes on the faces that point south-east, B on the faces that
+  point north-west. Before the twist the seat looks at a tile from its south; after it, from its west. So each face family is seen from one side only.
+- **Against the saw-blade, at the same height.** 0.17% / 0.13% wrong from 45°, against 1.9% / 0.8%. The good region is 8 times larger: 20–60° down straight on, and ±22.5° to the side at 45°.
+  Two eyes and ±5° of head movement stay under 0.71%, against 2.7% and 8.2%.
+- **Better in other ways.** No face overhangs. The ridge ends carry the right picture in each view (2.9% of each), where the saw-blade's ends show A in both.
+- **Its limit.** Above about 60° the faces turned away start to show: 8.9% / 6.8% at 65°. Steeper faces push this back, at the cost of height.
+- **Printable tips cost most of the gain.** Rounded to 0.8 mm across, which colour-resin services need: 3.5% / 3.4% with 8 ridges at 8.4 mm, or 1.7% / 1.7% with 4 ridges at 22 mm.
+  Grey tips give 0.24% / 0.17% wrong, plus 4.2% of grey lines in a diamond pattern; not yet judged by eye. No tip shape hides the flat, because both views see a level top.
+- **It still twists.** Sharp, 0.8 mm and 4-ridge versions: every tile one watertight piece, and no collision at any whole degree. A test relief 1 mm too wide did collide.
+- **Fins, fin grids, pyramids and blocks all lose:** each has a face, top or floor that both views see. Pyramids show 24% of the wrong picture.
+- **Checked.** The agent's camera gives the app's own 2.13% / 0.91% for the saw-blade, and agrees at two resolutions to 0.02 points.
+
+### Your own pictures on saw-blade tiles (Simulated)
+
+Report: `ridgepics/own-pictures-on-ridges.md`. 28 pictures in 16 pairs went through the app's own steps. In all 16, each view looks more like its own picture than the other.
+
+- **Biggest flaw: the viewer.** Each tile face is two large triangles, so a picture can land up to 0.37 mm off. Splitting the faces into 12.5 mm pieces sharpens the
+  Vermeers from the seat (likeness 0.79 to 0.94 for A, 0.92 to 0.96 for B).
+- **Colour the plate sides at the gaps** with the picture they face: colour error at the edges falls from 2.6 to 0.9.
+- **Tall portraits.** A 1:3 portrait lost its mouth and chin in all four crops. A crop that keeps the face inside the part you can see fixes it.
+- **In room light, B is 55% as bright as A,** because the steep walls catch less light. The viewer's headlight hides this. The V-ridges may not have it, as both faces lean equally.
+- **Made things worse:** pre-sharpening, blurring for a band of seats, aiming the picture at a 40° seat, and plain-coloured ridge ends.
+- **Candidates** 940000–940061 are as the app makes them; 940100–940161 have the fixes. Start with 940028 against 940128, where the tall portrait gets its face back.
+  Their pictures are in `ridgepics/proj/inputs`. Copy them into the project's inputs before using "go back to these settings".
+
+### Lens sheets on flat tiles (Simulated)
+
+Report: `lenses/lens-sheets.md`; start with `lenses/contact-60.png`.
+
+- **The idea.** A clear sheet of tiny cylindrical lenses glued on each flat tile, over a print of thin strips. The lenses run diagonally, mirrored on odd tiles, as the
+  published-work agent suggested. After the turn the seat looks through each lens from the other side, so it sees the other strips.
+- **The cleanest pictures so far, on screen.** From 60° down: 0.1% / 0.3% wrong, both Vermeers whole and in full colour. Good from 57.5° to 77.5° down and 15° to the side.
+  So the seat is steeper than for ridges, closer to looking straight down.
+- **But it isn't "print it and it works".** Each square must sit within 0.02–0.05 mm and 0.1–0.2° of its print, the print must match the lens spacing within 0.2%, and the
+  glue can be at most about 0.025 mm thick, with no air. That is factory work. Lens squares for one puzzle are about $25–35, from search snippets only.
+- At 45° the diagonal lenses fail (7–30% wrong). Lenses running along the rows or columns work at 45° but only from 45° to 52.5°. A fly's-eye sheet was no better.
+- Checked against the focus formula, against working by hand, and with no lenses, where it gives the flat-tile 50%.
+
+### Moving parts driven by the twist (Simulated)
+
+Report: `mechanisms/twist-mechanisms.md`.
+
+- **A useful fact.** The line between any two tile centres never turns during the twist. The centres only spread out (50 to 70.7 mm apart) and come back.
+- **So one mask can span two tiles and never turn.** It pivots on a post at one tile's centre, and the other tile's post runs in a 20.7 mm slot. No gears. A black 6.25 mm checkerboard
+  then shows A before and B after, even from straight above: 0–0.2% wrong there, 0.8–1.4% from the seat, still clean with 0.3 mm or 1° of error.
+- **The cost.** Only 35–39% of the light comes through, and the black grid is the first thing you see. 8 masks for 4 × 4, 2.1 mm thick, snapped on once like the pins.
+- **Impractical:** turning prisms like a billboard's (about 180 parts), tiles that tilt as they turn (38° of tilt), and gears (3° of play gives 7% wrong).
+
+### DeepFloyd starting from your own pictures (Simulated): no
+
+Report: `anagrams/own/own-pictures.md`. Five ways, 128 small sheets and 34 at 256 px, on both pairs.
+
+- **Both views came out whole and believable, but as new paintings.** Only the colours and the rough place of the head survive. In none of 142 sheets were both views more like their own
+  picture than the other. Gentle settings leave the other picture's pieces; settings that hide them repaint faces, poses and objects.
+- Pulling each view toward its original changed nothing visible. Starting from the large-and-small layout broke the small picture.
+- Candidates 941000, 941010, 941020, 941030, 941100, 941110, 941120 and 941200 (the best, Vermeer, enlarged).
+
+### Published work and products (Read about)
+
+Report: `papers/prior-art-december.md`.
+
+- **No one was found putting two given pictures on twisting squares.** Hobby models use two-colour geometric patterns.
+- **No published method keeps two given photos** in an anagram. All are led by words.
+- **Closest working example:** Sakurai and others (2018) printed tiny walls with a print-shop UV printer and showed two unrelated pictures by turning a sheet 90°, in room light.
+  No online service was found that takes such a file.
+- **Other leads:** a UV printer with a lenticular mode (eufyMake E1, about $2,000) could print colour ridges about 0.5 mm high; EPFL's metal line prints swap two pictures on
+  a turn but need a light reflected in them and are patented. Patents to check before selling are listed in the report.
+
+**Suggested next step:** put diagonal V-ridges in the app as a second tile-top choice, with the viewer fixes above, and compare them with the saw-blade on screen.
 
 ## 17 December: moving cells (Simulated): no help
 

@@ -23,6 +23,10 @@ TOPICS = {
     "cap-requirements.md": "Making and printing saw-blade tiles",
     "tips": "Making and printing saw-blade tiles",
     "papers": "Ideas from published work",
+    "shapes": "Tile shapes that show two pictures",
+    "lenses": "Lens sheets on flat tiles",
+    "ridgepics": "Your own pictures on saw-blade tiles",
+    "mechanisms": "Moving parts driven by the twist",
 }
 OTHER = "Other reports"
 
