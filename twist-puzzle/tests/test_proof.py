@@ -46,7 +46,7 @@ def test_the_page_and_ruler_are_exact_sizes(tmp_path, paper, size):
 def longest_run(flags):
     """The start and end of the longest unbroken stretch, which skips stray pixels on the edges."""
     edges = np.flatnonzero(np.diff(np.concatenate([[0], flags.astype(int), [0]])))
-    runs = list(zip(edges[::2], edges[1::2]))
+    runs = list(zip(edges[::2], edges[1::2], strict=True))
     return max(runs, key=lambda run: run[1] - run[0], default=None)
 
 

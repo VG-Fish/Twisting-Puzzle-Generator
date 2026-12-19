@@ -216,7 +216,7 @@ def test_a_picture_must_fit_the_grid():
 
 
 def test_common_filaments_have_a_name_and_a_code_each_once():
-    names, codes = zip(*filament.COMMON)
+    names, codes = zip(*filament.COMMON, strict=True)
     assert len(set(names)) == len(names) and len(set(codes)) == len(codes) >= filament.MOST_GIVEN
     assert filament.read_colours(" ".join(codes)) == list(codes)
 

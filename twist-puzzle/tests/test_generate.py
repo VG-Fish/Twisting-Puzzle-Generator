@@ -5,14 +5,15 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-torch = pytest.importorskip("torch")
-
 from core.config import Config, Picture
 from core.params import Puzzle
 from core.twist import twist as reference
-from generate import image, inputs, run
-from generate.distill import distill_loss
-from generate.refine import match_loss, repaint_together, ssim, strength
+
+torch = pytest.importorskip("torch")  # the generator needs it, so it is only imported once torch is known to be there
+
+from generate import image, inputs, run  # noqa: E402
+from generate.distill import distill_loss  # noqa: E402
+from generate.refine import match_loss, repaint_together, ssim, strength  # noqa: E402
 
 
 class FakeModel:
@@ -66,7 +67,7 @@ def test_gradients_through_the_twist_land_on_the_right_pixels():
 
 def test_the_canvas_has_the_right_shape_and_repeats_for_a_seed():
     a, b, c = (image.Canvas(24, 40, seed)() for seed in (1, 1, 2))
-    assert a.shape == (1, 3, 24, 40) and 0 <= a.min() and a.max() <= 1
+    assert a.shape == (1, 3, 24, 40) and a.min() >= 0 and a.max() <= 1
     assert torch.equal(a, b) and not torch.equal(a, c)
 
 

@@ -73,7 +73,7 @@ export class Seats {
     const cost = downs.map((down, n) => worst[n] + DRIFT * Math.abs(down - planned)), least = Math.min(...cost);
     const down = worst.at(-1) <= least + 0.01 ? planned : downs[cost.indexOf(least)];
     const asides = steps(ASIDE), round = this.strays(asides.map((aside) => ({ down, aside }))).map(({ a, b }) => Math.max(a, b));
-    return { down, downs: clean(downs, worst, down), asides: clean(asides, round, 0) };
+    return { down, downs: clean(downs, worst.slice(0, -1), down), asides: clean(asides, round, 0) };
   }
 
   discard() {

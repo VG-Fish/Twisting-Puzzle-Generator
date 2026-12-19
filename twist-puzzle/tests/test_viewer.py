@@ -44,14 +44,15 @@ def use_page(script, project, **more):
     thread.start()
     while not server.started:
         time.sleep(0.05)
-    result = subprocess.run(["node", "--test", f"web/tests/{script}"], capture_output=True, text=True, timeout=300,
+    result = subprocess.run(["node", "--test", f"web/tests/{script}"], capture_output=True, text=True, timeout=300, check=False,
                             env={**os.environ, "ADDRESS": f"http://127.0.0.1:{port}/", "PROJECT": str(project), **more})
     server.should_exit = True
     thread.join(10)
     return result
 
 
-def add_candidate(project, seed, score=None, config=Config()):
+def add_candidate(project, seed, score=None, config=None):
+    config = config or Config()
     folder = project / "candidates" / str(seed)
     folder.mkdir(parents=True)
     save(config, folder / "config.json")
@@ -225,7 +226,7 @@ def from_seat(out, name, size, whole_picture=False):
         p = Puzzle()
         places = seen_at(np.column_stack([(places - 0.5) * p.cols * p.tile, np.full(4, p.plate + shape(p).height / 2)]), p)
     rows = []
-    for (x, y), (u, v) in zip(places * [size, -size] + [0, size], corners):
+    for (x, y), (u, v) in zip(places * [size, -size] + [0, size], corners, strict=True):
         rows += [[x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]]
     move = np.linalg.solve(np.array(rows, float), np.array(corners, float).ravel())
     with Image.open(out / f"{name}.png") as shot:
@@ -273,7 +274,8 @@ def test_each_view_shows_its_own_picture_undistorted(which, degrees, request):
     out = request.getfixturevalue(which)[1]
     a = busy_picture()
     b = a.transpose(Image.Transpose.ROTATE_180)
-    soft = lambda image: np.asarray(image.resize((64, 64), Image.Resampling.BOX)).astype(int)[3:-3, 3:-3]  # beside the sheet there is only mat
+    def soft(image):
+        return np.asarray(image.resize((64, 64), Image.Resampling.BOX)).astype(int)[3:-3, 3:-3]  # beside the sheet there is only mat
     seen = soft(from_seat(out, f"busy-{degrees}", 512, whole_picture=True))
     right, other = (np.abs(seen - soft(one)).mean() for one in ((b, a) if degrees else (a, b)))
     shifted = min(np.abs(seen - np.roll(soft(b if degrees else a), by, axis)).mean() for by in (-1, 1) for axis in (0, 1))

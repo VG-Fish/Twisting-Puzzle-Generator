@@ -97,7 +97,7 @@ def page(path):
     doc.setTitle("Twisting Squares   /   Two-cap colour test")
     doc.scale(mm, mm)
 
-    def label(x, y, text, size=9, bold=False):
+    def label(x, y, text, size=9., bold=False):
         doc.setFont("Helvetica-Bold" if bold else "Helvetica", size / mm)
         doc.drawString(x, y, text)
 
@@ -158,7 +158,7 @@ def page(path):
     ]
     for i, line in enumerate(lines):
         label(12, 74 - 6.5 * i, line, 8.5)
-    for i, (image, caption) in enumerate(zip(pictures, ["A    /    Before", "B    /    After"])):
+    for i, (image, caption) in enumerate(zip(pictures, ["A    /    Before", "B    /    After"], strict=True)):
         label(148, 88 - 42 * i, caption, 9, True)
         photo(image, 148, 56 - 42 * i, 56, 28)
     doc.showPage()

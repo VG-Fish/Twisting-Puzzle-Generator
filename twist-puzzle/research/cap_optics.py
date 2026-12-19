@@ -13,7 +13,6 @@ from core.params import Puzzle
 from core.ridges import AWAY, SEAT, build_ridges, shape
 from core.twist import pose, sign
 
-
 HERE = Path(__file__).resolve().parents[1] / "projects/default/research/tips"
 
 
@@ -68,7 +67,7 @@ def cap(p, width, cut, split):
     return tris, face, high, widths
 
 
-def render(p, geometry, turned, size, down=SEAT, aside=0, roll=.35):
+def render(p, geometry, turned, size, down=SEAT, aside=0., roll=.35):
     """Perspective projection, reciprocal depth z-buffer, front faces only."""
     tris, labels, *_ = geometry
     el, az = np.radians([down, aside])
@@ -91,27 +90,27 @@ def render(p, geometry, turned, size, down=SEAT, aside=0, roll=.35):
             q += [x, y, 0]
             depth = 1 / (AWAY - q @ back)
             uv = (q @ frame) * depth[:, :, None] * (size * AWAY / 330) + size / 2
-            for points, inv, kind in zip(uv, depth, labels):
+            for points, inv, kind in zip(uv, depth, labels, strict=True):
                 (x0, y0), (x1, y1), (x2, y2) = points
                 det = (x1-x0)*(y2-y0) - (y1-y0)*(x2-x0)
                 if s * det <= 0:
                     continue
-                i, j = np.floor(points.min(0)).astype(int)
-                k, l = np.ceil(points.max(0)).astype(int)
-                assert i >= 0 and j >= 0 and k <= size and l <= size
-                u = np.arange(i, k) + .5 - x0
-                v = np.arange(j, l)[:, None] + .5 - y0
+                i0, j0 = np.floor(points.min(0)).astype(int)
+                i1, j1 = np.ceil(points.max(0)).astype(int)
+                assert i0 >= 0 and j0 >= 0 and i1 <= size and j1 <= size
+                u = np.arange(i0, i1) + .5 - x0
+                v = np.arange(j0, j1)[:, None] + .5 - y0
                 a = ((y2-y0)*u - (x2-x0)*v) / det
                 b = ((x1-x0)*v - (y1-y0)*u) / det
                 inz = inv[0] + a * (inv[1] - inv[0]) + b * (inv[2] - inv[0])
-                z = zbuf[j:l, i:k]
+                z = zbuf[j0:j1, i0:i1]
                 draw = (a >= 0) & (b >= 0) & (a+b <= 1) & (inz > z)
                 z[draw] = inz[draw]
-                ids[j:l, i:k][draw] = kind
+                ids[j0:j1, i0:i1][draw] = kind
     return ids
 
 
-def measure(width, count=8, lean=8, ratio=1.5, cut=False, size=1024, down=SEAT, aside=0, gap=.8, roll=.35, split=None):
+def measure(width, count=8, lean=8, ratio=1.5, cut=False, size=1024, down=SEAT, aside=0., gap=.8, roll=.35, split=None):
     p = Puzzle(face_gap=gap, ridge_width=(50-gap)/count, ridge_height=ratio, ridge_lean=lean)
     assert not p.problems(), p.problems()
     geo = cap(p, width, cut, split)
@@ -135,12 +134,13 @@ def measure(width, count=8, lean=8, ratio=1.5, cut=False, size=1024, down=SEAT, 
 
 def save(name, cases):
     with (HERE / name).open('w', newline='') as fh:
-        for i, case in enumerate(cases):
+        writer = None
+        for case in cases:
             result = measure(**case)
             if name == "robust.csv":
                 result["shift"] = (case["split"] - .5) * case["width"]
             row = {k: round(v, 5) for k, v in result.items()}
-            if not i:
+            if writer is None:
                 writer = csv.DictWriter(fh, row.keys())
                 writer.writeheader()
             writer.writerow(row)
@@ -152,18 +152,18 @@ if __name__ == '__main__':
     HERE.mkdir(parents=True, exist_ok=True)
     save('tips.csv', [dict(width=0, gap=.4, size=2048)] +
          [dict(width=w, size=2048, cut=c) for w in [0, .5, .8, 1, 1.5] for c in ([False, True] if w else [False])])
-    save('pitch.csv', [dict(width=w, count=n, lean=l, ratio=h, size=1024)
-         for n in [8, 6, 4, 3, 2] for l, h in [(8, 1.5), (11, 1.7), (13, 1.8), (15, 1.9)]
+    save('pitch.csv', [dict(width=w, count=n, lean=lean, ratio=ratio, size=1024)
+         for n in [8, 6, 4, 3, 2] for lean, ratio in [(8, 1.5), (11, 1.7), (13, 1.8), (15, 1.9)]
          for w in [.5, .8, 1, 1.5]])
     save('check.csv', [dict(width=w, count=n, lean=13, ratio=1.8, size=size, down=down, aside=aside, roll=roll)
          for n, w in [(8, .5), (6, .5), (5, .8), (4, .8), (4, 1), (3, 1.5)]
          for down, aside, size, roll in [(45, 0, 2048, .35), (45, 0, 3072, -.19),
              (40, 0, 1536, .35), (50, 0, 1536, .35), (45, 5, 1536, .35), (45, -5, 1536, .35)]])
 
-    save('bands.csv', [dict(width=w, count=n, lean=l, ratio=h, size=1536,
+    save('bands.csv', [dict(width=w, count=n, lean=lean, ratio=ratio, size=1536,
                             down=down, aside=aside, split=f)
          for n, w in [(8, .5), (6, .5), (5, .8), (4, .8), (4, 1), (3, 1.5)]
-         for l, h in [(13, 1.8), (15, 2.1)] for f in ([.5, .48] if w == 1.5 else [.5])
+         for lean, ratio in [(13, 1.8), (15, 2.1)] for f in ([.5, .48] if w == 1.5 else [.5])
          for down, aside in [(45, 0), (40, 0), (50, 0), (45, 5), (45, -5)]])
 
 

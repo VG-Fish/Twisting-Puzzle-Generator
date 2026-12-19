@@ -35,7 +35,9 @@ class Canvas(nn.Module):
         angle = 2 * torch.pi * torch.stack([x, y], -1).view(-1, 2) @ waves
         self.register_buffer("position", torch.cat([angle.sin(), angle.cos()], -1), persistent=False)
         # Without this each layer squashes the detail, and the picture starts and stays flat grey.
-        even_out = lambda: nn.BatchNorm1d(hidden, track_running_stats=False)
+        def even_out():
+            return nn.BatchNorm1d(hidden, track_running_stats=False)
+
         with torch.random.fork_rng(devices=[]):
             torch.manual_seed(seed)
             self.net = nn.Sequential(

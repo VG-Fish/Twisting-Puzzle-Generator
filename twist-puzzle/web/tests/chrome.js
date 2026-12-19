@@ -31,7 +31,8 @@ export async function openChrome(address, width = 1280, height = 860) {
     if (id) {
       const { done, fail } = waiting.get(id);
       waiting.delete(id);
-      error ? fail(new Error(error.message)) : done(result);
+      if (error) fail(new Error(error.message));
+      else done(result);
     } else if (method === "Runtime.exceptionThrown") {
       errors.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
     } else if (method === "Runtime.consoleAPICalled" && ["error", "warning"].includes(params.type)) {

@@ -73,7 +73,7 @@ def test_each_face_shows_its_own_part_of_the_picture(p):
     for r, c in itertools.product(range(p.rows), range(p.cols)):
         face = scene.geometry[scene.graph[f"tile_{r}_{c}_face"][1]]
         image = np.asarray(face.visual.material.baseColorTexture.convert("RGB"))
-        for (x, y, _), (u, v) in zip(face.vertices, face.visual.uv):
+        for (x, y, _), (u, v) in zip(face.vertices, face.visual.uv, strict=True):
             row, col = (1 - v) * image.shape[0], u * image.shape[1]  # trimesh measures v from the bottom
             inward = image[int(row + np.sign(y) * 2), int(col - np.sign(x) * 2)]
             assert tuple(inward) == (40 * r, 40 * c, 200 if x < 0 < y else 9)

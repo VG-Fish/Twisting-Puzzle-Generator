@@ -98,7 +98,7 @@ def done(project, seeds):
 def on_battery():
     """Whether this Mac is running on its battery. A batch of eight can use more than a full one."""
     try:
-        return "'Battery Power'" in subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=5).stdout
+        return "'Battery Power'" in subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=5, check=False).stdout
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -150,7 +150,7 @@ def run_batch(project, seeds, model, judge, log=print, estimate=None):
                 say("running", seed)
                 log(f"Picture {n + 1} of {len(seeds)}: no. {seed}")
                 try:
-                    run.work(folder, model, log=log, progress=lambda done, total: say("running", seed, done / total))
+                    run.work(folder, model, log=log, progress=lambda done, total, seed=seed: say("running", seed, done / total))
                 except Exception as e:  # one bad picture shouldn't cost the rest of the night
                     failed[str(seed)] = f"{type(e).__name__}: {e}"[:300]
                     log(f"No. {seed} failed. {failed[str(seed)]}")
@@ -193,14 +193,14 @@ def launch(project, count=None):
     for _ in range(600):
         if made.poll() is not None:
             break
-        if running(project) == made.pid and progress(project)["seeds"]:
+        if running(project) == made.pid and (progress(project) or EMPTY)["seeds"]:  # progress is None if it ended in the meantime
             return
         time.sleep(0.05)
     else:
         return  # slow to start, but alive
     said = (project / "batch.log").read_text(encoding="utf-8", errors="replace").strip()
     if made.returncode:
-        raise RuntimeError("No module named 'torch'" in said and "The image model's packages aren't installed. Run: uv sync --group generate"
+        raise RuntimeError(("No module named 'torch'" in said and "The image model's packages aren't installed. Run: uv sync --group generate")
                            or said[-400:] or "The batch stopped as soon as it started.")
 
 
@@ -211,7 +211,10 @@ def main(argv=None):
     args = ask.parse_args(argv)
     project = Path(args.project)
     signal.signal(signal.SIGTERM, lambda *_: signal.raise_signal(signal.SIGINT))
-    say = lambda line: print(line, flush=True)
+
+    def say(line):
+        print(line, flush=True)
+
     try:
         with only_one(project):
             if args.count is None:

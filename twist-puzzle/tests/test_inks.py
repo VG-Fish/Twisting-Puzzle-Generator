@@ -17,7 +17,7 @@ from generate.model import NoModel
 from tests.test_fit import saved
 from tests.test_inset import large, little
 from tests.test_ridges import TWO, colours, extras
-from tests.test_server import model, project, settings, web  # noqa: F401
+from tests.test_server import model, settings
 
 
 def two(rows=4, cols=4, px=24, seed=3):
@@ -126,12 +126,14 @@ def test_a_candidate_is_one_flat_sheet_and_what_the_lamp_makes_of_it(tmp_path, p
 
 
 def test_the_model_says_what_the_lamp_does():
-    told = lambda **more: json.loads((data := puzzle_glb(Puzzle(), Image.new("RGB", (64, 64)), **more))[20:20 + int.from_bytes(data[12:16], "little")])["scenes"][0]["extras"]
+    def told(**more):
+        data = puzzle_glb(Puzzle(), Image.new("RGB", (64, 64)), **more)
+        return json.loads(data[20:20 + int.from_bytes(data[12:16], "little")])["scenes"][0]["extras"]
     assert told(lamp=True)["lamp"] == {"bands": pytest.approx(inks.BANDS.tolist()), "tint": inks.TINT.tolist()}
     assert "lamp" not in told() and sum(inks.BANDS) == pytest.approx(1)
 
 
-def test_the_combined_pictures_show_in_two_inks(web, project, pair):  # noqa: F811
+def test_the_combined_pictures_show_in_two_inks(web, project, pair):
     config = settings(**pair, own="inks")
     answer = model(web, config, candidate="mine")
     assert "lamp" in extras(answer) and "ridges" not in extras(answer)
@@ -145,7 +147,7 @@ def test_the_combined_pictures_show_in_two_inks(web, project, pair):  # noqa: F8
     assert model(web, settings(**pair, own="inks", yellow=2), candidate="mine").status_code == 422
 
 
-def test_a_candidate_keeps_its_inks_whatever_the_settings_are_now(web, project, pair):  # noqa: F811
+def test_a_candidate_keeps_its_inks_whatever_the_settings_are_now(web, project, pair):
     folder = made(project, pair, 4)
     run.work(run.start(Config(picture=Picture(**pair)), 9, project / "candidates"), NoModel(), log=lambda *_: None)
     assert [(c["seed"], c["inked"], c["ridged"]) for c in web.get("/api/project").json()["candidates"]] == [(4, True, False), (9, False, False)]
@@ -155,7 +157,7 @@ def test_a_candidate_keeps_its_inks_whatever_the_settings_are_now(web, project, 
         assert np.array_equal(colours(answer, "face"), np.asarray(Image.open(folder / "a.png")).astype(int))
 
 
-def test_the_tiles_are_flat_so_there_is_a_paper_proof(web, project, pair):  # noqa: F811
+def test_the_tiles_are_flat_so_there_is_a_paper_proof(web, project, pair):
     made(project, pair, 4)
     assert web.post("/api/proof", json=dict(config=settings(), candidate=4)).status_code == 200
     proof_main(["--project", str(project), "--candidate", "4"])

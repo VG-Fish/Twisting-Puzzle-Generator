@@ -30,7 +30,7 @@ def repaint_together(model, shared, rows, cols, prompts, avoid, balance, strengt
 
     now = model.alphas[times[0]]
     noisy = {v: now.sqrt() * model.encode(view[v](shared)) + (1 - now).sqrt() * noise() for v in "ab"}
-    for t, after in zip(times, times[1:] + [None]):
+    for t, after in zip(times, times[1:] + [None], strict=True):
         now, clean, seen = model.alphas[t], {}, {}
         for v in "ab":
             plain, prompted = model.predict(noisy[v], t, prompts[v], avoid)
@@ -40,7 +40,7 @@ def repaint_together(model, shared, rows, cols, prompts, avoid, balance, strengt
         # Agree in pixels, never in latents: rotating latents causes artifacts.
         shared = balance * seen["a"] + (1 - balance) * twist(seen["b"], rows, cols, back=True)
         if after is None:
-            return shared
+            break
         then = model.alphas[after]
         fresh = ((1 - then) / (1 - now) * (1 - now / then)).clamp(min=0).sqrt()
         for v in "ab":
@@ -48,6 +48,7 @@ def repaint_together(model, shared, rows, cols, prompts, avoid, balance, strengt
             agreed = clean[v] + model.encode(view[v](shared)) - model.encode(seen[v])
             left = (noisy[v] - now.sqrt() * agreed) / (1 - now).sqrt()
             noisy[v] = then.sqrt() * agreed + (1 - then - fresh**2).clamp(min=0).sqrt() * left + fresh * noise()
+    return shared
 
 
 def _blur(img, width=11, sigma=1.5):

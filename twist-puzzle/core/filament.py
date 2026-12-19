@@ -207,7 +207,7 @@ def pick(points, weight, options, count):
         return list(min(combinations(range(len(options)), count), key=cost))
     some = []
     while len(some) < count:
-        some.append(min((k for k in range(len(options)) if k not in some), key=lambda k: cost(some + [k])))
+        some.append(min((k for k in range(len(options)) if k not in some), key=lambda k: cost([*some, k])))
     spent, better = cost(some), True
     while better:
         better = False

@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from core.config import Config, Picture, changed, load, save
-from core.lid import Place, build_frame, build_plug, frame_parts, middle, outside
+from core.config import Config, Picture, changed
+from core.lid import build_frame, build_plug, frame_parts, middle, outside
 from core.params import Puzzle
 from core.tiles import build_pin, build_tile, hinges, place_pin, place_tile
 from core.twist import twist
@@ -18,7 +18,7 @@ from generate.model import NoModel
 from tests.test_fit import blob, saved
 from tests.test_glb import part, read
 from tests.test_inset import large, little, noise
-from tests.test_server import model, project, settings, web  # noqa: F401
+from tests.test_server import model, settings
 
 SOLIDS = [Puzzle(), Puzzle(rows=3, cols=5, tile=42.0), Puzzle(rows=6, cols=5, tile=25.0), Puzzle(rows=3, cols=3, lid_plate=2.0, lid_play=0.5, plate=0.8)]
 TWO = Picture(image_a="0123456789abcdef.png", image_b="fedcba9876543210.png")
@@ -114,7 +114,7 @@ def test_with_the_lid_on_both_pictures_are_whole_and_untouched(tmp_path, pair, g
     sheet, said = inputs.mixed(config, tmp_path)
     lid, other = inputs.lid(config, given), "b" if smaller == "a" else "a"
     place, px = middle(*grid, 0.4), config.picture.tile_px(config.puzzle)
-    assert lid.place == place and lid.plug == other and said["across"] == found["across"] == place.across and 0 < found["kept"] < 1
+    assert lid is not None and lid.place == place and lid.plug == other and said["across"] == found["across"] == place.across and 0 < found["kept"] < 1
     seen = lid_on(sheet, lid, *grid)
     assert np.abs(seen[other] - np.asarray(given[other])).max() <= 1
     box = np.s_[place.row * px:(place.row + place.across) * px, place.col * px:(place.col + place.across) * px]
@@ -131,6 +131,7 @@ def test_the_frame_is_a_pattern_of_dimmer_copies(tmp_path, pair):
         config = Config(Puzzle(rows=grid[0], cols=grid[1]), Picture(**pair, lid="frame"))
         given, _ = inputs.fitted(config, tmp_path)
         lid, px = inputs.lid(config, given), config.picture.tile_px(config.puzzle)
+        assert lid is not None
         frame = fit.pixels(lid.art["b"])
         assert np.array_equal(frame[:px, :px], frame[:px, px:2 * px]) and np.array_equal(frame[:px, :px], frame[px:2 * px, :px])
         step = px // each
@@ -169,7 +170,7 @@ def test_a_crop_inside_the_picture_is_exactly_that():
 def test_with_a_lid_nothing_is_made_up_past_the_edges(image, grid: tuple[int, int]):
     found = [fit.fullest(image, *grid, choice) for choice in range(4)]
     assert len(set(found)) == 4
-    for window in found + [fit.fullest(image, *grid, 500)]:
+    for window in [*found, fit.fullest(image, *grid, 500)]:
         assert min(window) >= -0.001 and max(window) <= 1.001
 
 
@@ -253,14 +254,14 @@ def test_the_model_has_both_parts_with_their_pictures_in_place(p, plug):
         assert np.allclose(np.vstack([body.bounds, face.bounds]).max(0), solid.bounding_box()[3:], atol=1e-3)
         side, cover = place.across * p.tile, p.rows * p.cols * p.tile**2
         assert face.area == pytest.approx((side - p.lid_play) ** 2 if view == plug else cover - side**2, rel=1e-4)
-        for (x, y, _), (u, v) in zip(face.vertices, scene.geometry[f"lid_{view}_face"].visual.uv):
+        for (x, y, _), (u, v) in zip(face.vertices, scene.geometry[f"lid_{view}_face"].visual.uv, strict=True):
             assert (u, v) == pytest.approx((x / (p.cols * p.tile) + 0.5, y / (p.rows * p.tile) + 0.5), abs=1e-4)
     _, plain = read(puzzle_glb(p, numbered_picture(p)))
     assert not any(name.startswith("lid") for name in plain)
 
 
 @pytest.fixture
-def kept(web, project):  # noqa: F811
+def kept(web, project):
     return dict(image_a=inputs.add(project, saved(large())), image_b=inputs.add(project, saved(little())))
 
 
@@ -270,7 +271,7 @@ def lid_of(answer):
     return tree["scenes"][0]["extras"].get("lid")
 
 
-def test_the_lid_shows_with_the_combined_pictures(web, kept):  # noqa: F811
+def test_the_lid_shows_with_the_combined_pictures(web, kept):
     assert lid_of(model(web, settings(**kept), candidate="mine")) is None
     found = lid_of(model(web, settings(**kept, lid="frame"), candidate="mine"))
     assert (found["row"], found["col"], found["across"], found["plug"]) == (1, 1, 2, "a") and found["outside"] == [211, 211]
@@ -282,7 +283,7 @@ def test_the_lid_shows_with_the_combined_pictures(web, kept):  # noqa: F811
     assert model(web, settings(lid="frame", rows=2)).status_code == 200
 
 
-def test_the_pictures_are_fitted_once_for_both_the_tiles_and_the_lid(web, kept, monkeypatch):  # noqa: F811
+def test_the_pictures_are_fitted_once_for_both_the_tiles_and_the_lid(web, kept, monkeypatch):
     real, calls = inputs.fitted, []
     monkeypatch.setattr(inputs, "fitted", lambda *given: calls.append(1) or real(*given))
     assert lid_of(model(web, settings(**kept, lid="frame"), candidate="mine")) and len(calls) == 1
@@ -290,7 +291,7 @@ def test_the_pictures_are_fitted_once_for_both_the_tiles_and_the_lid(web, kept, 
     assert answer.status_code == 409 and "each character" in answer.json()["detail"]
 
 
-def test_a_candidate_keeps_its_own_lid_whatever_the_settings_are_now(web, project, kept):  # noqa: F811
+def test_a_candidate_keeps_its_own_lid_whatever_the_settings_are_now(web, project, kept):
     made(project, kept, 4)
     run.work(run.start(Config(picture=Picture(**kept)), 9, project / "candidates"), NoModel(), log=lambda *_: None)
     found = web.get("/api/project").json()["candidates"]

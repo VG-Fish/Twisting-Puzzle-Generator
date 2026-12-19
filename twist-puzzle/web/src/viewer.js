@@ -114,7 +114,7 @@ export class Viewer {
       mesh.material.color.set(LAYERS[layer[1]]);
       mesh.userData.drop = +layer[1] + 1;
     }
-    if (/^pin_/.test(mesh.name)) {
+    if (mesh.name.startsWith("pin_")) {
       mesh.userData.rest = mesh.position.z;
       mesh.userData.drop = Math.round(-mesh.position.z / this.puzzle.layer); // the layer its head sits in
     }
@@ -162,7 +162,7 @@ export class Viewer {
     const gap = this.spread * this.puzzle.tile * SPREAD;
     this.model.traverse((node) => {
       if (node.userData.drop !== undefined) node.position.z = (node.userData.rest ?? 0) - node.userData.drop * gap;
-      if (/^pin_/.test(node.name)) node.visible = this.pins;
+      if (node.name.startsWith("pin_")) node.visible = this.pins;
     });
     for (const { node, view } of this.lids) { // each part lies on the closed puzzle in its own view, and lifts off as it twists
       const away = Math.min(1, (view === "a" ? this.twist : 90 - this.twist) / OFF);

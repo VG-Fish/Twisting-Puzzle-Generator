@@ -53,7 +53,7 @@ def _boxes(mask):
     for row in range(mask.shape[0] + 1):
         line = mask[row] if row < mask.shape[0] else np.zeros(mask.shape[1], bool)
         change = np.flatnonzero(np.diff(np.concatenate([[False], line, [False]]).astype(np.int8)))
-        runs = set(zip(change[::2].tolist(), change[1::2].tolist()))
+        runs = set(zip(change[::2].tolist(), change[1::2].tolist(), strict=True))
         for run in list(open_runs):
             if run not in runs:
                 out.append((open_runs.pop(run), row, *run))
@@ -175,7 +175,7 @@ def write_3mf(path, bodies, title):
                        f"<vertices>{vertices}</vertices><triangles>{triangles}</triangles></mesh></object>\n")
     whole = len(bodies) + 2
     parts = "".join(f'<component objectid="{n + 2}"/>' for n in range(len(bodies)))
-    materials = "".join(f'<base name="{escape(name)}" displaycolor="{colour.upper()}FF"/>' for (name, _, _), colour in zip(bodies, shown))
+    materials = "".join(f'<base name="{escape(name)}" displaycolor="{colour.upper()}FF"/>' for (name, _, _), colour in zip(bodies, shown, strict=True))
     model = ('<?xml version="1.0" encoding="UTF-8"?>\n'
              '<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n'
              f'<metadata name="Title">{escape(title)}</metadata>\n<metadata name="Application">Twist puzzle</metadata>\n'
@@ -198,7 +198,7 @@ def print_notes(p, done, depth, bed, narrowest):
     report = done.report()
     count = len(plates(p, bed))
     colours = "\n".join(f'  Part "colour {k + 1}"   {code}   {share:.0%} of the picture'
-                        for k, (code, share) in enumerate(zip(report["colours"], report["shares"])))
+                        for k, (code, share) in enumerate(zip(report["colours"], report["shares"], strict=True)))
     layers = depth / LAYER
     whole = abs(layers - round(layers)) < 1e-6
     laid = plates(p, bed)

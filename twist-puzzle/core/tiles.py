@@ -2,10 +2,11 @@
 
 from typing import NamedTuple
 
-from manifold3d import Manifold, CrossSection
+from manifold3d import CrossSection, Manifold
 
 from core import ridges as ridged_tops
 from core.twist import lugs, pose
+
 
 def cyl(x, y, d, z0, z1):
     return Manifold.cylinder(z1 - z0, d/2, d/2, 64).translate([x, y, z0])

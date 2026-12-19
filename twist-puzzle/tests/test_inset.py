@@ -1,5 +1,5 @@
 """One large picture with the other small on a few of its tiles. None of this needs the image model."""
-from functools import lru_cache
+from functools import cache
 
 import numpy as np
 import pytest
@@ -24,7 +24,7 @@ def little():
     return blob((300, 360), (150, 190), 100, "maroon", "lightblue")
 
 
-@lru_cache(maxsize=None)
+@cache
 def made(grid: tuple[int, int], smaller="b", **change):
     """The layout, both views of the sheet, and which pixels belong to the small picture's tiles."""
     found = fit.inset(large(), little(), *grid, PX, back=smaller == "a", **change)
@@ -108,7 +108,7 @@ def test_the_small_picture_sits_on_whole_tiles_about_the_size_asked_for(grid: tu
 @pytest.mark.parametrize("grid, share, place", [((4, 4), 0.4, (1, 1, 2)), ((6, 6), 0.4, (2, 2, 2)), ((3, 5), 0.4, (1, 2, 1)),
                                                 ((5, 3), 0.4, (2, 1, 1)), ((4, 6), 0.5, (1, 2, 2))])
 def test_a_strong_pull_puts_the_small_picture_in_the_middle(grid: tuple[int, int], share, place, smaller):
-    for choice in range(1 if grid == (5, 3) else 2):
+    for _ in range(1 if grid == (5, 3) else 2):
         found = fit.inset(large(), little(), *grid, 8, share, centred=5, back=smaller == "a")
         assert found.place == place
 
@@ -187,10 +187,10 @@ def test_the_settings_decide_which_one_is_small_and_how(tmp_path, pair, smaller)
 def test_see_through_pictures_can_be_the_large_or_the_small_one(tmp_path, clear):
     shapes = {v: blob((300, 300), (150, 150), 90, colour, (0, 0, 0, 0) if v in clear else "orange", "RGBA" if v in clear else "RGB")
               for v, colour in (("a", "navy"), ("b", "maroon"))}
-    names = {f"image_{v}": inputs.add(tmp_path, saved(i)) for v, i in shapes.items()}
-    sheet, found = inputs.mixed(Config(picture=Picture(**names)), tmp_path)
-    sheet = fit.pixels(sheet)
-    assert 0 < found["kept"] <= 1 and not near(sheet, 0, 0.02).any()  # see-through parts don't turn black
+    names = {v: inputs.add(tmp_path, saved(i)) for v, i in shapes.items()}
+    sheet, found = inputs.mixed(Config(picture=Picture(image_a=names["a"], image_b=names["b"])), tmp_path)
+    sheet, kept = fit.pixels(sheet), found["kept"]
+    assert kept is not None and 0 < kept <= 1 and not near(sheet, 0, 0.02).any()  # see-through parts don't turn black
     assert near(sheet, np.array([0, 0, 128]) / 255).mean() > 0.05 and near(sheet, MAROON).mean() > 0.01
 
 
@@ -215,7 +215,7 @@ def test_a_smooth_subject_is_not_taken_for_empty_space(n, left):
 def test_a_strong_pull_does_not_push_the_large_subject_out_of_the_frame(big):
     window, row, col = fit.spot(big, 8, 8, 4, centred=5)
     assert (row, col) == (2, 2)
-    left, top, right, bottom = (max(0, round(v * side)) for v, side in zip(window, big.size * 2))
+    left, top, right, bottom = (max(0, round(v * side)) for v, side in zip(window, big.size * 2, strict=True))
     assert fit.needed(big)[top:bottom, left:right].sum() > 0.7
 
 

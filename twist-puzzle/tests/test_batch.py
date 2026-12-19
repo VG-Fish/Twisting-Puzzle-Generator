@@ -5,18 +5,18 @@ import signal
 import subprocess
 import sys
 import time
-from pathlib import Path
 
 import numpy as np
 import pytest
 from PIL import Image
 
-torch = pytest.importorskip("torch")
-
 from core.config import Config, load, save
 from core.params import Puzzle
-from generate import batch, run, score
-from tests.test_generate import FakeModel, small, with_pictures
+
+torch = pytest.importorskip("torch")  # the generator needs it, so it is only imported once torch is known to be there
+
+from generate import batch, run  # noqa: E402
+from tests.test_generate import FakeModel, small, with_pictures  # noqa: E402
 
 
 class FakeJudge:
@@ -34,7 +34,15 @@ class Tidy(FakeModel):
         pass
 
 
-quiet = lambda *_: None
+def quiet(*_):
+    pass
+
+
+def progress(project):
+    """What the batch is doing, when the test knows there is one."""
+    found = batch.progress(project)
+    assert found is not None
+    return found
 
 
 @pytest.fixture
@@ -48,7 +56,7 @@ def test_a_batch_finishes_and_scores_every_candidate(project):
     assert seeds[0] % 4 == 0 and seeds == list(range(seeds[0], seeds[0] + 4))
     assert batch.progress(project) is None
     assert batch.run_batch(project, seeds, Tidy(), FakeJudge(), quiet) == {}
-    found = batch.progress(project)
+    found = progress(project)
     assert (found["state"], found["finished"], found["left"]) == ("done", 4, 0)
     for seed in seeds:
         marks = json.loads((project / "candidates" / str(seed) / "score.json").read_text())
@@ -68,7 +76,8 @@ def test_kept_pictures_are_scored_against_themselves_not_the_words(project):
     assert batch.run_batch(project, [seed], Tidy(), LayoutJudge(), quiet) == {}
     folder = project / "candidates" / str(seed)
     marks = json.loads((folder / "score.json").read_text())
-    look = lambda name: LayoutJudge().picture(Image.open(folder / name).convert("RGB"))
+    def look(name):
+        return LayoutJudge().picture(Image.open(folder / name).convert("RGB"))
     assert marks["against"] == "pictures"
     assert marks["a"] == pytest.approx(100 * float(look("a.png") @ look("given-a.png") - look("a.png") @ look("given-b.png")), abs=0.01)
 
@@ -93,7 +102,8 @@ def test_a_small_picture_is_scored_only_where_it_shows(project, monkeypatch, sma
     size = (where[2] - where[0], where[3] - where[1])
     assert max(size) <= 96 and sorted(seen) == sorted([(192, 192)] * 2 + [size] * 2)  # both the view and the given picture
     marks = json.loads((folder / "score.json").read_text())
-    look = lambda name, box=None: FakeJudge().picture(Image.open(folder / name).convert("RGB").crop(box))
+    def look(name, box=None):
+        return FakeJudge().picture(Image.open(folder / name).convert("RGB").crop(box))
     view, own = look(f"{smaller}.png", where), look(f"given-{smaller}.png", where)
     assert marks["against"] == "pictures" and marks["worst"] == min(marks["a"], marks["b"])
     assert marks[smaller] == pytest.approx(100 * float(view @ own - view @ look(f"given-{other}.png")), abs=0.01)
@@ -118,9 +128,9 @@ def test_one_bad_picture_does_not_stop_the_rest(project):
 
     failed = batch.run_batch(project, seeds, Fails(), FakeJudge(), quiet)
     assert list(failed) == [str(seeds[1])] and "out of memory" in failed[str(seeds[1])]
-    assert batch.progress(project)["finished"] == 2 and batch.progress(project)["state"] == "done"
+    assert progress(project)["finished"] == 2 and progress(project)["state"] == "done"
     assert batch.run_batch(project, seeds, Tidy(), FakeJudge(), quiet) == {}  # running it again mends it
-    assert batch.progress(project)["finished"] == 3
+    assert progress(project)["finished"] == 3
 
 
 def test_a_stopped_batch_carries_on_without_repeating_work(project, monkeypatch):
@@ -135,9 +145,9 @@ def test_a_stopped_batch_carries_on_without_repeating_work(project, monkeypatch)
     monkeypatch.setattr(run, "work", stops)
     with pytest.raises(KeyboardInterrupt):
         batch.run_batch(project, seeds, Tidy(), FakeJudge(), quiet)
-    assert batch.progress(project)["state"] == "stopped" and batch.progress(project)["finished"] == 1
+    assert progress(project)["state"] == "stopped" and progress(project)["finished"] == 1
     batch.run_batch(project, seeds, Tidy(), FakeJudge(), quiet)
-    assert batch.progress(project)["finished"] == 3
+    assert progress(project)["finished"] == 3
     assert made == [seeds[0], seeds[1], seeds[1], seeds[2]]
 
 
@@ -190,20 +200,20 @@ def wait_for(check, seconds=60):
 @pytest.mark.parametrize("how", [signal.SIGKILL, signal.SIGINT, signal.SIGTERM])
 def test_a_real_batch_can_be_killed_and_carried_on(project, how):
     first = launch(project, "--count", "12")
-    wait_for(lambda: (batch.progress(project) or {}).get("now") and batch.progress(project)["state"] == "running")
+    wait_for(lambda: (batch.progress(project) or {}).get("now") and progress(project)["state"] == "running")
     assert batch.running(project) == first.pid
     second = launch(project, "--count", "2")  # two at once would fight over the graphics memory
     said, _ = second.communicate(timeout=60)
     assert second.returncode != 0 and "already running" in said
-    wait_for(lambda: batch.progress(project)["finished"] >= 1)
+    wait_for(lambda: progress(project)["finished"] >= 1)
     first.send_signal(how)
     first.communicate(timeout=60)
-    assert not batch.running(project) and batch.progress(project)["state"] == "stopped"
-    assert 1 <= batch.progress(project)["finished"] < 12
+    assert not batch.running(project) and progress(project)["state"] == "stopped"
+    assert 1 <= progress(project)["finished"] < 12
     again = launch(project)
     said, _ = again.communicate(timeout=120)
     assert again.returncode == 0, said
-    assert batch.progress(project)["state"] == "done" and batch.progress(project)["finished"] == 12
+    assert progress(project)["state"] == "done" and progress(project)["finished"] == 12
     done = launch(project)
     said, _ = done.communicate(timeout=60)
     assert done.returncode != 0 and "no stopped batch" in said
@@ -215,19 +225,19 @@ def test_stopping_a_batch_by_its_project(project):
     wait_for(lambda: (batch.progress(project) or {}).get("now"))
     assert batch.stop(project)
     first.communicate(timeout=60)
-    assert batch.progress(project)["state"] == "stopped" and not batch.running(project)
+    assert progress(project)["state"] == "stopped" and not batch.running(project)
 
 
 def test_a_batch_that_cannot_start_says_why(project):
     broken = SLOW.replace("model.Model = Slow", "def Broken(name): raise OSError('no such model')\nmodel.Model = Broken")
-    said = subprocess.run([sys.executable, "-c", broken, "--project", str(project), "--count", "2"], capture_output=True, text=True, timeout=60)
+    said = subprocess.run([sys.executable, "-c", broken, "--project", str(project), "--count", "2"], capture_output=True, text=True, timeout=60, check=False)
     assert said.returncode != 0
-    found = batch.progress(project)
+    found = progress(project)
     assert found["state"] == "stopped" and "no such model" in found["error"]
     again = launch(project)  # and it can be carried on once that is put right
     said, _ = again.communicate(timeout=60)
     assert again.returncode == 0, said
-    assert batch.progress(project)["state"] == "done" and not batch.progress(project).get("error")
+    assert progress(project)["state"] == "done" and not progress(project).get("error")
 
 
 def test_asking_about_a_batch_never_stops_one_from_starting(project):
@@ -258,18 +268,18 @@ def test_a_picture_finished_but_not_scored_is_scored_when_carrying_on(project):
     seeds = batch.plan(project, 1)
     with pytest.raises(KeyboardInterrupt):
         batch.run_batch(project, seeds, Tidy(), Interrupted(), quiet)
-    assert batch.progress(project)["state"] == "stopped" and batch.progress(project)["finished"] == 0
+    assert progress(project)["state"] == "stopped" and progress(project)["finished"] == 0
     again = launch(project)
     said, _ = again.communicate(timeout=60)
     assert again.returncode == 0, said
     assert (project / "candidates" / str(seeds[0]) / "score.json").exists()
-    assert batch.progress(project)["state"] == "done" and batch.progress(project)["finished"] == 1
+    assert progress(project)["state"] == "done" and progress(project)["finished"] == 1
 
 
 @pytest.mark.parametrize("command", [["generate.run"], ["generate.batch", "--count", "2"]])
 def test_a_lost_input_picture_is_explained_in_plain_words(project, command):
     save(small(image_a="0123456789abcdef.png"), project / "config.json")
-    said = subprocess.run([sys.executable, "-m", *command, "--project", str(project)], capture_output=True, text=True, timeout=60)
+    said = subprocess.run([sys.executable, "-m", *command, "--project", str(project)], capture_output=True, text=True, timeout=60, check=False)
     assert said.returncode == 1 and "inputs folder. Add it again." in said.stderr and "Traceback" not in said.stderr
     assert not (project / "candidates").exists()
 

@@ -117,9 +117,9 @@ def render_report(root, report, text):
         if token.type == "paragraph_close" and previews:
             figures = []
             for url, label in previews.items():
-                url, label = escape(url), escape(label)
-                figures.append(f'<figure><a href="{url}"><img src="{url}" alt="{label}" loading="lazy"></a>'
-                               f'<figcaption>{label}</figcaption></figure>')
+                href, caption = escape(url), escape(label)
+                figures.append(f'<figure><a href="{href}"><img src="{href}" alt="{caption}" loading="lazy"></a>'
+                               f'<figcaption>{caption}</figcaption></figure>')
             gallery = Token("html_block", "", 0, content='<div class="comparisons">' + "".join(figures) + "</div>")
             body.append(gallery)
             previews.clear()

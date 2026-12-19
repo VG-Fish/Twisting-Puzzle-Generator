@@ -1,4 +1,6 @@
 """Read back the two-cap research files. Check both the physical shape and the printed panel order."""
+import itertools
+
 import numpy as np
 import pypdfium2
 import trimesh
@@ -49,7 +51,7 @@ def test_printed_panels_map_back_to_both_originals(tmp_path, monkeypatch):
     for c in (0, 1):
         for i, ridge in enumerate(trial.facets(c)):
             left = 12 + 24.2 * i
-            for start, end in zip(ridge, ridge[1:]):
+            for start, end in itertools.pairwise(ridge):
                 length = np.linalg.norm(end - start)
                 for f in (.2, .5, .8):
                     x, z = start + f * (end - start)

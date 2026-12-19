@@ -177,7 +177,7 @@ def test_a_list_of_filaments_waits_while_filament_colours_are_off():
     (replace(TWO, own="ridges"), "flat tiles"), (replace(TWO, own="inks"), "printed inks"), (replace(TWO, lid="frame"), "No lid")])
 def test_filament_colours_are_only_for_flat_tiles_without_a_lid(picture, said):
     config = Config(Puzzle(rows=4, cols=4), picture, filament=Filament(colours=2))
-    assert [names for message, names in config.checks() if said in message][0][0] == "filament.colours"
+    assert next(names for message, names in config.checks() if said in message)[0] == "filament.colours"
     assert not any(said in problem for problem in replace(config, filament=Filament()).problems())
 
 

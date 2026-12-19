@@ -1,20 +1,17 @@
 """The parts of the server for the owner's own pictures, batches and the paper proof."""
 import json
 import os
-import signal
 import subprocess
 import sys
-import time
 
-import numpy as np
 import pypdfium2
 import pytest
 from PIL import Image
 
-from core.config import load, read as load_settings
+from core.config import read as load_settings
 from generate import batch, inputs
 from tests.test_fit import blob, saved
-from tests.test_server import add_candidate, model, project, settings, web  # noqa: F401
+from tests.test_server import add_candidate, model, settings
 
 PNG = saved(blob((300, 200), (150, 100), 60))
 

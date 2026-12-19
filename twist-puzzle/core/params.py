@@ -3,6 +3,7 @@
 import math
 from dataclasses import dataclass, fields
 
+
 @dataclass(frozen=True)
 class Puzzle:
     rows: int = 4
@@ -36,7 +37,8 @@ class Puzzle:
         """The same reasons, each with the names of the settings to look at."""
         p, out = self, []
         def need(ok, msg, *names):
-            if not ok: out.append((msg, names))
+            if not ok:
+                out.append((msg, names))
         odd = [f.name for f in fields(p) if f.type is float and not 0 <= getattr(p, f.name) <= 1000]
         need(not odd, "Every size must be between 0 and 1000 mm.", *odd)
         need(p.rows >= 2 and p.cols >= 2, "Use at least 2 rows and 2 columns.", "rows", "cols")

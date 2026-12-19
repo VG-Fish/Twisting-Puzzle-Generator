@@ -126,6 +126,7 @@ class Candidate:
 
     def start_from_given(self):
         sheet = self.mixed()
+        assert sheet is not None  # only called when there is a given picture
         if not self.picture.rough_steps:
             self.shared = sheet
             return
@@ -265,13 +266,13 @@ def work(folder, model, save_every=50, log=print, stop_at=None, progress=lambda 
         c.step()
         if new_round:
             painted = c.targets or c.views()
-            write(folder / f"round-{new_round}.png", lambda f: side_by_side(painted.values()).save(f))
+            write(folder / f"round-{new_round}.png", lambda f, painted=painted: side_by_side(painted.values()).save(f))
         if c.done % save_every == 0 or c.done in (c.total, c.picture.rough_steps) or c.shared is not None:
             with torch.no_grad():
                 views = c.views()
-            write(folder / "preview.png", lambda f: side_by_side(views.values()).save(f))
+            write(folder / "preview.png", lambda f, views=views: side_by_side(views.values()).save(f))
             if c.done == c.picture.rough_steps:
-                write(folder / "rough.png", lambda f: side_by_side(views.values()).save(f))
+                write(folder / "rough.png", lambda f, views=views: side_by_side(views.values()).save(f))
             if c.picture.paints:  # otherwise it is quicker to start again
                 write(folder / "state.pt", lambda f: torch.save(c.state(), f))
             now = time.perf_counter()
@@ -291,7 +292,8 @@ def estimate(config, model, steps=20):
     sync = torch.mps.synchronize if model.device == "mps" else lambda: None
 
     def timed(job, times):
-        job(); sync()  # the first one is slow: the GPU code is still being built
+        job()  # the first one is slow: the GPU code is still being built
+        sync()
         start = time.perf_counter()
         for _ in range(times):
             job()
@@ -328,7 +330,7 @@ def main(argv=None):
     which.add_argument("--estimate", action="store_true", help="time a few steps, then stop")
     args = ask.parse_args(argv)
 
-    project, config = Path(args.project), None
+    project, config, folder = Path(args.project), None, None
     candidates = project / "candidates"
     if args.resume is not None:
         folder = candidates / str(args.resume)
@@ -360,7 +362,7 @@ def main(argv=None):
         print(f"One candidate takes about {minutes(sum(parts.values()))}: "
               + ", ".join(f"{name} {minutes(s)}" for name, s in parts.items()) + ".", flush=True)
         model.tidy()
-    if args.estimate:
+    if folder is None:  # --estimate: only timing it
         return
     print(f"Candidate {folder.name}. Stop with Ctrl-C; carry on with --resume {folder.name}.", flush=True)
     try:

@@ -8,12 +8,12 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from core.config import Config, Picture, changed, load, save
+from core.config import Config, Picture, changed, load
 from core.params import Puzzle
 from core.ridges import AWAY, SEAT, build_ridges, build_vridges, on_b, seen_at, shape, top
 from core.tiles import build_tile, place_tile
 from core.twist import pose, sign
-from export.glb import EDGE, numbered_picture, puzzle_glb
+from export.glb import EDGE, puzzle_glb
 from export.print3d import to_mesh
 from export.proof import main as proof_main
 from generate import fit, inputs, run
@@ -22,7 +22,7 @@ from tests.test_fit import saved
 from tests.test_glb import part, read
 from tests.test_inset import large, little
 from tests.test_motion import collisions, random_puzzles, smallest_gap
-from tests.test_server import model, project, settings, web  # noqa: F401
+from tests.test_server import model, settings
 
 SOLIDS = [Puzzle(), Puzzle(rows=8, cols=8, tile=25.0), Puzzle(rows=3, cols=5, tile=42.0), Puzzle(rows=2, cols=3, plate=0.8, ridge_width=2.0),
           Puzzle(rows=2, cols=2, tile=22.0, ridge_width=25.0, ridge_height=2.5, ridge_lean=15.0), Puzzle(rows=2, cols=2, ridge_lean=0.0),
@@ -241,7 +241,7 @@ def colours(answer, name):
 
 
 @pytest.mark.parametrize("own, ridges", [("ridges", "saw"), ("vridges", "v")])
-def test_the_combined_pictures_show_on_ridged_tiles(web, project, pair, own, ridges):  # noqa: F811
+def test_the_combined_pictures_show_on_ridged_tiles(web, project, pair, own, ridges):
     ridged = settings(**pair, own=own)
     answer = model(web, ridged, candidate="mine")
     assert extras(answer)["ridges"]["seat"] == SEAT and extras(answer)["ridges"]["shape"] == ridges
@@ -256,7 +256,7 @@ def test_the_combined_pictures_show_on_ridged_tiles(web, project, pair, own, rid
     assert model(web, settings(**pair, own=own, ridge_height=0.5), candidate="mine").status_code == 422
 
 
-def test_a_candidate_keeps_its_kind_of_tiles_whatever_the_settings_are_now(web, project, pair):  # noqa: F811
+def test_a_candidate_keeps_its_kind_of_tiles_whatever_the_settings_are_now(web, project, pair):
     made(project, pair, 4)
     made(project, pair, 6, own="vridges")
     run.work(run.start(Config(picture=Picture(**pair)), 9, project / "candidates"), NoModel(), log=lambda *_: None)
@@ -272,7 +272,7 @@ def test_a_candidate_keeps_its_kind_of_tiles_whatever_the_settings_are_now(web, 
     assert model(web, candidate=4).status_code == 409
 
 
-def test_there_is_no_paper_proof_of_ridged_tiles(web, project, pair):  # noqa: F811
+def test_there_is_no_paper_proof_of_ridged_tiles(web, project, pair):
     made(project, pair, 4)
     made(project, pair, 6, own="vridges")
     for body in (dict(config=settings(), candidate=4), dict(config=settings(), candidate=6),

@@ -123,7 +123,7 @@ def _spread(n, sigma):
     steps = np.arange(-reach, reach + 1)
     share = np.exp(-(steps**2) / (2 * sigma**2))
     out = np.zeros((n, n), np.float32)
-    for step, part in zip(steps, share / share.sum()):
+    for step, part in zip(steps, share / share.sum(), strict=True):
         np.add.at(out, (np.arange(n), np.clip(np.arange(n) + step, 0, n - 1)), part)
     return out
 
@@ -218,9 +218,12 @@ def best_crops(a, b, rows, cols, choice=0, apart=0.0):
     crops_a, views_a, worth_a, parts_a = look(a, rows, cols, back=False)
     crops_b, views_b, worth_b, parts_b = look(b, rows, cols, back=True)
     score = views_a @ views_b.T + worth_a[:, None] + worth_b[None] - apart * (parts_a @ parts_b.T)
+
+    def close(crops, n):
+        return np.abs(np.array(crops) - np.array(crops[n])).max(1) < 0.08
+
     for _ in range(choice):
         i, j = np.unravel_index(score.argmax(), score.shape)
-        close = lambda crops, n: np.abs(np.array(crops) - np.array(crops[n])).max(1) < 0.08
         score[np.ix_(close(crops_a, i), close(crops_b, j))] = -np.inf
     i, j = np.unravel_index(score.argmax(), score.shape)
     return crops_a[i], crops_b[j]
@@ -236,7 +239,7 @@ def even_out(a, b, rows, cols, amount):
     tiles = [x.reshape(rows, s, cols, s, 3).mean((1, 3)) for x in whole]
     middle = (tiles[0] + tiles[1]) / 2
     out = []
-    for x, own in zip(whole, tiles):
+    for x, own in zip(whole, tiles, strict=True):
         nudge = np.repeat(np.repeat(middle - own, s, 0), s, 1) * amount * 0.5
         out.append(np.clip((x + nudge) @ FROM_TONE.T, 0, 1))
     return out[0], twist(out[1], rows, cols)
@@ -255,7 +258,7 @@ def fit(a, b, rows, cols, px, evenness=0.7, choice=0, apart=0.0):
     """Scale, place and tone two pictures for a sheet of rows x cols tiles, px pixels each."""
     size = (cols * px, rows * px)
     crops = best_crops(a, b, rows, cols, choice, apart)
-    one, two = (pixels(crop(image, window, size)) for image, window in zip((a, b), crops))
+    one, two = (pixels(crop(image, window, size)) for image, window in zip((a, b), crops, strict=True))
     one, two = even_out(one, two, rows, cols, evenness)
     return Fit(to_image(one), to_image(two), agreement(one, two, rows, cols), crops)
 
@@ -336,14 +339,15 @@ def spot(big, rows, cols, across, centred=0.3, choice=0):
         found.append(c)
         scores.append(4 * tiles.sum() - 6 * lost - 5 * empty - 15 * drawn_out - centred * off)
     score = np.array(scores)
-    for n in range(choice + 1):
-        at, row, col = np.unravel_index(score.argmax(), score.shape)
+    at, row, col = np.unravel_index(score.argmax(), score.shape)
+    for _ in range(choice):
         near = max(1, across / 2)
         rest = score.copy()
         rest[:, (np.abs(np.arange(down)[:, None] - row) < near) & (np.abs(np.arange(along)[None] - col) < near)] = -np.inf
         if not np.isfinite(rest).any():
             break
         score = rest
+        at, row, col = np.unravel_index(score.argmax(), score.shape)
     return found[at], int(row), int(col)
 
 
@@ -365,7 +369,10 @@ def inset(big, small, rows, cols, px, share=0.4, centred=0.3, choice=0, back=Fal
     across = min(rows, cols, max(1, round(share * min(rows, cols))))
     window, row, col = spot(big, rows, cols, across, centred, choice)
     size, box = (cols * px, rows * px), np.s_[row * px:(row + across) * px, col * px:(col + across) * px]
-    mask = lambda image: Image.fromarray((subject(image) * 255).astype(np.uint8)).convert("RGB")
+
+    def mask(image):
+        return Image.fromarray((subject(image) * 255).astype(np.uint8)).convert("RGB")
+
     whole = crop(big, window, size)
     ground, mine = pixels(whole)[box], pixels(crop(mask(big), window, size))[..., :1]
     under = twist(mine, rows, cols, back)[box]  # where the big one's subject lands in the small one's view

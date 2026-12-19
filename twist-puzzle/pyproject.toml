@@ -36,3 +36,14 @@ generate = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["projects"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "I", "UP", "PIE", "SIM", "RUF", "PLE", "PLW"]
+ignore = ["E501"]  # long lines are on purpose: hand-aligned comments, prompts and tables
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Body"]

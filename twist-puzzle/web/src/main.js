@@ -737,7 +737,11 @@ function play() {
   // There and back, resting a moment at each closed position. Starts from the current angle.
   const move = 2600, rest = viewer.model?.userData.lamp ? 2000 : 800, loop = 2 * (move + rest);
   let low = 0, high = 1;
-  for (let n = 0; n < 30; n += 1) ease((low + high) / 2) * 90 < viewer.twist ? (low = (low + high) / 2) : (high = (low + high) / 2);
+  for (let n = 0; n < 30; n += 1) {
+    const mid = (low + high) / 2;
+    if (ease(mid) * 90 < viewer.twist) low = mid;
+    else high = mid;
+  }
   const begin = low * move;
   let there = false; // at B, so the lamp switches just once each way, and can be switched by hand in between
   run((passed) => {

@@ -11,7 +11,7 @@ from core.twist import twist
 from generate import fit, inputs
 
 
-def blob(size, centre, radius, colour="navy", background="ivory", mode="RGB"):
+def blob(size, centre, radius, colour="navy", background: str | tuple[int, ...] = "ivory", mode="RGB"):
     image = Image.new(mode, size, background)
     x, y = centre
     ImageDraw.Draw(image).ellipse([x - radius, y - radius, x + radius, y + radius], fill=colour)
@@ -75,7 +75,7 @@ def test_evening_out_brings_the_tiles_colours_together():
 def test_lifting_contrast_treats_both_views_the_same():
     dull = 0.4 + 0.2 * np.random.default_rng(0).random((128, 128, 3)).astype(np.float32)
     bright = fit.lift(dull)
-    assert bright.std() > 1.5 * dull.std() and 0 <= bright.min() and bright.max() <= 1
+    assert bright.std() > 1.5 * dull.std() and bright.min() >= 0 and bright.max() <= 1
     assert np.allclose(fit.lift(twist(dull)), twist(bright), atol=1e-5)
     assert np.allclose(fit.lift(dull, 0), dull, atol=1e-5)
 

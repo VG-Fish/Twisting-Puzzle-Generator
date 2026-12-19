@@ -1,7 +1,6 @@
 """Does the assembled puzzle move? These are the checks to trust before printing."""
 import itertools
 import random
-from dataclasses import replace
 
 import numpy as np
 import pytest

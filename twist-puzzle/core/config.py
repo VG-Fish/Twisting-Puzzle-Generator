@@ -96,7 +96,8 @@ class Picture:
         """The same reasons, each with the names of the settings to look at."""
         p, out = self, []
         def need(ok, msg, *names):
-            if not ok: out.append((msg, names))
+            if not ok:
+                out.append((msg, names))
         need(p.prompt_a.strip(), "Describe character A.", "prompt_a")
         need(p.prompt_b.strip(), "Describe character B.", "prompt_b")
         for name in ("image_a", "image_b"):
@@ -165,7 +166,8 @@ class Filament:
     def checks(self):
         out = []
         def need(ok, msg, *names):
-            if not ok: out.append((msg, names))
+            if not ok:
+                out.append((msg, names))
         need(self.colours == 0 or filament.FEWEST <= self.colours <= filament.MOST,
              f"Use 0 filament colours to keep the picture as it is, or {filament.FEWEST} to {filament.MOST}.", "colours")
         try:

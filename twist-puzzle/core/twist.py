@@ -2,6 +2,7 @@
 
 import numpy as np
 
+
 def sign(r, c):            # even tiles turn counter-clockwise, odd tiles clockwise
     return 1 if (r + c) % 2 == 0 else -1
 

@@ -146,7 +146,7 @@ def test_notes_masks_and_a_preview_come_with_it(made):
     assert "3 layers" in notes and "face down" in notes and "supports" in notes
     masks = sorted(folder.glob("colour-*.png"))
     assert len(masks) == 3
-    total = sum(np.asarray(Image.open(mask)) > 0 for mask in masks)
+    total = np.sum([np.asarray(Image.open(mask)) > 0 for mask in masks], axis=0)  # how many colours cover each pixel
     assert total.max() == 1 and np.isclose((total > 0).mean(), 1, atol=0.03)  # all but the gaps
     assert (folder / "preview.png").exists()
 

@@ -3,6 +3,7 @@ import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
+from typing import Any
 
 import numpy as np
 import pytest
@@ -15,25 +16,14 @@ from core.params import Puzzle
 from server.app import MOST_TILES, create_app
 
 
-def add_candidate(project, seed, config=Config(), size=(128, 128), finished=True):
+def add_candidate(project, seed, config=None, size=(128, 128), finished=True):
     folder = project / "candidates" / str(seed)
     folder.mkdir(parents=True)
-    save(config, folder / "config.json")
+    save(config or Config(), folder / "config.json")
     if finished:
         for view, colour in (("a", "navy"), ("b", "gold")):
             Image.new("RGB", size, colour).save(folder / f"{view}.png")
     return folder
-
-
-@pytest.fixture
-def project(tmp_path):
-    save(Config(), tmp_path / "config.json")
-    return tmp_path
-
-
-@pytest.fixture
-def web(project):
-    return TestClient(create_app(project), base_url="http://127.0.0.1")
 
 
 def settings(**change):
@@ -244,7 +234,7 @@ def test_many_requests_at_once_all_get_their_own_model(web):
     grids = [(r, c) for r in range(2, 7) for c in range(2, 7)]
     with ThreadPoolExecutor(12) as pool:
         answers = list(pool.map(lambda g: model(web, settings(rows=g[0], cols=g[1], tile=40.0 + g[0])), grids))
-    for (rows, cols), answer in zip(grids, answers):
+    for (rows, cols), answer in zip(grids, answers, strict=True):
         tree = json.loads(answer.content[20:20 + int.from_bytes(answer.content[12:16], "little")])
         assert tree["scenes"][0]["extras"]["puzzle"]["rows"] == rows
         assert sum(n["name"].endswith("_face") for n in tree["nodes"]) == rows * cols
@@ -253,7 +243,8 @@ def test_many_requests_at_once_all_get_their_own_model(web):
 def test_the_chosen_picture_is_remembered(web, project):
     for seed in (7, 9):
         add_candidate(project, seed)
-    said = lambda: [web.get("/api/project").json()[name] for name in ("chosen", "show")]
+    def said():
+        return [web.get("/api/project").json()[name] for name in ("chosen", "show")]
     assert said() == [None, 9]  # nothing is chosen until someone does, so it opens with the newest
     assert web.put("/api/chosen", json={"candidate": 7}).status_code == 200
     assert said() == [7, 7]
@@ -305,7 +296,7 @@ def test_a_candidate_with_unreadable_settings_is_a_run_of_its_own(web, project):
 
 
 def test_runs_are_sorted_into_kinds_by_how_the_two_pictures_share_the_tiles(web, project):
-    mine = {"image_a": "a.png", "image_b": "b.png"}
+    mine: dict[str, Any] = {"image_a": "a.png", "image_b": "b.png"}
     kinds = {
         "invented": Picture(), "deepfloyd": Picture(model="DeepFloyd/IF-I-M-v1.0"),
         "redraw": Picture(own="redraw", **mine), "keep": Picture(own="keep", **mine),
