@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { pose } from "./twist.js";
 
 export const GOOD = 0.05; // the most of the wrong picture that still looks clean
+const DRIFT = 0.001;      // what each degree away from the seat the pictures are laid out for costs, as a share of wrong picture
 const CELL = 256;         // dots across each drawing
 const STRAIGHT = { from: 10, to: 90, step: 2.5 }, ASIDE = { from: -60, to: 60, step: 2.5 }; // the seats to try, in degrees
 
@@ -64,11 +65,13 @@ export class Seats {
   }
 
   // The best seat, and how far from it both pictures still look clean. The pictures are laid out for `planned` degrees,
-  // so that wins unless another seat is clearly better.
+  // so that wins unless another seat is clearly better. Seats further from it see the pictures more squashed and out of
+  // line, which the dots don't show, so each degree away counts as DRIFT more of the wrong picture. Without that, rounded
+  // V-ridge tips would send the view to the lowest seat, where the least of each tip shows.
   best(planned) {
     const downs = steps(STRAIGHT), worst = this.strays([...downs, planned].map((down) => ({ down, aside: 0 }))).map(({ a, b }) => Math.max(a, b));
-    const least = Math.min(...worst.slice(0, -1));
-    const down = worst.at(-1) <= least + 0.01 ? planned : downs[worst.indexOf(least)];
+    const cost = downs.map((down, n) => worst[n] + DRIFT * Math.abs(down - planned)), least = Math.min(...cost);
+    const down = worst.at(-1) <= least + 0.01 ? planned : downs[cost.indexOf(least)];
     const asides = steps(ASIDE), round = this.strays(asides.map((aside) => ({ down, aside }))).map(({ a, b }) => Math.max(a, b));
     return { down, downs: clean(downs, worst, down), asides: clean(asides, round, 0) };
   }

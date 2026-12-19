@@ -52,6 +52,7 @@ export const GROUPS = [
     "puzzle.ridge_width": { label: "Ridge width", ...mm, step: 0.25 },
     "puzzle.ridge_height": { label: "Ridge height, as a multiple of the width", spoken: "ridge height", step: 0.1 },
     "puzzle.ridge_lean": { label: "Lean of the steep walls, saw-blades only", spoken: "lean of the steep walls", unit: "°", step: 1 },
+    "puzzle.ridge_tip": { label: "Rounded tips, V-ridges only", spoken: "the rounded tips", ...mm, step: 0.1 },
   } },
   { title: "Filament colours", advanced: true, fields: {
     "filament.narrowest": { label: "Narrowest patch of one colour", ...mm },

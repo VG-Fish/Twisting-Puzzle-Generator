@@ -18,7 +18,7 @@ from trimesh.visual.texture import TextureVisuals
 from core import inks
 from core.lid import build_plug, frame_parts, outside
 from core.params import Puzzle
-from core.ridges import AWAY, SEAT, on_b, seen_at, shape
+from core.ridges import AWAY, SEAT, on_b, seen_at, shape, top
 from core.tiles import build_pin, build_tile, hinges
 from core.twist import pose
 from export.print3d import to_mesh
@@ -51,7 +51,8 @@ def puzzle_glb(p, picture, layers=False, lid=None, walls=None, ridges="saw", lam
     scene = trimesh.Scene()
     scene.metadata["puzzle"] = asdict(p)
     if walls:
-        scene.metadata["ridges"] = {"seat": SEAT, "away": AWAY, "height": shape(p).height, "shape": ridges}
+        scene.metadata["ridges"] = {"seat": SEAT, "away": AWAY, "height": shape(p).height, "shape": ridges,
+                                    "top": top(p) if ridges == "v" else shape(p).height}  # height places the pictures; top is how high they reach
     if lamp:
         scene.metadata["lamp"] = {"bands": inks.BANDS.tolist(), "tint": inks.TINT.tolist()}
     if filament:

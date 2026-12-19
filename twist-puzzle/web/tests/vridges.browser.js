@@ -58,6 +58,22 @@ test("the size counts the ridges, and there is no paper proof", async () => {
   await page.until("document.getElementById('proof-note').textContent.includes('V-ridges')");
 });
 
+test("rounded tips for printing lower the ridges a little and let a little of the other picture show", async () => {
+  await pick(8);
+  await page.run("window.old = viewer.model; 0");
+  await page.type("puzzle-ridge_tip", 0.8);
+  await page.until("viewer.puzzle.ridge_tip === 0.8 && viewer.model !== window.old && !viewer.glide", "the rounded tips");
+  assert.equal(await page.run("viewer.model.userData.ridges.top.toFixed(2)"), "8.44");
+  await page.until("document.getElementById('sizes').textContent.includes('23.4 mm thick with its ridges')");
+  await page.run("viewer.front(); 0");
+  await page.until("!viewer.glide");
+  await pause(150);
+  assert.equal(`${await text("seat-strays")}. ${await text("seat-note")}`, "Wrong picture: 3% in A, 3% in B. Both pictures look clean.");
+  await page.run("window.old = viewer.model; 0");
+  await page.type("puzzle-ridge_tip", 0);
+  await page.until("viewer.puzzle.ridge_tip === 0 && viewer.model !== window.old && !viewer.glide", "sharp tips again");
+});
+
 test("the layers spread apart, with the ridges on the top one", async () => {
   await page.type("spread", 60);
   await page.until("viewer.model.getObjectByName('tile_0_0_layer_3') && viewer.model.getObjectByName('tile_0_0_steep_face')", "the layers");

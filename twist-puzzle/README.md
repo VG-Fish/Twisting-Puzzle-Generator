@@ -136,17 +136,19 @@ Each candidate keeps its lid's pictures as `lid-a.png` and `lid-b.png`.
   **Show B** tilt the 3D view to that seat.
 - **Viewing angle**, beside the puzzle, has a slider for how far down you look and one for how far to the side you sit. Green marks the good
   angles and white the best one. It also says how much of the wrong picture shows from there, worked out for an eye 550 mm away. The best angle
-  depends on the ridges, and **Show A**, **Show B** and **Go to the best angle** all go to it.
+  depends on the ridges, and **Show A**, **Show B** and **Go to the best angle** all go to it. The pictures are laid out for 45°, so the
+  further an angle is from it, the more it has to beat 45° by: 0.1% for each degree.
 - Both pictures are cropped to the sheet, and about 2% is lost at the left and right edges. Nothing else is changed. The generator isn't used, so the touch-up has to be 0. Each
   candidate in a batch tries another crop. Scores say little, because each view shows your picture as it is.
 - More tiles don't make it clearer, so the default 4 × 4 of 50 mm is fine. A sheet 400 mm wide is too big to look clean from 550 mm away.
-- **Ridged tiles**, under Advanced, has three settings. They only change the solids, so you can change them after picking a picture.
+- **Ridged tiles**, under Advanced, has four settings. They only change the solids, so you can change them after picking a picture.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | **Ridge width** (`ridge_width`) | 6.25 mm | Rounded so that a whole number fits: 8 on a 50 mm tile, 4 on a 25 mm one |
 | **Ridge height** (`ridge_height`) | 1.5 times the width | Higher ridges hide A better after the twist, and make the tiles thicker: 24.3 mm instead of 15 mm |
 | **Lean of the steep walls, saw-blades only** (`ridge_lean`) | 8° | Leaning out hides B better before the twist |
+| **Rounded tips, V-ridges only** (`ridge_tip`) | 0 mm (sharp) | How wide the tip of each ridge is rounded. Printers can't make a sharp edge, and colour printers need about 0.8 mm. Each half of the rounded tip carries the picture of the face below it, but both views see both halves: with 0.8 mm, 3% of the wrong picture shows from 45° with 8 ridges, and 2% with 5 (`ridge_width` 10 mm), whose ridges are 14 mm high instead of 8.4 |
 
 The solids are in `core/ridges.py`. There are no print files for them yet: how to print and colour them is still open. The paper proof
 refuses them, because paper squares are flat. The hinge test is the same for both kinds of tile.

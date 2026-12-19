@@ -9,7 +9,8 @@ V-ridges ("v"): the ridges run from corner to corner, and both faces of each rid
 the seat looks at them from one side, and after it from the other, so each face only ever shows to one view. On even
 tiles the faces leaning south-east carry A and those leaning north-west carry B; odd tiles are mirrored. The faces
 where the ridges end, along the edges of the tile, carry whichever picture faces them. In simulation far less of the
-wrong picture shows than with saw-blades, over a far wider range of seats (JOURNAL.md, 18 December).
+wrong picture shows than with saw-blades, over a far wider range of seats (JOURNAL.md, 18 December). Their tips can be
+rounded for printing (p.ridge_tip). Both views see the top of a rounded tip, so each half of it shows the wrong picture to one.
 """
 import math
 from typing import NamedTuple
@@ -54,14 +55,29 @@ def build_ridges(r, c, p):
     return solid.rotate([90, 0, 0]).translate([0, half, p.plate])
 
 
+ARC = 8  # straight pieces in each rounded tip; an even number, so that no piece lies level and each belongs to one view
+
+
+def top(p):
+    """How high a V-ridge's tip is once rounded: the faces stay where they are, and the rounding cuts the point off."""
+    _, width, height, _ = shape(p)
+    return height - p.ridge_tip / 2 * (math.hypot(width / 2, height) / (width / 2) - 1)
+
+
 def build_vridges(r, c, p):
     """The V-ridges of one tile, cut off square at its edges and reaching a little way into its plate like the saw-blade.
-    The middle ridge runs through the middle of the tile. They are as wide and as high as the saw-blade's would be."""
+    The middle ridge runs through the middle of the tile. They are as wide and as high as the saw-blade's would be.
+    With p.ridge_tip their tips are rounded, to an arc that meets both faces smoothly."""
     _, width, height, _ = shape(p)
     half, sunk = (p.tile - p.face_gap) / 2, min(1.0, p.plate / 2)
     n = math.ceil(half * math.sqrt(2) / width) + 1  # ridges either side of the middle one, enough to reach the corners
-    top = [(k * width / 2, height if k % 2 == 0 else 0.0) for k in range(2 * n, -2 * n - 1, -1)]
-    field = Manifold.extrude(CrossSection([np.array([(-n * width, -sunk), (n * width, -sunk), *top])]), 2 * n * width)
+    radius, slope = p.ridge_tip / 2, math.atan2(2 * height, width)
+    middle = top(p) - radius
+    arc = [(radius * math.sin(t), middle + radius * math.cos(t)) for t in np.linspace(slope, -slope, ARC + 1)] if radius else [(0.0, height)]
+    edge = []
+    for k in range(2 * n, -2 * n - 1, -1):
+        edge += [(k * width / 2 + x, z) for x, z in arc] if k % 2 == 0 else [(k * width / 2, 0.0)]
+    field = Manifold.extrude(CrossSection([np.array([(-n * width, -sunk), (n * width, -sunk), *edge])]), 2 * n * width)
     field = field.rotate([90, 0, 0]).translate([0, n * width, 0]).rotate([0, 0, -45 * sign(r, c)])
     square = Manifold.cube([2 * half, 2 * half, height + sunk + 1]).translate([-half, -half, -sunk])
     return (field ^ square).translate([0, 0, p.plate])

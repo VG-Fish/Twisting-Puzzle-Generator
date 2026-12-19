@@ -14,7 +14,7 @@ What was tried, what happened and what was decided. Newest first.
 | Two pictures of your own: large and small, side by side, or repainted | Built |
 | Lid | Built, off by default. The preference now is **no lid** |
 | Saw-blade tile tops | **Built** in the 3D viewer, off by default. Two loose test caps and paper or vinyl artwork ready, unprinted |
-| Diagonal V-ridges | **Built** in the 3D viewer, off by default. **The best result for a puzzle with nothing extra:** 0.1% wrong in each view from 45° in the viewer, clean from 10–60° down and ±22.5° to the side. Sharp tips, not printed |
+| Diagonal V-ridges | **Built** in the 3D viewer, off by default. **The best result for a puzzle with nothing extra:** 0.1% wrong in each view from 45° in the viewer, clean from 10–60° down and ±22.5° to the side, with sharp tips. Rounded tips for printing are built too: with 0.8 mm, 3.4% from 45° with 8 ridges and 2.3% with 5. Not printed |
 | Lens sheet over a flat print | Simulated only. Cleanest on screen, from 60–77.5° down, but needs factory precision |
 | Masks spanning two tiles | Simulated only. The only way found that works from straight above, but dim and gridded |
 | Two inks and a blue lamp | **Built** in the 3D viewer, off by default. Flat tiles and no cover, but the pictures lose their own colours |
@@ -28,7 +28,8 @@ What was tried, what happened and what was decided. Newest first.
 **Open questions**
 
 - Which is better on screen: V-ridges in full colour from a seat at the table, or two-ink flat tiles from anywhere with a lamp?
-- How sharp can a colour print service make the V-ridge tips, and does the second colour land on the right face?
+- Should V-ridges default to 5 ridges with 0.8 mm tips, which suit a printer, instead of 8 sharp ones?
+- How sharp can a colour print service make the V-ridge tips, and does the colour change within 0.1 mm of the top?
 - Do the two test caps print sharply enough, and can the folded strips reach the bottoms of the grooves?
 - How do they compare with the sliding film on paper? Film works from straight above but is a loose part.
 - Will a colour printer accept the ridge profile and keep the two colours separate at each tip?
@@ -36,6 +37,61 @@ What was tried, what happened and what was decided. Newest first.
 - The app uses picture no. 9, but no. 7 was the one approved.
 - No licence has been chosen for the code.
 - How much would the enlarger's grain and the faint tile-edge lines show on an invented sheet printed at full size?
+
+## 18 December: rounded V-ridge tips, for printing (Built, judged on screen)
+
+**What.** No printer makes a truly sharp ridge, and colour print services ask for about 0.8 mm. A new setting, **Rounded tips,
+V-ridges only** (`ridge_tip`), rounds each tip with an arc that meets both faces. It is 0 (sharp) by default, and at most a
+quarter of the ridge width. The faces stay where they were, so the ridges get a little lower: 9.3 mm becomes 8.4 mm with
+0.8 mm tips. Each half of the arc carries the picture of the face below it. Code: `core/ridges.py` (`top`, `build_vridges`),
+`core/params.py`, `export/glb.py`, the web page. Saw-blades ignore it.
+
+**Why some of the wrong picture shows.** From the seat, both views see the top of every rounded tip, so the half that belongs
+to the other view shows the other picture. On paper that is about 0.42 × the radius for each ridge, against a ridge that looks
+0.82 × its width across: 3.3% for 8 ridges with 0.8 mm tips. Only wider ridges, so fewer of them, or narrower tips make it smaller.
+
+**Measured in the real viewer**, with 0.8 mm tips on 4 × 4 tiles of 50 mm (`research/vtips/run.py`). *Wrong* is the seat
+finder's share of the wrong picture in A / B. *Off* is how far the sheet seen from 45° is from the picture wanted, before / after
+the twist: the mean difference out of 255, with the sheet shrunk to 64 dots across. The pairs are examples 942000 (Vermeer) and 942012 (cartoon).
+
+| Ridges | Width | Puzzle thick | Wrong from 45° | Clean looking down | Wrong 10° / 20° to the side | Off, Vermeer | Off, cartoon |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 8, sharp | 6.25 mm | 24.3 mm | 0.2 / 0.2% | 10–60° | 0.6 / 2.5% | 0.8 / 0.5 | 0.4 / 0.5 |
+| 8 | 6.25 mm | 23.4 mm | 3.4 / 3.3% | 10–52.5° | 3.7 / 5.8% | 2.0 / 1.9 | 1.3 / 1.5 |
+| 6 | 8.25 mm | 26.5 mm | 2.6 / 2.7% | 10–55° | 3.2 / 4.9% | 1.7 / 1.5 | 1.1 / 1.3 |
+| 5 | 10 mm | 29.0 mm | 2.3 / 2.3% | 10–55° | 2.4 / 4.6% | 1.6 / 1.4 | 1.0 / 1.2 |
+| 4 | 12.5 mm | 32.7 mm | 1.8 / 1.7% | 10–57.5° | 2.2 / 3.9% | 1.7 / 1.6 | 1.1 / 1.4 |
+| 4, sharp | 12.5 mm | 33.6 mm | 0.2 / 0.1% | 10–60° | 0.6 / 2.4% | 1.0 / 0.8 | 0.6 / 0.8 |
+
+The figures for 8 ridges match the earlier simulation (3.5%). The 10° at the start of each range is the slider's end. In
+screenshots at screen size, the slivers mostly blend with their neighbours: with plain red and blue pictures, 0.2% of the sheet is
+the wrong colour, and 2.4% (8 ridges) or 1.4% (4 ridges) is a mix. Taller ridges are a little further off on real pictures even
+when sharp, so 4 ridges are no better than 5 on the two pairs.
+
+**By eye** (`research/vtips/compare-*.png`, the middle of the sheet enlarged): faint thin lines along the tips, in the colours of
+the other picture, making diamonds across each tile. Hard to see on the Vermeer, and plain as fine lines on the cartoon's flat
+colours. Fewer ridges give fewer lines, each no wider.
+
+**Plain-coloured tips: worse, not added.** Colouring the whole tip one colour doubles what shows, because then both halves are
+wrong for both views: 7.3% grey with 8 ridges, 3.9% with 4. The tips show as bold diamonds, and the real pairs end up further off:
+with 8 ridges the Vermeer is 6.2 off with tips in the mean of both pictures and 6.3 with near-black, against 2.0 with split tips.
+
+**If the colour lands off the tip** (simulated on 17 December, 75° faces): with the boundary 0.1 mm to one side, the worse view
+shows 5.2% with 8 ridges, 3.9% with 6, 3.3% with 5 and 2.6% with 4. So 8 ridges leave no room for a colour printer's error.
+
+**The best seat had to change.** With rounded tips the viewer's best seat went to 10° down, the slider's end, because the lower
+you look, the less of each tip you see. But the pictures are laid out for 45°, so from 10° they would look squashed and out of
+line, which the dot count doesn't see. Each degree away from that seat now counts as 0.1% more of the wrong picture
+(`web/src/seat.js`). With tips 45° stays the best, and saw-blade ridges that need another seat still get one.
+
+**Checks.** Rounded tiles are single watertight pieces, and rounding only ever takes material away, so no tiles collide during the twist
+that didn't before. The rounded faces are split evenly between A and B, with no level piece at the top. In the browser, 0.8 mm tips
+lower the ridges to 8.44 mm, the size says 23.4 mm thick, and the seat panel reads 3% in A and 3% in B, clean. Full test suite
+passes (1016, with the browser tests).
+
+**Recommended, not decided.** For printing: 5 ridges of 10 mm with 0.8 mm tips (`ridge_width` 10, `ridge_tip` 0.8). That is
+2.3% wrong from 45°, clean from 10–55° down, and 3.3% if the colour lands 0.1 mm off. It makes the puzzle 29 mm thick instead of 24.3 mm.
+The defaults stay sharp, with 8 ridges.
 
 ## 18 December: V-ridges in the app (Built)
 

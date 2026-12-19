@@ -10,7 +10,7 @@ from PIL import Image
 
 from core.config import Config, Picture, changed, load, save
 from core.params import Puzzle
-from core.ridges import AWAY, SEAT, build_ridges, build_vridges, on_b, seen_at, shape
+from core.ridges import AWAY, SEAT, build_ridges, build_vridges, on_b, seen_at, shape, top
 from core.tiles import build_tile, place_tile
 from core.twist import pose, sign
 from export.glb import EDGE, numbered_picture, puzzle_glb
@@ -25,9 +25,15 @@ from tests.test_motion import collisions, random_puzzles, smallest_gap
 from tests.test_server import model, project, settings, web  # noqa: F401
 
 SOLIDS = [Puzzle(), Puzzle(rows=8, cols=8, tile=25.0), Puzzle(rows=3, cols=5, tile=42.0), Puzzle(rows=2, cols=3, plate=0.8, ridge_width=2.0),
-          Puzzle(rows=2, cols=2, tile=22.0, ridge_width=25.0, ridge_height=2.5, ridge_lean=15.0), Puzzle(rows=2, cols=2, ridge_lean=0.0)]
+          Puzzle(rows=2, cols=2, tile=22.0, ridge_width=25.0, ridge_height=2.5, ridge_lean=15.0), Puzzle(rows=2, cols=2, ridge_lean=0.0),
+          Puzzle(ridge_tip=0.8), Puzzle(rows=2, cols=2, ridge_width=12.5, ridge_tip=3.0)]
 KINDS = list(itertools.product(range(2), range(2)))
 SHAPES = ["saw", "v"]
+
+
+def highest(p, ridges):
+    """How high the ridges reach above the plate. Only V-ridges have rounded tips."""
+    return top(p) if ridges == "v" else shape(p).height
 TWO = Picture(image_a="0123456789abcdef.png", image_b="fedcba9876543210.png")
 
 
@@ -50,7 +56,9 @@ def test_a_ridged_tile_is_one_watertight_piece_with_the_same_hinges(p, r, c, rid
     extra = tile - flat
     assert extra.bounding_box()[2] >= p.plate - 1e-3  # and nothing is added below the face
     half = (p.tile - p.face_gap) / 2
-    assert np.allclose(extra.bounding_box(), [-half, -half, p.plate, half, half, p.plate + shape(p).height], atol=1e-3)
+    assert np.allclose(extra.bounding_box(), [-half, -half, p.plate, half, half, p.plate + highest(p, ridges)], atol=1e-3)
+    if p.ridge_tip:  # rounding only takes away, so the tips can't reach anything the sharp ones didn't
+        assert (tile - build_tile(r, c, replace(p, ridge_tip=0.0), ridges)).volume() < 1e-3
 
 
 @pytest.mark.parametrize("r, c", KINDS)
@@ -64,14 +72,19 @@ def test_every_wall_faces_the_seat_after_the_twist(r, c):
 
 
 @pytest.mark.parametrize("r, c", KINDS)
-def test_each_face_of_a_v_ridge_faces_the_seat_in_one_view_only(r, c):
+@pytest.mark.parametrize("tip", [0.0, 0.8])
+def test_each_face_of_a_v_ridge_faces_the_seat_in_one_view_only(r, c, tip):
     """The seat is to the south. Before the twist the faces for A lean towards it and those for B away from it, and after
-    the twist the other way round. The two kinds of face are the same size."""
-    p = Puzzle()
+    the twist the other way round. The two kinds of face are the same size. A rounded tip is split along its top, half
+    to each view, and none of it lies level."""
+    p = Puzzle(ridge_tip=tip)
     mesh = to_mesh(build_vridges(r, c, p))
     normals, areas = mesh.face_normals[mesh.triangles_center[:, 2] > p.plate], mesh.area_faces[mesh.triangles_center[:, 2] > p.plate]
-    b, slopes = on_b(normals, r, c, "v"), np.abs(normals[:, 2]) > 0.1
-    assert slopes.mean() > 0.5 and np.allclose(np.abs(normals[slopes, 2]), np.cos(np.arctan(2 * p.ridge_height)), atol=1e-6)
+    b, steep = on_b(normals, r, c, "v"), np.cos(np.arctan(2 * p.ridge_height))
+    slopes, crest = np.isclose(normals[:, 2], steep, atol=1e-6), normals[:, 2] > steep + 1e-6
+    assert areas[slopes].sum() > areas.sum() / 2 and (slopes | crest | (np.abs(normals[:, 2]) < 1e-6)).all()  # faces, tips, and ends
+    assert crest.any() == (tip > 0) and (normals[crest, 2] < 1 - 1e-6).all()
+    assert areas[crest & b].sum() == pytest.approx(areas[crest & ~b].sum(), rel=1e-6)
     for degrees, shown in ((0, ~b), (90, b)):
         turn = np.radians(pose(r, c, degrees, p)[2])
         towards = -(normals[:, :2] @ [np.sin(turn), np.cos(turn)])  # how much each face leans to the south, once turned
@@ -90,7 +103,8 @@ def test_ridged_tiles_never_collide_or_rub(p, ridges):
 
 @pytest.mark.parametrize("change, said", [
     (dict(ridge_width=1.0), "2 to 25 mm wide"), (dict(ridge_width=30.0), "2 to 25 mm wide"), (dict(ridge_height=3.0), "2.5 times"),
-    (dict(ridge_lean=20.0), "0 to 15 degrees"), (dict(ridge_height=1.0), "too low"), (dict(ridge_height=1.2, ridge_lean=15.0), "too low")])
+    (dict(ridge_lean=20.0), "0 to 15 degrees"), (dict(ridge_height=1.0), "too low"), (dict(ridge_height=1.2, ridge_lean=15.0), "too low"),
+    (dict(ridge_tip=2.0), "a quarter as wide")])
 def test_ridges_that_cannot_work_are_explained(change, said):
     (message, names), = replace(Puzzle(), **change).checks()
     assert said in message and set(change) <= set(names)
@@ -118,7 +132,7 @@ def test_every_point_lines_up_with_a_flat_picture_halfway_up_the_ridges(p):
     assert np.allclose(seat_view(p, points), seat_view(p, flat), atol=1e-9)
 
 
-@pytest.mark.parametrize("p", SOLIDS[:4])
+@pytest.mark.parametrize("p", [*SOLIDS[:4], SOLIDS[6]])
 @pytest.mark.parametrize("layers", [False, True])
 @pytest.mark.parametrize("ridges", SHAPES)
 def test_the_model_has_picture_a_on_the_faces_for_a_and_b_on_those_for_b(p, layers, ridges):
@@ -127,7 +141,8 @@ def test_the_model_has_picture_a_on_the_faces_for_a_and_b_on_those_for_b(p, laye
     data = puzzle_glb(p, a, layers, walls=b, ridges=ridges)
     scene, names = read(data)
     tree = json.loads(data[20:20 + int.from_bytes(data[12:16], "little")])
-    assert tree["scenes"][0]["extras"]["ridges"] == {"seat": SEAT, "away": AWAY, "height": pytest.approx(shape(p).height), "shape": ridges}
+    assert tree["scenes"][0]["extras"]["ridges"] == {"seat": SEAT, "away": AWAY, "height": pytest.approx(shape(p).height), "shape": ridges,
+                                                         "top": pytest.approx(highest(p, ridges))}
     assert len(tree["images"]) == 2
     flat_scene, flat_names = read(puzzle_glb(p, a, layers))
     assert names - flat_names == {f"tile_{r}_{c}_steep_face" for r, c in itertools.product(range(p.rows), range(p.cols))}

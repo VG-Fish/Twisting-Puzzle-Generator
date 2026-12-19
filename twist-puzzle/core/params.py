@@ -26,6 +26,7 @@ class Puzzle:
     ridge_width: float = 6.25     # about how wide each ridge of a ridged tile is; a whole number must fit
     ridge_height: float = 1.5     # how many times as high as it is wide
     ridge_lean: float = 8.0       # degrees the steep walls lean out over the next ridge; saw-blades only
+    ridge_tip: float = 0.0        # how wide the tips of V-ridges are rounded (mm); 0 is sharp. Colour printers need about 0.8
 
     def problems(self):
         """Plain-language reasons these settings can't be built. Empty means OK."""
@@ -64,6 +65,7 @@ class Puzzle:
         need(2 <= p.ridge_width <= 25, "The ridges must be 2 to 25 mm wide.", "ridge_width")
         need(p.ridge_height <= 2.5, "The ridges can be at most 2.5 times as high as they are wide.", "ridge_height")
         need(p.ridge_lean <= 15, "The steep walls can lean 0 to 15 degrees.", "ridge_lean")
+        need(p.ridge_tip <= p.ridge_width / 4, "The rounded tips can be at most a quarter as wide as the ridges.", "ridge_tip", "ridge_width")
         # From a seat 45 degrees up, anything flatter than 45 degrees still shows after the twist.
         need(p.ridge_height > 2.5 or p.ridge_lean > 15 or p.ridge_height * (1 - math.tan(math.radians(p.ridge_lean))) > 1,
              "The ridges are too low to hide character A after the twist. Make them higher, or let the walls lean less.", "ridge_height", "ridge_lean")

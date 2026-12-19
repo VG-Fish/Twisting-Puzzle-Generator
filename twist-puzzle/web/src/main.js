@@ -636,7 +636,7 @@ function showSizes() {
   $("seat").hidden = !ridges;
   showGood();
   showSeat();
-  $("sizes").textContent = `${closed.map(tidy).join(" × ")} mm closed, ${cover ? `${cover.outside.map(tidy).join(" × ")} mm with its frame, ` : ""}${open.map(Math.ceil).map(tidy).join(" × ")} mm at its widest, ${tidy(thick + (ridges?.height ?? 0))} mm thick${ridges ? ` with its ridges` : ""}, ${pins} pins`;
+  $("sizes").textContent = `${closed.map(tidy).join(" × ")} mm closed, ${cover ? `${cover.outside.map(tidy).join(" × ")} mm with its frame, ` : ""}${open.map(Math.ceil).map(tidy).join(" × ")} mm at its widest, ${tidy(thick + (ridges?.top ?? ridges?.height ?? 0))} mm thick${ridges ? ` with its ridges` : ""}, ${pins} pins`;
   showFilament();
 }
 
