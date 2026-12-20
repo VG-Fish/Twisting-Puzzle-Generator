@@ -20,13 +20,14 @@ What was tried, what happened and what was decided. Newest first.
 | Two inks and a blue lamp | **Built** in the 3D viewer, off by default. Flat tiles and no cover, but the pictures lose their own colours |
 | Film cover that slides after the turn | Simulated only. The strongest result so far. Print-at-home test pages are ready, not printed |
 | Both pictures invented for the twist, with DeepFloyd IF | Simulated. Flat tiles and nothing else. 12 sheets in the 3D viewer, and the best 7 enlarged to print size. Research-licence only |
-| Filament colours: the picture in 2 to 8 colours of plastic, with print files | Built, flat tiles only. Not tried in a slicer or printed |
+| Filament colours: the picture in 2 to 8 colours of plastic, with print files | Built, flat tiles only. Not tried in a slicer or printed. A **Black and white** button sets two filaments in one click: good for bold pictures, poor for paintings (19 December) |
 | Full set of print files (Stage 5), character training (Stage 6) | Not started |
 
 **No printing for now** (decided 16 December). New ideas should work on screen, in the 3D viewer. The printing questions below wait.
 
 **Open questions**
 
+- Should there be a setting to move where black turns to white? Dark paintings need the cut lower than mid-grey, but not every one (19 December).
 - Is "sit with the main light behind you, above your eyes" an acceptable condition for a ridged puzzle? Elsewhere it shows a checkerboard or stripes (19 December).
 - Which is better on screen: V-ridges in full colour from a seat at the table, or two-ink flat tiles from anywhere with a lamp?
 - Should V-ridges default to 5 ridges with 0.8 mm tips, which suit a printer, instead of 8 sharp ones?
@@ -38,6 +39,35 @@ What was tried, what happened and what was decided. Newest first.
 - The app uses picture no. 9, but no. 7 was the one approved.
 - No licence has been chosen for the code.
 - How much would the enlarger's grain and the faint tile-edge lines show on an invented sheet printed at full size?
+
+## 19 December: black and white filament (Built, judged on screen)
+
+**Question.** How does the puzzle look in two filaments, black and white, and what is the best way to make the picture
+two colours? Before this, two colours had only been tried with colours picked from the picture (17 December).
+
+**Built.** A **Black and white** button under **Print in filament** sets 2 filament colours, `#000000 #ffffff`. The
+puzzle shows them at once, and the print files follow as for any filaments. Each spot takes whichever is nearer, so black
+takes everything darker than mid-grey (L\* 50). There are tests for the setting, the server and the page in a real browser.
+
+**Four ways compared on five candidates (Simulated).**
+
+| Candidate | Picked 2 | Black and white, nearest | Cut at the picture's own middle | 1 mm dither |
+| --- | --- | --- | --- | --- |
+| 920102 diver and owl | Clean | Clean, like a woodcut | Same (cut at 51) | Grainy |
+| 7, the chosen one | Clean | Clean, and **ghost-free** | Same (cut at 51) | Grainy |
+| 918731 Vermeer pair | Silhouettes | Half of B's face goes black | **Whole face, with features** (cut at 32) | Most tone, grainy, tile seams |
+| 941000 redrawn girl | Blobs | **B's profile clearest** | Face, scarf and dress merge (cut at 27) | Grainy |
+| 931000 own diver, kept | Patches | Patches | Patches | Grainy |
+
+- **Bold pictures with plain shapes work well.** The generator's "bold simple shapes" style already makes them. In
+  no. 7 the faint ghost of the other picture and the pale fish in the background drop out entirely. Both views come out
+  cleaner than in full colour, though the fish are lost.
+- **Where to cut matters most, and no one rule suits every picture.** Otsu's threshold on lightness fixed the Vermeer
+  pair but spoiled 941000. So the button keeps the plain mid-grey rule, and a cut-off setting to judge in the viewer is
+  the next step.
+- **The dither isn't worth adding.** It keeps the most tone but looks grainy, the edge of every tile shows as a seam,
+  and fine lines turn to dots.
+- Sheets, numbers and the script are in `twist-puzzle/projects/default/research/blackwhite/`, on this Mac only.
 
 ## 19 December: V-ridges in room light (Simulated)
 

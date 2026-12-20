@@ -43,6 +43,7 @@ COMMON = (            # filament colours sold by most makers, as their usual hex
     ("Dark green", "#3f8e43"), ("Cyan", "#0086d6"), ("Blue", "#0a2989"), ("Purple", "#5e43b7"), ("Pink", "#f55a74"),
     ("Magenta", "#ec008c"),
 )
+BLACK_AND_WHITE = ("#000000", "#ffffff")  # the two-filament setting, darkest first: Black and White from the list above
 
 
 def read_colours(text):

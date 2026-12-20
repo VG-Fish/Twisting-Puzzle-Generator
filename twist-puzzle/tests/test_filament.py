@@ -221,6 +221,19 @@ def test_common_filaments_have_a_name_and_a_code_each_once():
     assert filament.read_colours(" ".join(codes)) == list(codes)
 
 
+def test_black_and_white_are_two_common_filaments_and_split_a_grey_ramp_at_mid_grey():
+    named = {code: name for name, code in filament.COMMON}
+    assert [named[code] for code in filament.BLACK_AND_WHITE] == ["Black", "White"]
+    p = Puzzle(rows=1, cols=1, tile=20.0, face_gap=0.0)
+    values = np.linspace(0, 255, 200).round().astype(np.uint8)
+    ramp = Image.fromarray(np.tile(values, (200, 1))).convert("RGB")
+    done = filament.reduce(ramp, p, 2, filament.read_colours(" ".join(filament.BLACK_AND_WHITE)), narrowest=0.8, dot=0.1)
+    assert done.palette.tolist() == [[0, 0, 0], [255, 255, 255]]
+    first_white = int(np.argmax(done.faces[0, 0, 0] == 1))
+    middle = filament.from_lab([[50, 0, 0]])[0, 0] * 255  # mid-grey: the screen value with L* 50
+    assert abs(int(values[first_white]) - middle) < 2.5 and (done.faces[0, 0] == done.faces[0, 0, :1]).all()
+
+
 def test_the_common_filaments_that_suit_a_picture_best_are_found():
     p = Puzzle()
     named = dict(filament.COMMON)

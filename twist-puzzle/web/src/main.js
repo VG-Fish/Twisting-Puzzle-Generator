@@ -469,12 +469,16 @@ function showFilament() {
 
 // Filament colours that most makers sell: one can be added to your list, or the best few found for the picture.
 const common = new Map(); // hex code -> name
+let blackAndWhite = []; // hex codes, darkest first
 
 async function listCommon() {
-  for (const { name, code } of (await ask("GET", "filaments")).common) {
+  const listed = await ask("GET", "filaments");
+  for (const { name, code } of listed.common) {
     common.set(code, name);
     $("common-filament").append(new Option(`${name}, ${code}`, code));
   }
+  blackAndWhite = listed.black_and_white;
+  $("black-white").disabled = false;
 }
 
 // Put words in a settings box, as if they were typed there.
@@ -512,6 +516,15 @@ $("best-filaments").addEventListener("click", async () => {
     say($("best-note"), error.message, true);
   }
   $("best-filaments").disabled = false;
+});
+
+// Black and white: two filaments every maker sells. Each spot takes whichever is nearer, so black takes what is darker than
+// mid-grey, and a dark picture comes out mostly black.
+$("black-white").addEventListener("click", () => {
+  fill("filament.colours", "2");
+  fill("filament.filaments", blackAndWhite.join(" "));
+  say($("best-note"), "The puzzle is now shown in black and white filament. Black takes everything darker than mid-grey, " +
+    "so bold pictures with plain shapes work best, and a dark picture comes out mostly black.");
 });
 
 $("print").addEventListener("click", async () => {

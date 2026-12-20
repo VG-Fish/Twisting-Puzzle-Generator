@@ -429,8 +429,9 @@ def create_app(project, page=PAGE):
 
     @app.get("/api/filaments")
     def common_filaments():
-        """Filament colours that most makers sell, for the page's list."""
-        return {"common": [{"name": name, "code": code} for name, code in filament.COMMON]}
+        """Filament colours that most makers sell, for the page's list, and the two of the black and white setting."""
+        return {"common": [{"name": name, "code": code} for name, code in filament.COMMON],
+                "black_and_white": list(filament.BLACK_AND_WHITE)}
 
     @app.post("/api/filaments/best")
     def best_filaments(body: dict = Body()):

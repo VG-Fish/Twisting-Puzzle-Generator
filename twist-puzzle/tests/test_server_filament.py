@@ -123,8 +123,9 @@ def test_older_plates_are_cleared_when_the_files_are_made_again(web, project, pa
 
 
 def test_the_common_filaments_are_listed_for_the_page(web):
-    listed = web.get("/api/filaments").json()["common"]
-    assert [(one["name"], one["code"]) for one in listed] == list(filament.COMMON)
+    listed = web.get("/api/filaments").json()
+    assert [(one["name"], one["code"]) for one in listed["common"]] == list(filament.COMMON)
+    assert listed["black_and_white"] == list(filament.BLACK_AND_WHITE)
 
 
 def test_the_best_common_filaments_are_found_for_the_picture_on_show(web, painting):

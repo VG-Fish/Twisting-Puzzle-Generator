@@ -84,3 +84,16 @@ test("a common filament can be added, and the best ones found for the picture", 
   for (const one of swatches) assert.match(one, /^[A-Z][a-z ]+ \d+%$/); // common filaments go by their names
   assert.deepEqual(page.errors, []);
 });
+
+test("black and white is one click, and shows on the puzzle", async () => {
+  await page.run("window.old = viewer.model; 0");
+  await page.click("#black-white");
+  assert.equal(await page.run("document.getElementById('filament-colours').value"), "2");
+  assert.equal(await page.run("document.getElementById('filament-filaments').value"), "#000000 #ffffff");
+  assert.match(await text("best-note"), /^The puzzle is now shown in black and white filament\./);
+  await page.until("viewer.model !== window.old && JSON.stringify(viewer.model.userData.filament?.colours) === '[\"#000000\",\"#ffffff\"]'",
+    "the puzzle in black and white", 60);
+  const swatches = await page.run("[...document.querySelectorAll('#filament-note .swatch')].map((one) => one.textContent)");
+  assert.deepEqual(swatches.map((one) => one.replace(/ \d+%$/, "")), ["Black", "White"]);
+  assert.deepEqual(page.errors, []);
+});
