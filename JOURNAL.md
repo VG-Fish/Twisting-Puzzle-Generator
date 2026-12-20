@@ -5,7 +5,7 @@ What was tried, what happened and what was decided. Newest first.
 **How sure is it?** Each entry is marked **Built** (in the app, with tests), **Simulated** (worked out on the computer only) or
 **Read about** (someone else's work). Nothing has been printed yet, so nothing here is proven on a real puzzle.
 
-## Where things stand (18 December 2026)
+## Where things stand (19 December 2026)
 
 | Part | State |
 | --- | --- |
@@ -14,7 +14,7 @@ What was tried, what happened and what was decided. Newest first.
 | Two pictures of your own: large and small, side by side, or repainted | Built |
 | Lid | Built, off by default. The preference now is **no lid** |
 | Saw-blade tile tops | **Built** in the 3D viewer, off by default. Two loose test caps and paper or vinyl artwork ready, unprinted |
-| Diagonal V-ridges | **Built** in the 3D viewer, off by default. **The best result for a puzzle with nothing extra:** 0.1% wrong in each view from 45° in the viewer, clean from 10–60° down and ±22.5° to the side, with sharp tips. Rounded tips for printing are built too: with 0.8 mm, 3.4% from 45° with 8 ridges and 2.3% with 5. Not printed |
+| Diagonal V-ridges | **Built** in the 3D viewer, off by default. **The best result for a puzzle with nothing extra:** 0.1% wrong in each view from 45° in the viewer, clean from 10–60° down and ±22.5° to the side, with sharp tips. Rounded tips for printing are built too: with 0.8 mm, 3.4% from 45° with 8 ridges and 2.3% with 5. Not printed. **In room light (simulated) they look as designed only with the light behind you and above your eyes**: a window to one side lays a checkerboard over both pictures, and most rooms add stripes along the ridges |
 | Lens sheet over a flat print | Simulated only. Cleanest on screen, from 60–77.5° down, but needs factory precision |
 | Masks spanning two tiles | Simulated only. The only way found that works from straight above, but dim and gridded |
 | Two inks and a blue lamp | **Built** in the 3D viewer, off by default. Flat tiles and no cover, but the pictures lose their own colours |
@@ -27,6 +27,7 @@ What was tried, what happened and what was decided. Newest first.
 
 **Open questions**
 
+- Is "sit with the main light behind you, above your eyes" an acceptable condition for a ridged puzzle? Elsewhere it shows a checkerboard or stripes (19 December).
 - Which is better on screen: V-ridges in full colour from a seat at the table, or two-ink flat tiles from anywhere with a lamp?
 - Should V-ridges default to 5 ridges with 0.8 mm tips, which suit a printer, instead of 8 sharp ones?
 - How sharp can a colour print service make the V-ridge tips, and does the colour change within 0.1 mm of the top?
@@ -37,6 +38,44 @@ What was tried, what happened and what was decided. Newest first.
 - The app uses picture no. 9, but no. 7 was the one approved.
 - No licence has been chosen for the code.
 - How much would the enlarger's grain and the faint tile-edge lines show on an invented sheet printed at full size?
+
+## 19 December: V-ridges in room light (Simulated)
+
+**Why.** The 3D viewer draws the pictures unlit, so it has never shown what a room's light does to ridged tiles. A new simulation lights the
+closed puzzle as a room would: a height map from the app's own tile meshes, rays from the 45° seat, and the ridges' own shadows and one
+bounce across each groove. Every light is scaled so that a flat tile gets 1. The app is unchanged, apart from a topic for the report on the
+Experiments page.
+
+**Result: V-ridges look as designed only with the light behind you and above your eyes.** Elsewhere the ridges lay two patterns of their own over both pictures.
+
+| Room | Light on the faces seen (flat tile 1) | Even / odd tiles | Checkerboard | Stripes |
+| --- | --- | --- | --- | --- |
+| **Lamp behind you, above your head** | 0.62 | same | 0 | **3.6** |
+| Lamp straight above | 0.36 | same | 0 | 6.5 |
+| Ceiling light only | 0.44 | same | 0 | 14.5 |
+| Window on the left | 0.49 | 0.14 / 0.85 | 29 | 26 |
+| Window behind you, on the left | 0.68 | 0.41 / 0.95 | 16 | 37 |
+| Window behind you | 0.86 | same | 0 | 42 |
+
+8 sharp ridges, view A; B is the same with even and odd swapped. The last two columns are steps in lightness for a mid-grey (CIELAB L*), where 1 is
+just visible side by side and 10 is plain at a glance. 5 ridges with 0.8 mm tips come within 1.5 of every figure.
+
+- **A checkerboard under side light.** The faces each view shows point south-east on even tiles and south-west on odd ones, which is how
+  V-ridges hide the other picture. A window or lamp to one side lights one set and not the other, and the pattern swaps at the twist. The saw-blade
+  had the same (0.20 / 0.96). Shallower faces barely help, and the picture can't correct it, because it depends on where the window is.
+- **Stripes in most rooms.** The seat sees each face only from about 40% of the way up. The lower part is deep in a narrow groove, and in the ridge's
+  shadow whenever the light is lower than your eyes. A light behind you and above your eyes hides its shadows from you, like a camera's flash.
+  The viewer's unlit pictures are exactly that best case.
+- **Dimmer than a flat print.** The faces catch 14–88% of a flat tile's light, depending on the room.
+- **Robust.** Bounce light from 0% to 50% reflectance changes the stripes by at most 4 and the checkerboard by at most 2. Gloss, light from below the
+  horizon and you blocking the window were not counted.
+
+Report, script and picture sheets: `twist-puzzle/projects/default/research/roomlight/` (`room-light.md`, `vermeer.png`, `cartoon.png`), on this
+Mac only, and on the Experiments page under "Ridged tiles in room light".
+
+**Not tried:**
+- showing these rooms in the 3D viewer;
+- weakening the stripes in the picture, darkening each face towards its tip by the ceiling-light amount, at a cost in brightness.
 
 ## 18 December: rounded V-ridge tips, for printing (Built, judged on screen)
 

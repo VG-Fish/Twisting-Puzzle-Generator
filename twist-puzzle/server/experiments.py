@@ -27,6 +27,7 @@ TOPICS = {
     "lenses": "Lens sheets on flat tiles",
     "ridgepics": "Your own pictures on saw-blade tiles",
     "mechanisms": "Moving parts driven by the twist",
+    "roomlight": "Ridged tiles in room light",
 }
 OTHER = "Other reports"
 
