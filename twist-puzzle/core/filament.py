@@ -20,7 +20,8 @@ from PIL import Image
 from scipy import ndimage
 
 from core.inks import to_light, to_screen
-from core.twist import sign, twist
+from core.ridges import seen_at, shape, top, vaxes, vhalf, vheight
+from core.twist import pose, sign, twist
 
 FEWEST, MOST = 2, 8   # colours
 MOST_GIVEN = 12       # filaments to choose from
@@ -30,10 +31,12 @@ TO_XYZ = np.array([[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0
 WHITE = TO_XYZ.sum(axis=1)  # daylight (D65), the white of a screen
 MOST_DOTS = 4096      # across the sheet, so the viewer can still draw it
 FLAT_ONLY = {         # why filament colours can't be used, and what to do instead
-    "ridges": "Filament colours only work on flat tiles so far. Set the filament colours to 0 for ridged tiles.",
+    "ridges": "Filament colours only work on flat tiles and V-ridges so far. Set the filament colours to 0 for saw-blade tiles.",
     "inks": "Two-ink tiles need printed inks, not filament. Set the filament colours to 0 for them.",
     "lid": "The lid has no print files yet, so filament colours only work without one. Choose No lid, or set the filament colours to 0.",
 }
+LAYER = 0.2           # mm: ridged tiles print standing up, in layers this high
+NO_RIDGE_FILES = "Print files for V-ridges in filament aren't made yet. The puzzle shows how they would look."
 THREADS = min(8, os.cpu_count() or 1)  # SciPy lets go of Python while it measures distances, so faces can share the work
 TRY_ALL = 5000        # sets of filaments to try one by one; with more, the best set is built up and then improved
 COMMON = (            # filament colours sold by most makers, as their usual hex codes. Spools vary: type your own for exact ones
@@ -108,12 +111,9 @@ class Reduced(NamedTuple):
     shares: np.ndarray    # share of the faces in each colour
 
     def picture(self, view="a"):
-        """The whole sheet, as the viewer shows it. B is A with every face turned. The gaps take the colour at the edge
-        of each face, so no other colour shows when the picture is drawn smaller."""
-        rows, cols, n, _ = self.faces.shape
-        m = self.gap
-        cells = np.pad(self.palette[self.faces], ((0, 0), (0, 0), (m, m), (m, m), (0, 0)), mode="edge")
-        sheet = cells.transpose(0, 2, 1, 3, 4).reshape(rows * (n + 2 * m), cols * (n + 2 * m), 3).astype(np.uint8)
+        """The whole sheet, as the viewer shows it. B is A with every face turned."""
+        sheet = _sheet(self.faces, self.palette, self.gap)
+        rows, cols = self.faces.shape[:2]
         return Image.fromarray(twist(sheet, rows, cols) if view == "b" else sheet)
 
     def turned(self):
@@ -121,10 +121,44 @@ class Reduced(NamedTuple):
         return np.array([[np.rot90(face, sign(r, c)) for c, face in enumerate(row)] for r, row in enumerate(self.faces)])
 
     def report(self):
-        """For the viewer: the colours, their shares and how far the picture moved."""
-        return {"colours": [to_hex(rgb) for rgb in self.palette], "shares": [round(float(s), 4) for s in self.shares],
-                "error": round(self.error, 2), "plain": round(self.plain, 2), "cleaned": round(self.cleaned, 4),
-                "dot": round(self.dot, 4), "seen": JUST_SEEN}
+        return _report(self)
+
+
+class OnRidges(NamedTuple):
+    """V-ridged tiles in filament colours, as a printer that changes filament could make them, and how faithful they
+    are to the two pictures as the seat sees them."""
+    faces: np.ndarray     # rows x cols x n x n: the colour of the ridges above every dot of every tile, seen from straight above
+    palette: np.ndarray   # colours x 3, from 0 to 255
+    dot: float            # mm a dot
+    gap: int              # dots of gap on each side of a tile, in pictures of the whole sheet
+    error: float          # mean difference from the pictures, over the ridges' faces, in CIELAB
+    plain: float          # the same, before the ridges' tops were given one colour and too-short patches taken out
+    cleaned: float        # share of the faces that changed colour so that the ridges can be printed
+    shares: np.ndarray    # share of the faces in each colour
+    tops: float           # share of the faces where both sides of a ridge are one colour, because it is too thin for two
+
+    def picture(self):
+        """The tiles' tops from straight above, in the colours they are printed in. The viewer puts this on the ridges
+        where they stand, so each view shows what the seat would see on the printed puzzle."""
+        return Image.fromarray(_sheet(self.faces, self.palette, self.gap))
+
+    def report(self):
+        return {**_report(self), "ridged": True, "tops": round(self.tops, 4)}
+
+
+def _report(done):
+    """For the viewer: the colours, their shares and how far the picture moved."""
+    return {"colours": [to_hex(rgb) for rgb in done.palette], "shares": [round(float(s), 4) for s in done.shares],
+            "error": round(done.error, 2), "plain": round(done.plain, 2), "cleaned": round(done.cleaned, 4),
+            "dot": round(done.dot, 4), "seen": JUST_SEEN}
+
+
+def _sheet(faces, palette, gap):
+    """Every face in its place on the sheet. The gaps take the colour at the edge of each face, so no other colour
+    shows when the picture is drawn smaller."""
+    rows, cols, n, _ = faces.shape
+    cells = np.pad(palette[faces], ((0, 0), (0, 0), (gap, gap), (gap, gap), (0, 0)), mode="edge")
+    return cells.transpose(0, 2, 1, 3, 4).reshape(rows * (n + 2 * gap), cols * (n + 2 * gap), 3).astype(np.uint8)
 
 
 def reduce(sheet, p, colours, filaments=(), narrowest=0.8, dot=0.1):
@@ -155,6 +189,115 @@ def reduce(sheet, p, colours, filaments=(), narrowest=0.8, dot=0.1):
     shares = np.bincount(labels.ravel(), minlength=len(palette)) / labels.size
     return Reduced(labels, palette.astype(np.uint8), (p.tile - p.face_gap) / n, gap, differ(labels), differ(first),
                    float((labels != first).mean()), shares)
+
+
+def reduce_ridged(a, b, p, colours, filaments=(), narrowest=0.8, dot=0.1):
+    """Pictures A and B on V-ridged tiles (core/ridges.py) in `colours` filament colours, as a printer that changes
+    filament could make them. `filaments` are as for `reduce`; without them the colours are picked from both pictures.
+
+    Ridged tiles print standing up, so each layer cuts across every ridge. In each layer, each side of a ridge has one
+    colour at each place along it: the colour its picture has there, as the seat sees it. Near the tip the ridge is too
+    thin in a layer for its two sides to be two patches at least `narrowest` mm wide. There both sides take one colour,
+    the darker of the two, and both views see it: that is where some of the wrong picture shows. Along each ridge, in
+    each layer, a run of one colour shorter than `narrowest` takes the colour of the nearer run that is long enough."""
+    for one in (a, b):
+        if one.width * p.rows != one.height * p.cols:
+            raise ValueError(f"This picture doesn't divide into {p.rows} x {p.cols} square tiles.")
+    rgb = [np.asarray(one.convert("RGB"), np.float32) for one in (a, b)]
+    seen = [lab(one / 255).astype(np.float32) for one in rgb]
+    palette = choose(np.concatenate([one.reshape(-1, 3) for one in rgb]), np.concatenate([one.reshape(-1, 3) for one in seen]),
+                     colours, from_hex(filaments) if filaments else None)
+    inks = lab(palette / 255).astype(np.float32)
+    labels = [nearest(one, inks) for one in seen]
+    darker = np.argsort(np.argsort(inks[:, 0], kind="stable"))  # each colour's place from darkest to lightest
+
+    n, gap = dots(p, dot)
+    half, width, peak = (p.tile - p.face_gap) / 2, shape(p)[1], top(p)
+    layers = max(1, math.ceil(peak / LAYER - 1e-9))
+    middle = np.minimum((np.arange(layers) + 0.5) * LAYER, peak)
+    reach = vhalf(p, middle)  # from the tip line to each side of the ridge, in the middle of each layer
+    count = math.ceil(half * math.sqrt(2) / width) + 1  # tips either side of the middle one
+    length = half * math.sqrt(2)
+    along = (np.arange(math.ceil(2 * length / dot)) + 0.5) * dot - length
+    sides = np.array([-1, 1])
+    across = np.arange(-count, count + 1)[:, None, None] * width + sides[None, :, None] * reach[None, None, :]  # tips x sides x layers
+    shared = reach < narrowest  # layers where a ridge is too thin for two colours
+    shortest = max(1, math.ceil(round(narrowest / dot, 6)))
+    plan = (np.arange(n) + 0.5) * (2 * half / n) - half
+
+    def tile(k):
+        r, c = divmod(k, p.cols)
+        cos, sin = vaxes(r, c)
+        X, Y = across[..., None], along
+        x, y = X * cos - Y * sin, X * sin + Y * cos  # tips x sides x layers x along, in the tile's frame
+        inside = (np.abs(x) <= half) & (np.abs(y) <= half)
+        z = np.broadcast_to(p.plate + middle[None, None, :, None], x.shape)
+        for_a = np.broadcast_to((sides * sign(r, c) > 0)[None, :, None, None], x.shape)
+        made = np.zeros(x.shape, np.uint8)
+        truth = np.zeros((*x.shape, 3), np.float32)
+        for degrees, view, which in ((0, 0, for_a & inside), (90, 1, ~for_a & inside)):
+            px, py, turn = pose(r, c, degrees, p)
+            t = math.radians(turn)
+            spots = np.column_stack([x[which] * math.cos(t) - y[which] * math.sin(t) + px,
+                                     x[which] * math.sin(t) + y[which] * math.cos(t) + py, z[which]])
+            uv = seen_at(spots, p)
+            h, w = labels[view].shape
+            i = np.clip(((1 - uv[:, 1]) * h).astype(int), 0, h - 1)
+            j = np.clip((uv[:, 0] * w).astype(int), 0, w - 1)
+            made[which], truth[which] = labels[view][i, j], seen[view][i, j]
+        first = made.copy()
+        low, high = made[:, 0][:, shared], made[:, 1][:, shared]  # the two sides where the ridge is too thin for both
+        both = np.where(darker[low] <= darker[high], low, high)
+        made[:, 0][:, shared] = both
+        made[:, 1][:, shared] = both
+        made = _clean_runs(made.reshape(-1, len(along)), inside.reshape(-1, len(along)), shortest).reshape(made.shape)
+        # The tile's top from above: each dot shows the strip of the layer its ridge face is in, at its place along it
+        px_, py_ = np.meshgrid(plan, plan[::-1])
+        PX, PY = px_ * cos + py_ * sin, -px_ * sin + py_ * cos
+        tip = np.round(PX / width)
+        off = PX - tip * width
+        layer = np.clip(np.floor(vheight(p, off) / LAYER + 1e-9).astype(int), 0, layers - 1)
+        at = np.clip(np.floor((PY + length) / dot).astype(int), 0, len(along) - 1)
+        face = made[(tip + count).astype(int), (off > 0).astype(int), layer, at]
+        tops = np.broadcast_to(shared[None, None, :, None], x.shape)
+        return (face, np.linalg.norm(truth - inks[made], axis=-1)[inside], np.linalg.norm(truth - inks[first], axis=-1)[inside],
+                (made != first)[inside], made[inside], tops[inside])
+
+    with ThreadPoolExecutor(THREADS) as pool:
+        done = list(pool.map(tile, range(p.rows * p.cols)))
+    faces = np.stack([d[0] for d in done]).reshape(p.rows, p.cols, n, n)
+    error, plain, changed, made, tops = (np.concatenate([d[k] for d in done]) for k in range(1, 6))
+    return OnRidges(faces, palette.astype(np.uint8), 2 * half / n, gap, float(error.mean()), float(plain.mean()),
+                    float(changed.mean()), np.bincount(made.astype(np.intp), minlength=len(palette)) / len(made), float(tops.mean()))
+
+
+def _clean_runs(labels, inside, shortest):
+    """Along each row, every run of one colour shorter than `shortest` dots takes the colour of the nearer run that is
+    long enough. Dots outside the tile are left as they are and end the runs beside them."""
+    labels = labels.copy()
+    cols = np.arange(labels.shape[1])
+    rows = np.arange(labels.shape[0])[:, None]
+    far = labels.shape[1] * 2
+    for _ in range(4):
+        v = np.where(inside, labels.astype(np.int16), -1)
+        change = np.ones(v.shape, bool)
+        change[:, 1:] = v[:, 1:] != v[:, :-1]
+        run = np.cumsum(change.ravel()).reshape(v.shape) - 1
+        short = (np.bincount(run.ravel())[run] < shortest) & inside
+        if not short.any():
+            break
+        known = inside & ~short
+        left = np.maximum.accumulate(np.where(known, cols, -1), axis=1)
+        right = np.minimum.accumulate(np.where(known, cols, far)[:, ::-1], axis=1)[:, ::-1]
+        use_left = (left >= 0) & ((right >= far) | (cols - left <= right - cols)) & short
+        use_right = (right < far) & ~use_left & short
+        new = labels.copy()
+        new[use_left] = labels[rows, np.maximum(left, 0)][use_left]
+        new[use_right] = labels[rows, np.minimum(right, labels.shape[1] - 1)][use_right]
+        if (new == labels).all():
+            break
+        labels = new
+    return labels
 
 
 def cut_faces(sheet, p, n):
@@ -220,14 +363,19 @@ def pick(points, weight, options, count):
     return sorted(some)
 
 
-def best_common(sheet, p, count, dot=0.1, options=COMMON):
+def best_common(sheet, p, count, dot=0.1, options=COMMON, walls=None):
     """The `count` common filaments (name, hex code) that show the sheet best, in the order of the list. Filament isn't
-    sold in every colour the picture has, so these are the ones to load into the printer."""
+    sold in every colour the picture has, so these are the ones to load into the printer. On V-ridges, `walls` is
+    picture B, and the filaments suit both pictures."""
     if not FEWEST <= count <= MOST:
         raise ValueError(f"Choose {FEWEST} to {MOST} filament colours.")
-    if sheet.width * p.rows != sheet.height * p.cols:
-        raise ValueError(f"This picture doesn't divide into {p.rows} x {p.cols} square tiles.")
-    faces = cut_faces(sheet, p, dots(p, dot)[0]).reshape(-1, 3)
+    for one in (sheet, walls or sheet):
+        if one.width * p.rows != one.height * p.cols:
+            raise ValueError(f"This picture doesn't divide into {p.rows} x {p.cols} square tiles.")
+    if walls is None:
+        faces = cut_faces(sheet, p, dots(p, dot)[0]).reshape(-1, 3)
+    else:
+        faces = np.concatenate([np.asarray(one.convert("RGB"), np.float32).reshape(-1, 3) for one in (sheet, walls)])
     points, weight = gather(faces, lab(faces / 255).astype(np.float32))
     return [options[k] for k in pick(points, weight, lab(from_hex([code for _, code in options]) / 255), count)]
 

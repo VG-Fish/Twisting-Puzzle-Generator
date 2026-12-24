@@ -262,6 +262,8 @@ def main(argv=None):
             raise SystemExit("No picture has been chosen. Use --candidate.") from None
     folder = project / "candidates" / str(seed)
     then = load(folder / "config.json")
+    if then.picture.ridges == "v":
+        raise SystemExit(filament.NO_RIDGE_FILES)
     if then.picture.ridged or then.picture.inked or then.picture.lidded:
         raise SystemExit(filament.FLAT_ONLY["ridges" if then.picture.ridged else "inks" if then.picture.inked else "lid"])
     f = replace(now.filament, **{k: v for k, v in (("colours", args.colours), ("filaments", args.filaments)) if v is not None})

@@ -83,6 +83,40 @@ def build_vridges(r, c, p):
     return (field ^ square).translate([0, 0, p.plate])
 
 
+def vaxes(r, c):
+    """The way a tile's V-ridges run, as (cos, sin) of their turn: in the tile's frame a point (x, y) is
+    X = x cos + y sin across the ridges and Y = -x sin + y cos along them, with a tip wherever X is a whole number of
+    ridge widths."""
+    t = math.radians(-45 * sign(r, c))
+    return math.cos(t), math.sin(t)
+
+
+def vheight(p, d):
+    """How high a V-ridge stands above the face plate at d mm (in plan) from its tip line, as build_vridges makes it."""
+    _, width, height, _ = shape(p)
+    d = np.abs(d)
+    face = height * (1 - 2 * d / width)
+    radius = p.ridge_tip / 2
+    if not radius:
+        return face
+    arc = top(p) - radius + np.sqrt(np.maximum(radius * radius - d * d, 0))
+    return np.where(d < radius * math.sin(math.atan2(2 * height, width)), arc, face)
+
+
+def vhalf(p, z):
+    """How far from its tip line, in plan, a V-ridge's face is at z mm above the face plate: half the ridge's width
+    at that height. The inverse of vheight."""
+    _, width, height, _ = shape(p)
+    z = np.asarray(z, float)
+    face = np.maximum(width / 2 * (1 - z / height), 0)
+    radius = p.ridge_tip / 2
+    if not radius:
+        return face
+    middle, slope = top(p) - radius, math.atan2(2 * height, width)
+    arc = np.sqrt(np.maximum(radius * radius - (z - middle) ** 2, 0)) * (z <= top(p))
+    return np.where(z > middle + radius * math.cos(slope), arc, face)
+
+
 SHAPES = {"saw": build_ridges, "v": build_vridges}
 
 

@@ -175,10 +175,11 @@ def test_a_list_of_filaments_waits_while_filament_colours_are_off():
 
 @pytest.mark.parametrize("picture, said", [
     (replace(TWO, own="ridges"), "flat tiles"), (replace(TWO, own="inks"), "printed inks"), (replace(TWO, lid="frame"), "No lid")])
-def test_filament_colours_are_only_for_flat_tiles_without_a_lid(picture, said):
+def test_filament_colours_are_only_for_flat_tiles_and_v_ridges_without_a_lid(picture, said):
     config = Config(Puzzle(rows=4, cols=4), picture, filament=Filament(colours=2))
     assert next(names for message, names in config.checks() if said in message)[0] == "filament.colours"
     assert not any(said in problem for problem in replace(config, filament=Filament()).problems())
+    assert Config(Puzzle(rows=4, cols=4), replace(TWO, own="vridges"), filament=Filament(colours=2)).problems() == []
 
 
 def test_the_sheet_must_not_be_too_many_dots_across_or_too_thin():

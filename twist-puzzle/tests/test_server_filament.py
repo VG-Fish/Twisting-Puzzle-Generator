@@ -1,4 +1,5 @@
 """Filament colours in the app: the 3D view, the paper proof and the print files."""
+import json
 from typing import Any
 
 import numpy as np
@@ -65,9 +66,8 @@ def test_bad_filament_settings_are_refused_with_a_reason(web, change, said):
     assert any(said in one["message"] and any(name.startswith("filament.") for name in one["settings"]) for one in found)
 
 
-@pytest.mark.parametrize("picture, said", [(dict(own="ridges"), "saw-blade"), (dict(own="vridges"), "V-ridges"), (dict(own="inks"), "two inks"),
-                                           (dict(lid="frame"), "has a lid")])
-def test_candidates_that_are_not_flat_tiles_without_a_lid_are_refused(web, project, picture, said):
+@pytest.mark.parametrize("picture, said", [(dict(own="ridges"), "saw-blade"), (dict(own="inks"), "two inks"), (dict(lid="frame"), "has a lid")])
+def test_candidates_that_are_not_flat_tiles_or_v_ridges_without_a_lid_are_refused(web, project, picture, said):
     folder = add_candidate(project, 8, Config(picture=Picture(**TWO, **picture)), size=(256, 256))
     for view in "ab":
         Image.new("RGBA", (256, 256), "red").save(folder / f"lid-{view}.png")
@@ -80,6 +80,40 @@ def test_saw_blade_settings_and_filament_colours_do_not_go_together(web):
     config = with_filament(settings(**TWO, own="ridges"), colours=2)
     found = web.post("/api/check", json={"config": config}).json()["problems"]
     assert [one["settings"] for one in found if "flat tiles" in one["message"]] == [["filament.colours", "picture.own"]]
+
+
+@pytest.fixture
+def ridged(project):
+    """A V-ridged candidate with a busy picture for each view."""
+    folder = add_candidate(project, 8, Config(picture=Picture(**TWO, own="vridges")))
+    busy().save(folder / "a.png")
+    busy(seed=11).save(folder / "b.png")
+    return folder
+
+
+def test_v_ridges_show_both_pictures_as_they_would_print(web, ridged):
+    config = with_filament(settings(**TWO, own="vridges"), colours=2, filaments="#000000 #ffffff", dot=0.2)
+    assert not [one for one in web.post("/api/check", json={"config": config}).json()["problems"] if "flat tiles" in one["message"]]
+    answer = model(web, config, candidate=8)
+    told = extras(answer)
+    assert told["ridges"]["shape"] == "v" and told["filament"]["ridged"] is True
+    assert told["filament"]["colours"] == ["#000000", "#ffffff"] and 0 < told["filament"]["tops"] < 0.5
+    want = filament.reduce_ridged(busy(), busy(seed=11), Puzzle(), 2, ["#000000", "#ffffff"], dot=0.2)
+    assert told["filament"] == {**want.report()}
+    for name in ("face", "steep_face"):  # both kinds of face show the printed tops, where they stand
+        assert np.array_equal(colours(answer, name), np.asarray(want.picture()).astype(int))
+    tree = json.loads(answer.content[20:20 + int.from_bytes(answer.content[12:16], "little")])
+    assert len(tree["images"]) == 1
+
+
+def test_v_ridges_have_no_print_files_yet_but_their_best_filaments_suit_both_pictures(web, ridged):
+    config = with_filament(settings(**TWO, own="vridges"), colours=2, dot=0.2)
+    answer = web.post("/api/print", json={"config": config, "candidate": 8})
+    assert answer.status_code == 422 and answer.json()["detail"] == filament.NO_RIDGE_FILES
+    best = web.post("/api/filaments/best", json={"config": config, "candidate": 8, "count": 3})
+    assert best.status_code == 200, best.text
+    want = filament.best_common(busy(), Puzzle(), 3, 0.2, walls=busy(seed=11))
+    assert [(one["name"], one["code"]) for one in best.json()["filaments"]] == want
 
 
 def test_the_paper_proof_is_in_filament_colours_too(web, painting):

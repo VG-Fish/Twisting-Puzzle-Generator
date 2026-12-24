@@ -5,7 +5,7 @@ What was tried, what happened and what was decided. Newest first.
 **How sure is it?** Each entry is marked **Built** (in the app, with tests), **Simulated** (worked out on the computer only) or
 **Read about** (someone else's work). Nothing has been printed yet, so nothing here is proven on a real puzzle.
 
-## Where things stand (19 December 2026)
+## Where things stand (24 December 2026)
 
 | Part | State |
 | --- | --- |
@@ -20,7 +20,7 @@ What was tried, what happened and what was decided. Newest first.
 | Two inks and a blue lamp | **Built** in the 3D viewer, off by default. Flat tiles and no cover, but the pictures lose their own colours |
 | Film cover that slides after the turn | Simulated only. The strongest result so far. Print-at-home test pages are ready, not printed |
 | Both pictures invented for the twist, with DeepFloyd IF | Simulated. Flat tiles and nothing else. 12 sheets in the 3D viewer, and the best 7 enlarged to print size. Research-licence only |
-| Filament colours: the picture in 2 to 8 colours of plastic, with print files | Built, flat tiles only. Not tried in a slicer or printed. A **Black and white** button sets two filaments in one click: good for bold pictures, poor for paintings (19 December) |
+| Filament colours: the picture in 2 to 8 colours of plastic, with print files | Built for flat tiles, with print files; not tried in a slicer or printed. A **Black and white** button sets two filaments in one click: good for bold pictures, poor for paintings (19 December). **V-ridges in filament are shown in the viewer as they would print** (24 December), with no print files yet: the ridge tops are too thin for two colours, so 1–5% of the other picture shows with 5 rounded ridges and one-line colour patches (2–10% with two-line ones), against about 1% before |
 | Full set of print files (Stage 5), character training (Stage 6) | Not started |
 
 **No printing for now** (decided 16 December). New ideas should work on screen, in the 3D viewer. The printing questions below wait.
@@ -34,11 +34,64 @@ What was tried, what happened and what was decided. Newest first.
 - How sharp can a colour print service make the V-ridge tips, and does the colour change within 0.1 mm of the top?
 - Do the two test caps print sharply enough, and can the folded strips reach the bottoms of the grooves?
 - How do they compare with the sliding film on paper? Film works from straight above but is a loose part.
-- Will a colour printer accept the ridge profile and keep the two colours separate at each tip?
+- Will a colour printer accept the ridge profile and keep the two colours separate at each tip? In simulation a filament printer can't, near the tip: 4–26% of the ridges' faces must share one colour (24 December). Whether a slicer keeps one-line colour patches on a thin ridge decides how much.
 - An eight-picture batch has not yet run to the end; the one tried was stopped with five finished.
 - The app uses picture no. 9, but no. 7 was the one approved.
 - No licence has been chosen for the code.
 - How much would the enlarger's grain and the faint tile-edge lines show on an invented sheet printed at full size?
+
+## 24 December: V-ridges in black and white filament (Built in the viewer; Simulated in room light)
+
+**Question.** Can a home printer that changes filament print V-ridges in black and white? Would the pictures still read
+in an ordinary room? Bold black-and-white shapes are about 100 apart in lightness, against at most 29 for the ridges'
+checkerboard in room light, so they might stand up to it.
+
+**The catch: ridged tiles print standing up.** Every layer cuts across every ridge. Near the tip, a layer's ridge is too
+thin for its A side and its B side to be two colour patches. There both sides take one colour, and both views see it.
+With two-line patches (0.8 mm) that is the top 26% of 8 sharp ridges' faces, or 13% with one-line patches (0.4 mm).
+With 5 rounded ridges it is 13% or 4%.
+
+**Built.** V-ridge candidates can now be shown in filament colours:
+- **Strips.** Each tile is worked out as strips along each side of each ridge, one per 0.2 mm layer (`core.filament.reduce_ridged`).
+- **Colours.** Each strip takes its picture's colour as the seat sees it. Where the ridge is too thin for two colours,
+  both sides take the darker one. Runs too short to print take the nearer colour along the ridge.
+- **Viewer.** It lays the result on the ridges as a picture from straight above, so the twist carries it with the tiles.
+  The filament note gives the share of shared tops and suggests a 0.4 mm narrowest patch.
+- **Still refused.** Print files for V-ridges, and filament colours on saw-blade tiles, lids and two-ink tiles.
+- **Best colours.** **Find the best colours** now suits both pictures.
+- **Tests.** The ridge profile is checked against the solid, along with the split at the tips, each side's picture as
+  the seat sees it, the run clean-up, and the server and page in a real browser.
+
+**Simulated, from the seat at 45°** (`research/vfilament/`). The wrong picture, view A / view B, on 5 ridges with 0.8 mm
+tips, the shape recommended for printing:
+
+| Pair | Before (split exactly at the tips) | Printed, 0.4 mm narrowest | Printed, 0.8 mm |
+| --- | --- | --- | --- |
+| zebra / study | 0.9 / 1.0% | 4.5 / 2.8% | 9.8 / 6.8% |
+| sunflower / yin-yang | 0.9 / 1.0% | 4.5 / 1.5% | 9.6 / 3.2% |
+| cat / spaceman | 0.3 / 0.3% | 0.8 / 1.1% | 1.7 / 2.3% |
+| owl / eagle | 0.9 / 1.1% | 3.5 / 3.1% | 7.7 / 6.8% |
+| Vermeer pair | 0.5 / 0.5% | 2.7 / 1.4% | 5.2 / 2.9% |
+
+- **8 sharp ridges, the default, are worse:** 1.4–7.9% at 0.4 mm and 3–16% at 0.8 mm.
+- **It looks like** thin dark lines along the ridges, making diamonds in the white parts of each view in the shapes
+  of the other picture's black parts. With 8 sharp ridges at 0.8 mm the yin-yang can be traced in the sunflower's
+  petals. Pairs with large plain areas, like cat / spaceman, suffer least.
+- **Giving the tops the lighter colour** moves the wrong picture from one view to the other without making less of it.
+- **In room light the shapes stay readable in every room tried.** The ridges' light and shade is as strong as the
+  picture where the light is low or to the side. With a window on the left, whites are L* 40 on half the tiles and
+  77 on the rest, and deep in the grooves white is as dark as black at the tips. Only a lamp behind you, above your
+  eyes, leaves it clean. Black and white helps against the checkerboard, but not enough to drop that condition.
+
+**Checks.** The study's ridge shape agrees with the meshes on 99.4–99.97% of pixels. Its share of rays landing on the
+other view's side matches 18 December (1.9–2.1% with 5 rounded ridges, 3.8% with 8). Black and white is assumed to be
+80% and 5% reflectance. The full test suite passes.
+
+**Not done:** print files, which would be thin colour skins under each face; trying a real slicer on a thin ridge in two
+colours; counting the shared tops in the viewing angle's share of the wrong picture.
+
+Report, sheets, app pictures and script: `twist-puzzle/projects/default/research/vfilament/`, on this Mac only, and on
+the Experiments page under "Printing in filament colours".
 
 ## 19 December: black and white filament (Built, judged on screen)
 

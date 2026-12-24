@@ -204,7 +204,7 @@ class Config:
             out.append(("A lid needs at least 3 rows and 3 columns.", ("picture.lid",)))
         f, p = self.filament, self.puzzle
         if f.on:
-            for kind, reason in (("ridges", self.picture.ridged), ("inks", self.picture.inked), ("lid", self.picture.lidded)):
+            for kind, reason in (("ridges", self.picture.ridges == "saw"), ("inks", self.picture.inked), ("lid", self.picture.lidded)):
                 if reason:
                     out.append((filament.FLAT_ONLY[kind], ("filament.colours", "picture.lid" if kind == "lid" else "picture.own")))
             across = max(p.rows, p.cols) * p.tile

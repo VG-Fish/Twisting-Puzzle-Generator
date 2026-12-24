@@ -97,3 +97,20 @@ test("black and white is one click, and shows on the puzzle", async () => {
   assert.deepEqual(swatches.map((one) => one.replace(/ \d+%$/, "")), ["Black", "White"]);
   assert.deepEqual(page.errors, []);
 });
+
+test("V-ridges show both pictures as they would print, with no print files yet", async () => {
+  await page.run("window.old = viewer.model; 0");
+  await page.click('[data-seed="8"]');
+  await page.until("viewer.model !== window.old && viewer.model.userData.filament?.ridged === true", "no. 8 in black and white", 60);
+  assert.deepEqual(await page.run("viewer.model.userData.filament.colours"), ["#000000", "#ffffff"]);
+  const tops = await page.run("viewer.model.userData.filament.tops");
+  assert.ok(tops > 0.01 && tops < 0.5, `share of the ridges' faces on shared tops: ${tops}`);
+  assert.match(await text("filament-note"), /too thin for two colours side by side/);
+  assert.match(await text("filament-note"), /Print files for V-ridges in filament aren't made yet\.$/);
+  assert.equal(await page.run("document.getElementById('print').disabled"), true);
+  await page.click("#show-b");
+  await turned(90);
+  await page.click("#show-a");
+  await turned(0);
+  assert.deepEqual(page.errors, []);
+});

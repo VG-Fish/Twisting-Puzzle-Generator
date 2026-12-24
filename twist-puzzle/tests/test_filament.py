@@ -6,9 +6,10 @@ import pytest
 from PIL import Image
 from scipy import ndimage
 
-from core import filament
+from core import filament, ridges
 from core.params import Puzzle
-from core.twist import twist
+from core.twist import pose, sign, twist
+from export.print3d import to_mesh
 
 SMALL = Puzzle(rows=2, cols=3, tile=20.0)
 
@@ -260,3 +261,98 @@ def test_the_quick_search_finds_the_best_filaments_or_very_nearly(monkeypatch, c
 
         best = min(combinations(range(len(options)), count), key=cost)
         assert cost(filament.pick(points, weight, options, count)) <= 1.01 * cost(best)
+
+
+# ---- V-ridges
+
+V = [Puzzle(rows=2, cols=2, tile=20.0), Puzzle(rows=2, cols=2, tile=20.0, ridge_tip=0.8),
+     Puzzle(rows=2, cols=2, tile=30.0, ridge_width=10.0, ridge_tip=0.8)]
+
+
+def ridge_dots(p, done, r, c):
+    """For every dot of a tile's printed top: across from the nearest tip, height above the plate, the middle of its
+    layer, and whether it is on the side that carries A."""
+    n = done.faces.shape[2]
+    half = (p.tile - p.face_gap) / 2
+    plan = (np.arange(n) + 0.5) * (2 * half / n) - half
+    x, y = np.meshgrid(plan, plan[::-1])
+    cos, sin = ridges.vaxes(r, c)
+    across = x * cos + y * sin
+    width = ridges.shape(p).width
+    off = across - np.round(across / width) * width
+    z = ridges.vheight(p, off)
+    middle = np.minimum((np.floor(z / filament.LAYER + 1e-9) + 0.5) * filament.LAYER, ridges.top(p))
+    inside = (np.abs(x) < half - 1.0) & (np.abs(y) < half - 1.0)  # away from the edges, where short runs are cleaned
+    return x, y, off, z, middle, sign(r, c) * off > 0, inside
+
+
+@pytest.mark.parametrize("p", V)
+def test_the_v_ridge_profile_matches_the_solid(p):
+    width = ridges.shape(p).width
+    d = np.linspace(0, width / 2, 300)
+    assert np.allclose(ridges.vhalf(p, ridges.vheight(p, d)), d, atol=1e-9)
+    for r, c in ((0, 0), (0, 1)):
+        mesh = to_mesh(ridges.build_vridges(r, c, p))
+        up = mesh.face_normals[:, 2] > 0.05  # the faces and tips, not the ends cut off at the tile's edges
+        cos, sin = ridges.vaxes(r, c)
+        # Corners lie on the profile. A rounded tip is 8 straight pieces, so between them it sags up to 0.011 mm below
+        for spots, close in ((mesh.vertices[mesh.vertices[:, 2] >= p.plate], 1e-5), (mesh.triangles_center[up], 0.015)):
+            across = spots[:, 0] * cos + spots[:, 1] * sin
+            off = across - np.round(across / width) * width
+            assert len(spots) >= 10
+            assert np.allclose(spots[:, 2] - p.plate, ridges.vheight(p, off), atol=close)
+
+
+@pytest.mark.parametrize("p", V)
+def test_v_ridges_split_their_colours_at_the_tips_where_they_are_wide_enough_for_two(p):
+    a, b = Image.new("RGB", (64, 64), "black"), Image.new("RGB", (64, 64), "white")
+    done = filament.reduce_ridged(a, b, p, 2, ["#ffffff", "#000000"], narrowest=0.8, dot=0.1)
+    assert done.palette.tolist() == [[255, 255, 255], [0, 0, 0]]  # your own filaments, in your order
+    for r, c in ((0, 0), (0, 1), (1, 0), (1, 1)):
+        *_, middle, on_a, inside = ridge_dots(p, done, r, c)
+        thin = ridges.vhalf(p, middle) < 0.8
+        want = np.where(thin | on_a, 1, 0)  # black on A's side and on the tops, which take the darker colour
+        assert (done.faces[r, c] == want)[inside].mean() > 0.999
+    thinner = filament.reduce_ridged(a, b, p, 2, ["#ffffff", "#000000"], narrowest=0.4, dot=0.1)
+    assert 0.02 < thinner.tops < done.tops < 0.5
+    assert done.report()["ridged"] is True and done.report()["tops"] == round(done.tops, 4)
+    assert done.picture().size == (p.cols * round(p.tile / 0.1), p.rows * round(p.tile / 0.1))
+
+
+def test_each_side_of_a_v_ridge_takes_its_own_picture_where_the_seat_sees_it():
+    p = Puzzle(rows=2, cols=2, tile=30.0, ridge_width=10.0, ridge_tip=0.8)
+    a = np.zeros((96, 96, 3), np.uint8)
+    a[:, 48:] = 255  # A: black on the left, white on the right
+    b = np.zeros((96, 96, 3), np.uint8)
+    b[:48] = 255     # B: white above, black below
+    done = filament.reduce_ridged(Image.fromarray(a), Image.fromarray(b), p, 2, ["#000000", "#ffffff"], narrowest=0.4, dot=0.1)
+    for r, c in ((0, 0), (0, 1), (1, 0), (1, 1)):
+        x, y, _, _, middle, on_a, inside = ridge_dots(p, done, r, c)
+        wide = inside & (ridges.vhalf(p, middle) >= 0.4)
+        for degrees, picture, side in ((0, a, on_a), (90, b, ~on_a)):
+            px, py, turn = pose(r, c, degrees, p)
+            t = np.radians(turn)
+            spots = np.column_stack([(x * np.cos(t) - y * np.sin(t) + px)[wide & side], (x * np.sin(t) + y * np.cos(t) + py)[wide & side],
+                                     p.plate + middle[wide & side]])
+            uv = ridges.seen_at(spots, p)
+            row = np.clip(((1 - uv[:, 1]) * 96).astype(int), 0, 95)
+            col = np.clip((uv[:, 0] * 96).astype(int), 0, 95)
+            assert (done.faces[r, c][wide & side] == (picture[row, col, 0] > 127)).mean() > 0.98
+
+
+def test_runs_too_short_to_print_take_the_nearer_colour_along_the_ridge():
+    labels = np.array([[0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 2, 2, 2, 2, 1, 1, 0, 0, 0, 0, 0]])
+    inside = np.ones(labels.shape, bool)
+    cleaned = filament._clean_runs(labels, inside, 4)
+    assert cleaned.tolist() == [[0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0]]
+    inside[0, :2] = False  # outside the tile: kept as it is, and it ends the run beside it
+    edge = filament._clean_runs(labels, inside, 3)
+    assert edge[0, :2].tolist() == [0, 0] and edge[0, 2:4].tolist() == [0, 0] and edge[0, 4] == 0
+
+
+def test_the_best_common_filaments_for_v_ridges_suit_both_pictures():
+    p = Puzzle()
+    named = dict(filament.COMMON)
+    a, b = (Image.new("RGB", (200, 200), named[name]) for name in ("Black", "Yellow"))
+    assert filament.best_common(a, p, 2, walls=b) == [("Black", "#000000"), ("Yellow", "#f4ee2a")]
+    assert ("Black", "#000000") in filament.best_common(a, p, 2) and ("Yellow", "#f4ee2a") not in filament.best_common(a, p, 2)

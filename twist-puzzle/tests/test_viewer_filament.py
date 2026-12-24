@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from core import filament
-from core.config import Config, save
+from core.config import Config, Picture, save
 from core.params import Puzzle
 from core.twist import twist
 from tests.test_viewer import add_candidate, busy_picture, compare, pytestmark, use_page  # noqa: F401
@@ -14,6 +14,8 @@ def shown(tmp_path_factory):
     project, out = tmp_path_factory.mktemp("filament"), tmp_path_factory.mktemp("filament-pictures")
     save(Config(), project / "config.json")
     add_candidate(project, 7)
+    two = Picture(image_a="0123456789abcdef.png", image_b="fedcba9876543210.png", own="vridges")
+    add_candidate(project, 8, config=Config(picture=two))  # V-ridges, with a busy picture for each view
     return use_page("filament.browser.js", project, OUT=str(out)), out
 
 

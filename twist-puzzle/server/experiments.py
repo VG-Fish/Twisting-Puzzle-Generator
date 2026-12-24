@@ -29,6 +29,7 @@ TOPICS = {
     "mechanisms": "Moving parts driven by the twist",
     "roomlight": "Ridged tiles in room light",
     "blackwhite": "Printing in filament colours",
+    "vfilament": "Printing in filament colours",
 }
 OTHER = "Other reports"
 

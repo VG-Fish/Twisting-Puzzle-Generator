@@ -29,7 +29,7 @@ PIN = PBRMaterial(name="pin", baseColorFactor=[196, 146, 58, 255], metallicFacto
 EDGE = 6.0  # mm; the longest edge of a ridge's triangles. The picture is placed at their corners only, and bends with the perspective between them
 
 
-def puzzle_glb(p, picture, layers=False, lid=None, walls=None, ridges="saw", lamp=False, filament=None):
+def puzzle_glb(p, picture, layers=False, lid=None, walls=None, ridges="saw", lamp=False, filament=None, printed=None):
     """The closed sheet showing character A, as the bytes of a .glb file.
 
     Each tile is a group called tile_<row>_<column>, placed by `pose`. Its pins are inside the
@@ -39,15 +39,21 @@ def puzzle_glb(p, picture, layers=False, lid=None, walls=None, ridges="saw", lam
     the faces for view A and `walls` on those for view B. Both are placed so that they look right from the seat in
     core/ridges.py. With lamp=True the picture is in the two inks of
     core/inks.py, and the viewer is told what the blue lamp makes of it. Given the report of a picture in filament
-    colours (core/filament.py), the viewer is told which colours it has and how faithful it is.
+    colours (core/filament.py), the viewer is told which colours it has and how faithful it is. Given `printed`, the
+    ridged tiles' tops seen from straight above in the colours they are printed in (core.filament.OnRidges.picture),
+    every ridge face shows it where it stands, in place of the pictures seen from the seat.
     """
     if p.problems():
         raise ValueError(" ".join(p.problems()))
     for one in (picture, walls or picture):
         if one.width * p.rows != one.height * p.cols:
             raise ValueError(f"This picture doesn't divide into {p.rows} x {p.cols} square tiles.")
+    if printed is not None and printed.width * p.rows != printed.height * p.cols:
+        raise ValueError(f"The printed tops don't divide into {p.rows} x {p.cols} square tiles.")
     paint, other = (PBRMaterial(name=name, baseColorTexture=one.convert("RGB"), metallicFactor=0.0, roughnessFactor=1.0)
                     for name, one in (("picture", picture), ("picture on the walls", walls or picture)))
+    tops = None if printed is None else PBRMaterial(name="printed tops", baseColorTexture=printed.convert("RGB"), metallicFactor=0.0,
+                                                    roughnessFactor=1.0)
     scene = trimesh.Scene()
     scene.metadata["puzzle"] = asdict(p)
     if walls:
@@ -72,10 +78,13 @@ def puzzle_glb(p, picture, layers=False, lid=None, walls=None, ridges="saw", lam
             for name in parts:
                 scene.graph.update(frame_to=f"{tile}_{name}", frame_from=tile, matrix=np.eye(4),
                                    geometry=f"{name}_{kind[0]}{kind[1]}")
-            x, y = face.vertices[:, 0] / p.tile + 0.5, face.vertices[:, 1] / p.tile + 0.5
-            uv = np.column_stack([(c + x) / p.cols, (p.rows - 1 - r + y) / p.rows])
-            painted = {"face": (face, uv, paint)}
-            if walls:
+            def above(mesh, r=r, c=c):  # where each corner is on a picture of the tiles seen from straight above
+                x, y = mesh.vertices[:, 0] / p.tile + 0.5, mesh.vertices[:, 1] / p.tile + 0.5
+                return np.column_stack([(c + x) / p.cols, (p.rows - 1 - r + y) / p.rows])
+            painted = {"face": (face, above(face), paint)}
+            if walls and tops is not None:
+                painted = {"face": (face, above(face), tops), "steep_face": (steep, above(steep), tops)}
+            elif walls:
                 painted = {"face": (face, seen_at(_in_place(face, r, c, 0, p), p), paint),
                            "steep_face": (steep, seen_at(_in_place(steep, r, c, 90, p), p), other)}
             for name, (mesh, uv, material) in painted.items():
