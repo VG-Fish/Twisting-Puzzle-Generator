@@ -5,13 +5,15 @@ tile turns 90°, and character A becomes character B. The full design is in
 `../Twist puzzle app build spec.md`.
 
 **Built so far:** the geometry and the hinge test print (build steps 1 and 2), the viewer (step 3), the picture
-generator (step 4), and batches, scoring, picking and the paper proof (steps 5 and 6). The hinge test hasn't been
-printed yet.
+generator (step 4), and batches, scoring, picking and the paper proof (steps 5 and 6). Since then: your own pictures,
+saw-blade and diagonal V-ridge tile tops, two inks with a blue lamp, a lid, and print files in filament colours for flat
+tiles and V-ridges. **Nothing has been printed yet**, and no print file has been opened in a slicer. `../JOURNAL.md` says
+what was tried and decided, newest first.
 
 ```sh
 uv run python -m export.print3d hinge-test                      # writes projects/default/exports/
 uv run python -m export.print3d hinge-test --set pin_slack=0.4  # same, with a setting changed
-uv run pytest                                                   # about 8 minutes
+uv run pytest                                                   # about 19 minutes, 1035 tests
 uv run pytest --ignore tests/test_motion.py                     # skips the twist simulation
 ```
 
@@ -72,8 +74,10 @@ Prompts and settings are in `projects/default/config.json`, which the first run 
 folder in `projects/default/candidates/` with its exact settings, `preview.png` (both views, updated as it
 runs), and at the end `a.png` and `b.png`. The base model is a 4.3 GB download, kept in `~/.cache/huggingface`.
 
-The chosen picture so far is candidate 7, a diver that becomes an owl. The default settings are the ones that made
-it, with `--seed 7`. `projects/` is not in git, so the picture itself is only on this Mac.
+The first picture chosen was candidate 7, a diver that becomes an owl, and the default settings are the ones that made
+it, with `--seed 7`. The puzzle chosen to print is now candidate 944000: two of the owner's own black-and-white comic
+pictures on V-ridges, in black and white filament (see `../JOURNAL.md`, 24 December). `projects/` is not in git, so
+pictures, candidates and print files are only on this Mac. Copyrighted pictures must stay out of git.
 
 The **score** comes from CLIP, a separate model that compares pictures with words. Each view is scored on how much
 better it matches its own description than the other one, and a candidate ranks by its weaker view. It is a rough
@@ -223,6 +227,9 @@ For a printer that changes filament (an AMS or an MMU), under **Print in filamen
   may not be sold as filament.
 - **Add a common filament** adds one of 21 colours most makers sell (white, black, greys, red, blue and so on) to your
   filaments. The codes are typical ones (`filament.COMMON`); spools vary, so type your own for an exact match.
+- **Black and white** sets 2 colours, `#000000 #ffffff`, in one click. Each spot takes the nearer one, so black takes
+  everything darker than mid-grey (L\* 50). It suits bold pictures with plain shapes, and spoils paintings. To cut
+  somewhere else, make the picture pure black and white before adding it: the app then keeps your cut.
 - **Find the best colours** picks the common filaments that show the picture on show best, as many as **Filament
   colours** says (4 if it is 0, as most filament changers hold 4), and puts them in **Your filaments**
   (`POST /api/filaments/best`). It takes about a third of a second.

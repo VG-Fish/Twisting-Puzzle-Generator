@@ -21,22 +21,25 @@ What was tried, what happened and what was decided. Newest first.
 | Film cover that slides after the turn | Simulated only. The strongest result so far. Print-at-home test pages are ready, not printed |
 | Both pictures invented for the twist, with DeepFloyd IF | Simulated. Flat tiles and nothing else. 12 sheets in the 3D viewer, and the best 7 enlarged to print size. Research-licence only |
 | Filament colours: the picture in 2 to 8 colours of plastic, with print files | Built for flat tiles and **V-ridges**, with print files; not tried in a slicer or printed. A **Black and white** button sets two filaments in one click: good for bold pictures, poor for paintings (19 December). V-ridges in filament are shown in the viewer as they would print: the ridge tops are too thin for two colours, so 1–5% of the other picture shows with 5 rounded ridges and one-line colour patches (2–10% with two-line ones), against about 1% before. Their print files stand the tiles on their backs, strip by strip (24 December, later) |
-| Full set of print files (Stage 5), character training (Stage 6) | Not started |
+| **The pair to print** | Candidate 944000, the owner's own black-and-white comic pair on 5 V-ridges of 10 mm with 0.8 mm tips, in black and white filament with a 0.4 mm narrowest patch. Chosen on screen, print files made; not sliced or printed (24 December) |
+| Print files for saw-blade, lid and two-ink tiles; character training (Stage 6) | Not started |
 
-**No printing for now** (decided 16 December). New ideas should work on screen, in the 3D viewer. The printing questions below wait.
+**Printing.** On 16 December the owner decided to stay on screen. On 24 December they chose a pair to print in black and white
+filament on V-ridges (see below), so the questions about printing V-ridges in filament matter now. Other new ideas should
+still be judged on screen in the 3D viewer first.
 
 **Open questions**
 
 - Should there be a setting to move where black turns to white? Dark paintings need the cut lower than mid-grey, but not every one (19 December).
+  The pair to print needed one picture cut higher, at L\* 75, which was done before loading it (24 December).
 - Is "sit with the main light behind you, above your eyes" an acceptable condition for a ridged puzzle? Elsewhere it shows a checkerboard or stripes (19 December).
 - Which is better on screen: V-ridges in full colour from a seat at the table, or two-ink flat tiles from anywhere with a lamp?
 - Should V-ridges default to 5 ridges with 0.8 mm tips, which suit a printer, instead of 8 sharp ones?
 - How sharp can a colour print service make the V-ridge tips, and does the colour change within 0.1 mm of the top?
 - Do the two test caps print sharply enough, and can the folded strips reach the bottoms of the grooves?
 - How do they compare with the sliding film on paper? Film works from straight above but is a loose part.
-- Will a colour printer accept the ridge profile and keep the two colours separate at each tip? In simulation a filament printer can't, near the tip: 4–26% of the ridges' faces must share one colour (24 December). Whether a slicer keeps one-line colour patches on a thin ridge decides how much.
+- Will a colour printer accept the ridge profile and keep the two colours separate at each tip? In simulation a filament printer can't, near the tip: 4–26% of the ridges' faces must share one colour (24 December). Whether a slicer keeps one-line colour patches on a thin ridge decides how much. The print files for the pair to print are ready to try this.
 - An eight-picture batch has not yet run to the end; the one tried was stopped with five finished.
-- The app uses picture no. 9, but no. 7 was the one approved.
 - No licence has been chosen for the code.
 - How much would the enlarger's grain and the faint tile-edge lines show on an invented sheet printed at full size?
 
@@ -76,6 +79,22 @@ Refactoring `reduce_ridged` left its result for that pair identical, bit for bit
 **Not done.** Opening the files in a real slicer, and printing. Two open questions decide whether this works:
 - Does the slicer keep each one-line patch near the tips in its own colour?
 - How much does printing take, with a filament change in every layer of the ridges?
+
+## 24 December: the pair to print (decided by the owner, judged on screen)
+
+**Decision.** The owner will print candidate 944000 in black and white filament: their own pair of comic pictures, each one
+character's face, on V-ridges. Both scenes are dark (mean lightness about L\* 43 and 42), which matches them closely.
+
+- **Shape:** 5 ridges of 10 mm on 4 × 4 tiles of 50 mm, with tips rounded to 0.8 mm, as recommended for printing.
+- **Filament:** `#000000 #ffffff`, with a 0.4 mm narrowest patch (one line of a 0.4 mm nozzle), which leaves fewer shared tops.
+- **Picture A was cut at L\* 75 before it was loaded.** At the app's mid-grey cut (L\* 50) its line art read poorly. Making
+  black everything darker than L\* 75 made the lines bolder and the face clearer in the viewer. Picture B kept the
+  mid-grey cut, which the owner already found right. The app was not changed: a picture that is already pure black and
+  white keeps its own cut.
+- **From the print files:** 16.9 apart in CIELAB on average, 4.3% of the ridges' faces share one colour at the tips, and
+  making every patch long enough to print changed 0.9% of the faces.
+
+The pictures are copyrighted, so they, the candidate and the print files stay on this Mac, out of git (`.gitignore`).
 
 ## 24 December: V-ridges in black and white filament (Built in the viewer; Simulated in room light)
 

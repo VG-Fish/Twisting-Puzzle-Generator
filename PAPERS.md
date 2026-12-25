@@ -1,3 +1,9 @@
+# Related papers
+
+The picture generator follows Diffusion Illusions, whose Twisting Squares notebook this project started from. These are
+later papers on the same kind of illusion (Read about). `JOURNAL.md` has more, under "what others have done" and "ideas
+from the papers".
+
 | Paper                                                                                                          | Venue / year                | Main contribution                                                                                                                                                                                                        | Relationship to Diffusion Illusions                                                                                                                                                      |
 | -------------------------------------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Visual Anagrams: Generating Multi-View Optical Illusions with Diffusion Models                                 | CVPR 2024                   | Combines diffusion noise predictions across transformed views to generate images with different meanings under flips, rotations, or pixel rearrangements. Provides a theoretical analysis of compatible transformations. | Closest acknowledged follow-up: the original authors explicitly describe it as inspired by their project. Replaces image optimization with coordinated diffusion sampling. cvpr.thecvf+1 |

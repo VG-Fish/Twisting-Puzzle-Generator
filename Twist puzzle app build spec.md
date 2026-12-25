@@ -2,6 +2,11 @@
 
 Dec 15, 2026 @VGopal
 
+> **This is the original design, and the app has moved on.** See
+> [where the code differs from the spec](twist-puzzle/README.md#where-the-code-differs-from-the-spec), and
+> [JOURNAL.md](JOURNAL.md) for what was tried and decided since. Most of all: the puzzle chosen to print uses the owner's
+> own pictures on diagonal V-ridge tiles instead of generated art, printed in filament colours, with no lid.
+
 ## What to build
 
 Build a local Mac app that turns two character descriptions into a printable tile puzzle. Assembled correctly, the tiles show character A. Push the sheet from its sides and every tile turns 90°, so the same tiles show character B.
