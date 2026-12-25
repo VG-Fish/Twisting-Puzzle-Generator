@@ -47,7 +47,7 @@ test("both views are shown from a seat at the table", async () => {
 test("the viewing angle can be set, and says how clean both pictures look", async () => {
   await pick(8);
   const at = () => page.run("(({ down, aside }) => [down, aside].map((n) => Math.round(n * 10) / 10))(viewer.seat())");
-  const says = async (words) => { await pause(150); assert.match(`${await text("seat-strays")}. ${await text("seat-note")}`, words); };
+  const says = (words) => page.until(`${words}.test(["seat-strays", "seat-note"].map((id) => document.getElementById(id).textContent).join(". "))`, `the note to say ${words}`);
   const shows = () => page.run("[...document.querySelectorAll('#seat input')].map((one) => Number(one.value))");
   assert.equal(await page.run("document.getElementById('seat').hidden"), false);
   await says(/2% in A, 1% in B. Both pictures look clean/);
@@ -65,12 +65,12 @@ test("the viewing angle can be set, and says how clean both pictures look", asyn
   assert.equal((await at())[0], 90);
   await page.type("seat-down", 40);
   assert.deepEqual(await at(), [40, -30], "looking straight down doesn't forget the side");
-  assert.equal(await text("seat-aside-is"), "30° left");
+  await page.until("document.getElementById('seat-aside-is').textContent === '30° left'", "the side to be shown again");
 
   await page.type("seat-aside", 0);
   await page.drag(400, 400, 60, 30);
+  await page.until("viewer.seat().aside < -1", "the puzzle to turn");
   await pause(150);
-  assert.ok((await at())[1] < -1, "it turned");
   assert.deepEqual(await shows(), (await at()).map(Math.round), "the sliders follow when the puzzle is dragged");
   await page.click("#side");
   await page.until("!viewer.glide && document.getElementById('seat-note').textContent === 'You are looking at the back.'");
