@@ -93,17 +93,20 @@ def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=
                warm: bool = False) -> FastAPI:
     """`warm` builds the usual shapes at startup. Turn it on only where the clearance proof is quick."""
     sessions: dict[str, tuple[float, int, TemporaryDirectory]] = {}
-    # Slow geometry must not hold up visitors who are making a puzzle, so each has a worker.
-    drawing, shaping = asyncio.Semaphore(1), asyncio.Semaphore(1)
+    # Print files take longest, then geometry. Neither may hold up visitors who are making a puzzle.
+    drawing, shaping, exporting = (asyncio.Semaphore(size) for size in (min(4, os.cpu_count() or 1), 1, 1))
     ready: set[str] = set()  # kinds of model whose usual shape is built, so only the pictures have to be put in
     root.mkdir(parents=True, exist_ok=True)
 
+    def drop(token: str) -> None:
+        sessions.pop(token)[2].cleanup()
+        shown.cache_clear()  # or its pictures would be remembered after all
+
     def expire() -> None:
         cutoff = time.monotonic() - ttl
-        for token, (last, active, folder) in list(sessions.items()):
+        for token, (last, active, _) in list(sessions.items()):
             if not active and last < cutoff:
-                del sessions[token]
-                folder.cleanup()
+                drop(token)
 
     def make_room() -> bool:
         """Drop the longest unused workspace: an empty one if there is any, or else one unused for a while."""
@@ -113,7 +116,7 @@ def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=
             found = idle[0][1]
         if found is None:
             return False
-        sessions.pop(found)[2].cleanup()
+        drop(found)
         return True
 
     async def build_usual():
@@ -413,7 +416,7 @@ def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=
             project.save_print(path, setup, slots)
             return response
 
-        return await compute(shaping, make)
+        return await compute(shaping if action == "preview" else exporting, make)
 
     @app.post("/api/release/quit")
     def quit_release():

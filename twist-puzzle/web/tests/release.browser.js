@@ -34,7 +34,7 @@ test("create, rotate, and play the example with a keyboard", async () => {
     await page.click("#solve");
     await page.click("#show-pins");
     await page.until("!document.getElementById('pinned-controls').hidden || !document.getElementById('pinned-loading').textContent.startsWith('Loading')",
-      "the adjusted hinged assembly", 120);
+      "the adjusted hinged assembly", 400); // the clearance check runs first, which is slow on small machines
     assert.equal(await page.run("document.getElementById('pinned-controls').hidden && document.getElementById('pinned-loading').textContent"), false);
     await page.click("#pinned-b");
     assert.equal(await page.run("document.getElementById('pinned-degrees').textContent"), "90°");

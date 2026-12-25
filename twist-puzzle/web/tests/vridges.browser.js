@@ -68,7 +68,7 @@ test("rounded tips for printing lower the ridges a little and let a little of th
   await page.run("viewer.front(); 0");
   await page.until("!viewer.glide");
   await pause(150);
-  assert.equal(`${await text("seat-strays")}. ${await text("seat-note")}`, "Wrong picture: 3% in A, 3% in B. Both pictures look clean.");
+  assert.match(`${await text("seat-strays")}. ${await text("seat-note")}`, /^Wrong picture: [34]% in A, [34]% in B\. Both pictures look clean\.$/); // graphics cards round differently
   await page.run("window.old = viewer.model; 0");
   await page.type("puzzle-ridge_tip", 0);
   await page.until("viewer.puzzle.ridge_tip === 0 && viewer.model !== window.old && !viewer.glide", "sharp tips again");

@@ -34,8 +34,8 @@
 .twist input { grid-column: 1 / -1; width: 100%; touch-action: pan-y; }
 .twist > :nth-child(2) { justify-self: start; }
 .twist > :last-child { justify-self: end; }
-.twist label { font-weight: 550; }
-.twist output { display: inline-block; min-width: 2.2em; font-variant-numeric: tabular-nums; }
+.twist label { display: inline-flex; align-items: baseline; gap: .3em; font-weight: 550; }
+.twist output { min-width: 2.2em; font-variant-numeric: tabular-nums; }
 
 /* The room around the squares is for halfway through the turn, when they reach the edges. */
 #hero-puzzle { width: min(100%, 100dvh - 150px); margin-inline: auto; aspect-ratio: 1; margin-block: -4% -10px; touch-action: pan-y; cursor: ew-resize; }

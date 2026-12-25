@@ -57,7 +57,13 @@ button:disabled { color: var(--muted); background: var(--surface); border-color:
   .primary:not(:disabled):hover { background: #363d3e; border-color: #363d3e; }
 }
 input, select { font: inherit; font-size: 1rem; color: inherit; }
-input[type="range"] { min-width: 0; height: 44px; margin: 0; accent-color: var(--plum); }
+/* Drawn here so that every browser shows the same one, with a handle big enough for a finger. */
+input[type="range"] { --handle: 24px; appearance: none; min-width: 0; height: 44px; margin: 0; background: none; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: #8d9895; }
+input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: #8d9895; }
+input[type="range"]::-webkit-slider-thumb { appearance: none; width: var(--handle); height: var(--handle); margin-top: -10px; border: 0; border-radius: 50%; background: var(--plum); }
+input[type="range"]::-moz-range-thumb { width: var(--handle); height: var(--handle); border: 0; border-radius: 50%; background: var(--plum); }
+input[type="range"]:disabled { opacity: .35; cursor: default; }
 input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var(--plum); }
 
 main { width: min(100%, var(--page)); margin-inline: auto; padding: clamp(20px, 5vw, 56px) var(--gutter) max(48px, env(safe-area-inset-bottom)); }
@@ -79,9 +85,7 @@ main { width: min(100%, var(--page)); margin-inline: auto; padding: clamp(20px, 
   .mast nav a:last-child { margin-right: -9px; }
 }
 @media (max-width: 360px) {
-  .brand { gap: 6px; font-size: .9375rem; }
-  .mast nav a { padding-inline: 5px; }
-  .mast nav a:last-child { margin-right: -5px; }
+  .brand { min-width: 44px; font-size: 0; } /* only the mark fits in every font; the name is still read out */
 }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { transition-duration: .01ms !important; animation-duration: .01ms !important; scroll-behavior: auto !important; }

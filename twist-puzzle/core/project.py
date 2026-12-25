@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -58,25 +59,36 @@ def png(image: Image.Image) -> bytes:
     return output.getvalue()
 
 
+def _square(data: bytes, crop: tuple[float, float, float]) -> bytes:
+    """The cropped picture a puzzle keeps."""
+    x, y, zoom = crop
+    image = inputs.read(data)
+    width, height = image.size
+    side = min(width, height) / zoom
+    left, upper = (width - side) * x, (height - side) * y
+    if image.mode == "RGBA":
+        background = Image.new("RGB", image.size, "white")
+        background.paste(image, mask=image.getchannel("A"))
+        image = background
+    return png(image.resize((1024, 1024), Image.Resampling.LANCZOS, (left, upper, left + side, upper + side)))
+
+
+# Most visitors to the hosted app start with the example. Only its pictures are remembered, never a visitor's own.
+_example_square = lru_cache(maxsize=8)(_square)
+
+
+@lru_cache(maxsize=1)
+def _example_art() -> tuple[bytes, ...]:
+    return tuple((EXAMPLES / name).read_bytes() for name in ART)
+
+
 def create(project: Path, pictures: tuple[bytes, bytes],
            crops: tuple[tuple[float, float, float], tuple[float, float, float]]) -> Path:
-    rendered = []
-    names = []
-    for data, (x, y, zoom) in zip(pictures, crops, strict=True):
-        image = inputs.read(data)
-        width, height = image.size
-        side = min(width, height) / zoom
-        left, upper = (width - side) * x, (height - side) * y
-        if image.mode == "RGBA":
-            background = Image.new("RGB", image.size, "white")
-            background.paste(image, mask=image.getchannel("A"))
-            image = background
-        cropped = image.resize((1024, 1024), Image.Resampling.LANCZOS, (left, upper, left + side, upper + side))
-        encoded = png(cropped)
-        names.append(hashlib.sha256(encoded).hexdigest()[:16] + ".png")
-        rendered.append(encoded)
+    first, second = ((_example_square if data in _example_art() else _square)(data, crop)
+                     for data, crop in zip(pictures, crops, strict=True))
+    names = [hashlib.sha256(data).hexdigest()[:16] + ".png" for data in (first, second)]
     config = Config(Puzzle(ridge_width=10, ridge_tip=0.8), Picture(own="vridges", image_a=names[0], image_b=names[1]))
-    return publish(project, config, (rendered[0], rendered[1]))
+    return publish(project, config, (first, second))
 
 
 def validate_import(config: Config, pictures: tuple[bytes, bytes]) -> tuple[bytes, bytes]:

@@ -113,6 +113,25 @@ def test_a_first_visit_to_play_is_not_called_expired(tmp_path):
         assert answer.status_code == 404 and "expired" in answer.json()["detail"]
 
 
+def test_deleted_workspaces_leave_no_pictures_in_memory(tmp_path, monkeypatch):
+    fake = SimpleNamespace(now=0.)
+    monkeypatch.setattr(release, "time", SimpleNamespace(monotonic=lambda: fake.now))
+    project._example_square.cache_clear()
+    release.shown.cache_clear()
+    picture = BytesIO()
+    Image.effect_noise((300, 300), 60).convert("RGB").save(picture, "PNG")
+    with hosted_client(release.create_app(tmp_path, hosted=True)) as visitor:
+        visitor.get("/api/release")
+        own = {"source": visitor.put("/api/release/input", content=picture.getvalue(), headers=BINARY).json()["name"]}
+        made = visitor.post("/api/release/create", json={"a": own, "b": {"source": "example-b"}}).json()
+        assert visitor.get(f"/api/candidates/{made['seed']}/a.png").status_code == 200
+        assert release.shown.cache_info().currsize == 1
+        assert project._example_square.cache_info().currsize == 1  # the example, not the visitor's picture
+        fake.now = release.TTL + 1
+        visitor.get("/api/release")
+        assert release.shown.cache_info().currsize == 0
+
+
 def test_unknown_and_expired_tokens_start_again(tmp_path, monkeypatch):
     fake = SimpleNamespace(now=0.)
     monkeypatch.setattr(release, "time", SimpleNamespace(monotonic=lambda: fake.now))

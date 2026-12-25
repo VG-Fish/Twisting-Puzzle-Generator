@@ -107,7 +107,7 @@ for (const [width, height] of [[320, 568], [390, 664], [844, 390], [768, 1024]])
       assert.equal(await page.text("progress"), "2 / 16 placed");
 
       await page.tap("#reference");
-      assert.ok(await page.run("document.getElementById('guide-image').decode().then(() => true)"), "the guide picture loads");
+      await page.until("document.getElementById('guide-image').naturalWidth", "the guide picture");
       await assertFits(page, "guide");
       await page.tap("#guide form button");
       await page.tap("#solve");
