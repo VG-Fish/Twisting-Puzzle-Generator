@@ -48,6 +48,45 @@ Tests: `uv run pytest tests/test_viewer.py` uses the page in an invisible Chrome
 with `core/twist.py`. `npm test` in `web/` checks the page's twist formula against positions written by Python;
 after changing `core/twist.py`, refresh those with `uv run python -m export.glb`.
 
+## Assemble the puzzle
+
+Open [Assemble puzzle](http://127.0.0.1:8000/play/) from the editor. The jigsaw uses the chosen square-grid V-ridge
+candidate and the filament settings saved with it. Each rounded tab shares its cut with the neighboring socket.
+The outer edges are straight. Each round shuffles the loose pieces and gives them random quarter turns.
+
+Drag a piece onto the board, or select a piece and then its spot. **Rotate 90°** or **R** turns the selected piece.
+A piece stays selected when you place it, so you can turn it on the board.
+**Picture guide** shows A, and **Check placements** marks correct pieces, misplaced pieces and pieces that need turning.
+Once A is complete, **Turn to picture B** rotates the assembled loose jigsaw as a whole to show its other picture.
+
+Open **Layers** to preview the adjusted ridge caps, matching hinged bases and pins. **Play twist** turns the caps
+and bases together. **Separate layers** lifts the caps so you can watch both outlines move. **Hinge side** shows
+the pins. Use **Compare original outlines** to see the earlier jigsaw and its red collision markers, then
+**First collision** to jump to the first overlap detected by the quarter-degree samples.
+
+The adjusted design shares each rounded tab with the socket it faces at both 0° and 90°. Sides that meet the
+frame in either pose stay straight. The script checks the assembled model for clearance continuously over the
+full twist, allowing the intentional press fit between each pin and its gripping lug. The clearance result
+describes the digital geometry. Print fit depends on manufacturing tolerances.
+
+**Auto solve** assembles the jigsaw and opens the full hinged model. **Pinned 3D model** also opens that model from
+any round. It opens from the hinge side, where the pins are visible. Drag to orbit, move the twist slider to see
+the pins in motion, or choose **Picture A** or **Picture B** to see either face.
+
+Download the textured GLB from the play page. Run `uv run python -m export.jigsaw` to write the GLB and slicer-ready
+3MF plates to `projects/default/exports/jigsaw-<candidate>/`. The 3MF plates contain loose pieces with flat backs and
+separate parts for each filament colour. Assign the filaments by the colour codes in the slicer, then print backs down.
+
+Run `uv run python -m export.jigsaw --clearance` to write `clearance.glb` and `clearance.json` in the same folder.
+The GLB contains the textured caps in the saved palette, matching bases and pins. The JSON contains the exact outlines
+in millimetres, their positions in the assembly and the full-twist clearance result.
+
+In **Layers**, choose **Download Cura print plates** for single-filament fit testing of the adjusted design. The ZIP
+contains 3MF plates for a 220 × 220 mm bed, with the ridge caps joined to their hinged bases, plus a separate pin plate.
+Open one plate at a time in Cura. Print the tiles ridges up, with supports everywhere for the hinge lugs. The GLB
+download is the textured preview. To generate loose 3MF files or use a different bed size, run
+`uv run python -m export.jigsaw --cura --bed 220`. The files go in the export's `cura` folder.
+
 ## Experiment results
 
 Open **Experiments** in the viewer at `http://127.0.0.1:8000/experiments`. The page opens the most recently
@@ -316,7 +355,6 @@ The design spec of 15 December has been removed. Its last version is [in git](ht
   - Train with `train_dreambooth_lora.py` from the diffusers tag that matches the installed version, since the one on
     the main branch refuses release builds. Start at rank 8 and 800 steps, without mixed precision.
   - Before using one, make eight plain portraits with it. The owner should recognise the character in most of them.
-- **A practice mode** in the viewer: shuffle the tiles, then drag and turn them into place.
 
 **Still open**
 

@@ -96,7 +96,12 @@ def ridge_parts(r, c, strips, count, p, laid):
     leave, so between them the parts fill the ridges exactly. The bottom layer of strips reaches one layer down into the
     face plate, where it joins the ridges beside it: above the plate they only touch along the bottoms of the valleys."""
     base, ridges = _ridged(r % 2, c % 2, replace(p, rows=2, cols=2))
-    turn, parts = -45 * sign(r, c), []
+    return base, ridge_colours(ridges, strips, count, p, laid, -45 * sign(r, c))
+
+
+def ridge_colours(ridges, strips, count, p, laid, turn):
+    """Divide a V-ridged solid into filament parts using the strips in its ridge frame."""
+    parts = []
     for k in range(count - 1):
         slabs = []
         for layer in range(laid.layers):
@@ -108,7 +113,7 @@ def ridge_parts(r, c, strips, count, p, laid):
         part = Manifold.batch_boolean(slabs, OpType.Add) ^ ridges if slabs else None
         parts.append(None if part is None or part.is_empty() else part)
     rest = Manifold.batch_boolean([ridges, *[part for part in parts if part is not None]], OpType.Subtract)
-    return base, [*parts, None if rest.is_empty() else rest]
+    return [*parts, None if rest.is_empty() else rest]
 
 
 @lru_cache(maxsize=8)
@@ -237,16 +242,22 @@ def filament_changes(strips):
     return int(sum(len(np.unique(layer)) - 1 for layer in layers))
 
 
-def write_pins(p, path, bed):
+def pin_plate(p, bed, *, columns=None):
     """The pins in one colour, standing on their heads, as separate objects."""
     pin, scene = to_mesh(build_pin(p)), trimesh.Scene()
     step = p.head + SPACING
     across = max(1, int((bed - 2 * EDGE + SPACING) // step))
+    if columns is not None:
+        across = min(across, columns)
     for n in range(len(hinges(p)) + SPARE_PINS):
         mesh = pin.copy()
         mesh.apply_translation([EDGE + p.head / 2 + (n % across) * step, EDGE + p.head / 2 + (n // across) * step, 0])
         scene.add_geometry(mesh, node_name=f"pin_{n + 1}", geom_name=f"pin_{n + 1}")
-    scene.export(path)
+    return scene
+
+
+def write_pins(p, path, bed):
+    pin_plate(p, bed).export(path)
     return path
 
 

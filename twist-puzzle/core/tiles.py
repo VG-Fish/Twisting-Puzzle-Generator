@@ -11,23 +11,24 @@ from core.twist import lugs, pose
 def cyl(x, y, d, z0, z1):
     return Manifold.cylinder(z1 - z0, d/2, d/2, 64).translate([x, y, z0])
 
-def build_tile(r, c, p, ridges=None):
+def build_tile(r, c, p, ridges=None, *, footprint=None):
     """Face is the top of the plate (z = p.plate). Hinges hang below z = 0. With ridges ("saw" or "v", see core/ridges.py)
-    the face has ridges on it."""
+    the face has ridges on it. A custom footprint is in the tile's local coordinates."""
     if p.problems():
         raise ValueError(" ".join(p.problems()))
     half, depth = p.tile / 2, 4 * p.layer
     cut = 2 * (p.lug_radius + p.lug_clearance)
-    square = CrossSection.square([p.tile - p.face_gap] * 2, True)
-    core = Manifold.extrude(square, depth).translate([0, 0, -depth])
+    if footprint is None:
+        footprint = CrossSection.square([p.tile - p.face_gap] * 2, True)
+    core = footprint.extrude(depth).translate([0, 0, -depth])
     for x in (-half, half):
         for y in (-half, half):
             core -= cyl(x, y, cut, -depth - 1, 1)
-    tile = Manifold.extrude(square, p.plate) + core
+    tile = footprint.extrude(p.plate) + core
     for sx, sy, layer in lugs(r, c):
         x, y = sx * half, sy * half
         z1, z0 = -layer * p.layer, -(layer + 1) * p.layer
-        slab = Manifold.extrude(square, p.layer).translate([0, 0, z0])
+        slab = footprint.extrude(p.layer).translate([0, 0, z0])
         # The arm stops level with its lug. Any taller and it rubs on the lug above and
         # leaves a skin across the pin hole. The top arm joins the plate, so it stays full.
         arm_top = z1 if layer == 0 else z1 - p.layer_gap

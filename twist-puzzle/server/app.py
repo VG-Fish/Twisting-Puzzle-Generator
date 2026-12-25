@@ -29,6 +29,9 @@ from core.lid import Lid, middle
 from core.params import Puzzle
 from export.filament import write_filament
 from export.glb import numbered_picture, puzzle_glb
+from export.jigsaw import matching_bases_glb, model_glb
+from export.jigsaw_clearance import clearance_model, saved_model
+from export.jigsaw_cura import DEFAULT_BED, cura_zip
 from export.proof import NO_RIDGES, write_proof
 from generate import batch, inputs
 from server.experiments import experiment_routes
@@ -344,6 +347,43 @@ def create_app(project, page=PAGE):
                               lid=lid, walls=steep, ridges=ridges or "saw", lamp=two_inks(seed, config),
                               filament=colours and colours.report(), printed=colours.picture() if on_ridges else None)
         return Response(data, media_type="model/gltf-binary")
+
+    @app.get("/api/jigsaw/{seed}.glb")
+    def jigsaw_model(seed: int, bases: bool = False, clearance: bool = False):
+        if bases and clearance:
+            raise HTTPException(422, "Choose either the original bases or the adjusted assembly.")
+        folder = candidates / str(seed)
+        try:
+            config = load(folder / "config.json")
+            pictures = () if bases else tuple((folder / f"{view}.png").read_bytes() for view in ("a", "b"))
+        except FileNotFoundError:
+            raise HTTPException(404, "This candidate needs two finished pictures.") from None
+        except (OSError, ValueError) as error:
+            raise HTTPException(409, f"Could not read candidate {seed}. {error}") from None
+        try:
+            with building:
+                if clearance:
+                    data = saved_model(project / "exports" / f"jigsaw-{seed}", config, seed, *pictures)
+                    if data is None:
+                        data, _ = clearance_model(config, seed, *pictures)
+                else:
+                    data = matching_bases_glb(config, seed) if bases else model_glb(config, seed, *pictures)
+        except (OSError, ValueError) as error:
+            raise HTTPException(422, str(error)) from None
+        return Response(data, media_type="model/gltf-binary")
+
+    @app.get("/api/jigsaw/{seed}/cura.zip")
+    def jigsaw_print_plates(seed: int):
+        try:
+            config = load(candidates / str(seed) / "config.json")
+            with building:
+                data = cura_zip(config, seed, DEFAULT_BED)
+        except FileNotFoundError:
+            raise HTTPException(404, "The puzzle candidate could not be found.") from None
+        except (OSError, ValueError) as error:
+            raise HTTPException(422, str(error)) from None
+        return Response(data, media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="jigsaw-{seed}-cura.zip"'})
 
     @app.put("/api/inputs")
     async def put_input(request: Request):
