@@ -4,16 +4,18 @@ Turns two character prompts into a printable tile puzzle: push the sheet from it
 tile turns 90°, and character A becomes character B. What still holds from the original design spec is under
 [From the original design](#from-the-original-design).
 
-**Built so far:** the geometry and the hinge test print (build steps 1 and 2), the viewer (step 3), the picture
-generator (step 4), and batches, scoring, picking and the paper proof (steps 5 and 6). Since then: your own pictures,
-saw-blade and diagonal V-ridge tile tops, two inks with a blue lamp, a lid, and print files in filament colours for flat
-tiles and V-ridges. **Nothing has been printed yet**, and no print file has been opened in a slicer. `../JOURNAL.md` says
-what was tried and decided, newest first.
+The app has a picture generator, 3D viewer, paper proof, hinge-test export, and multi-filament exports for flat tiles
+and square V-ridged tiles. A chosen diagonal V-ridge candidate also supports a playable jigsaw, a hinged preview of
+the adjusted outlines, and single-filament Cura plates for testing the fit.
+
+The chosen 4 × 4 adjusted jigsaw passed digital clearance checks over the full twist. Cura 5.13 read and sliced its
+four tile plates and one pin plate. Physical fit and the two-picture print on the adjusted pieces remain untested.
+See the [journal](../JOURNAL.md) for results and decisions.
 
 ```sh
 uv run python -m export.print3d hinge-test                      # writes projects/default/exports/
 uv run python -m export.print3d hinge-test --set pin_slack=0.4  # same, with a setting changed
-uv run pytest                                                   # about 19 minutes, 1035 tests
+uv run pytest                                                   # full test suite
 uv run pytest --ignore tests/test_motion.py                     # skips the twist simulation
 ```
 
@@ -25,9 +27,9 @@ uv run python -m server.app                                     # opens http://1
 ```
 
 It shows the real print solids with a candidate's picture on them, or a numbered test picture. The twist slider
-goes from character A (0°) to character B (90°). Changing a setting rebuilds the model straight away, but
-`config.json` only changes when you press **Save settings**. The app works with up to 400 tiles, only answers
-this Mac, and needs no internet.
+goes from character A (0°) to character B (90°). Changing a setting rebuilds the model straight away, and
+**Save settings** writes the changes to `config.json`. The app works with up to 400 tiles and serves this Mac.
+Viewing, playing and exporting run locally. The first prompt-based generation downloads the image model.
 
 Work down the panel on the right:
 
@@ -51,41 +53,46 @@ after changing `core/twist.py`, refresh those with `uv run python -m export.glb`
 ## Assemble the puzzle
 
 Open [Assemble puzzle](http://127.0.0.1:8000/play/) from the editor. The jigsaw uses the chosen square-grid V-ridge
-candidate and the filament settings saved with it. Each rounded tab shares its cut with the neighboring socket.
-The outer edges are straight. Each round shuffles the loose pieces and gives them random quarter turns.
+candidate and the filament settings saved with it. The loose pieces have complementary tabs and sockets with
+straight outer edges. Each round shuffles the pieces and gives them random quarter turns.
 
 Drag a piece onto the board, or select a piece and then its spot. **Rotate 90°** or **R** turns the selected piece.
 A piece stays selected when you place it, so you can turn it on the board.
 **Picture guide** shows A, and **Check placements** marks correct pieces, misplaced pieces and pieces that need turning.
 Once A is complete, **Turn to picture B** rotates the assembled loose jigsaw as a whole to show its other picture.
 
-Open **Layers** to preview the adjusted ridge caps, matching hinged bases and pins. **Play twist** turns the caps
-and bases together. **Separate layers** lifts the caps so you can watch both outlines move. **Hinge side** shows
-the pins. Use **Compare original outlines** to see the earlier jigsaw and its red collision markers, then
-**First collision** to jump to the first overlap detected by the quarter-degree samples.
+**Auto solve** assembles the loose jigsaw and opens **Pinned 3D model**, the original square-tile assembly. It starts
+from the hinge side. Drag to orbit, use the twist slider, or choose **Picture A** or **Picture B**. **Layers** opens
+the adjusted jigsaw with the matching ridge caps, hinged bases and pins used for the Cura export.
+
+### Inspect the adjusted twist
+
+In **Layers**, **Separate layers** lifts the caps to expose the bases. **Play twist** turns both layers together with
+or without the gap between them. **Hinge side** shows the pins. **Compare original outlines** shows how the original
+loose-jigsaw cuts interfere on the hinges. **First collision** jumps to the first overlap found by quarter-degree sampling.
 
 The adjusted design shares each rounded tab with the socket it faces at both 0° and 90°. Sides that meet the
-frame in either pose stay straight. The script checks the assembled model for clearance continuously over the
-full twist, allowing the intentional press fit between each pin and its gripping lug. The clearance result
-describes the digital geometry. Print fit depends on manufacturing tolerances.
+frame in either pose stay straight. The chosen 4 × 4 design (candidate 944000) has 18 rounded interior seams. The
+script checked 756 pairs over the continuous twist, excluding the 24 intentional press fits between the pins and
+their gripping lugs. The cap footprint matches the base. The clearance check covers the digital geometry.
 
-**Auto solve** assembles the jigsaw and opens the full hinged model. **Pinned 3D model** also opens that model from
-any round. It opens from the hinge side, where the pins are visible. Drag to orbit, move the twist slider to see
-the pins in motion, or choose **Picture A** or **Picture B** to see either face.
+### Export and print
 
-Download the textured GLB from the play page. Run `uv run python -m export.jigsaw` to write the GLB and slicer-ready
-3MF plates to `projects/default/exports/jigsaw-<candidate>/`. The 3MF plates contain loose pieces with flat backs and
-separate parts for each filament colour. Assign the filaments by the colour codes in the slicer, then print backs down.
+| Command from `twist-puzzle/` | Files in `projects/default/exports/jigsaw-<candidate>/` |
+| --- | --- |
+| `uv run python -m export.jigsaw` | `jigsaw.glb` and `pieces-*.3mf` for the loose jigsaw. The pieces have flat backs and separate parts for each filament colour. |
+| `uv run python -m export.jigsaw --clearance` | `clearance.glb` for the textured adjusted assembly and `clearance.json` with its contours, positions and full-twist clearance results. |
+| `uv run python -m export.jigsaw --cura --bed 220` | Single-filament `cura/tiles-*.3mf`, `cura/pins.3mf` and `cura/print-notes.txt`. Each tile is a closed solid with its ridge cap joined to its base. |
 
-Run `uv run python -m export.jigsaw --clearance` to write `clearance.glb` and `clearance.json` in the same folder.
-The GLB contains the textured caps in the saved palette, matching bases and pins. The JSON contains the exact outlines
-in millimetres, their positions in the assembly and the full-twist clearance result.
+In **Layers**, **Download Cura print plates** bundles the 3MF files and notes for a 220 × 220 mm bed. Unzip it, then
+open each plate in Cura at 100% scale. Keep the tiles ridges up and set **Support Placement** to **Everywhere** for the
+hinge lugs. The pins sit on their heads on a separate plate. To test fit before printing the full set, select two
+neighboring tiles and a pin. Check that support comes out of both lugs, the pin seats fully, and the loose lug turns
+freely around it.
 
-In **Layers**, choose **Download Cura print plates** for single-filament fit testing of the adjusted design. The ZIP
-contains 3MF plates for a 220 × 220 mm bed, with the ridge caps joined to their hinged bases, plus a separate pin plate.
-Open one plate at a time in Cura. Print the tiles ridges up, with supports everywhere for the hinge lugs. The GLB
-download is the textured preview. To generate loose 3MF files or use a different bed size, run
-`uv run python -m export.jigsaw --cura --bed 220`. The files go in the export's `cura` folder.
+Use **Download textured preview (GLB)** to view both pictures on the adjusted assembly. Cura’s GLB reader imports the
+separate textured surfaces as open meshes and loses the assembled placement. The 3MF plates use closed meshes in
+their print positions. Printing both pictures on the adjusted hinged pieces would require a multi-filament export.
 
 ## Experiment results
 
@@ -193,9 +200,9 @@ Each candidate keeps its lid's pictures as `lid-a.png` and `lid-b.png`.
 | **Lean of the steep walls, saw-blades only** (`ridge_lean`) | 8° | Leaning out hides B better before the twist |
 | **Rounded tips, V-ridges only** (`ridge_tip`) | 0 mm (sharp) | How wide the tip of each ridge is rounded. Printers can't make a sharp edge, and colour printers need about 0.8 mm. Each half of the rounded tip carries the picture of the face below it, but both views see both halves: with 0.8 mm, 3% of the wrong picture shows from 45° with 8 ridges, and 2% with 5 (`ridge_width` 10 mm), whose ridges are 14 mm high instead of 8.4 |
 
-The solids are in `core/ridges.py`. Saw-blades have no print files yet. V-ridges have print files in filament colours only
-(see [Printing in filament colours](#printing-in-filament-colours)). The paper proof refuses both, because paper squares are flat.
-The hinge test is the same for both kinds of tile.
+The solids are in `core/ridges.py`. V-ridges have [square-tile multi-filament exports](#printing-in-filament-colours)
+and [adjusted jigsaw Cura plates](#export-and-print). Saw-blade print files are still open. The flat paper proof omits
+both ridge styles. The hinge test is the same for both.
 
 **Both whole, on diagonal V-ridges** (`"own": "vridges"`):
 
@@ -299,11 +306,12 @@ and 7 MB. The narrowest patch should be one nozzle line (0.4 mm), so that less o
 
 ## From the original design
 
-The design spec of 15 December has been removed. Its last version is [in git](https://github.com/VG-Fish/Twisting-Puzzle-Generator/blob/cfc139b481a312bdcfa96cbbdf25c585ef0b6006/Twist%20puzzle%20app%20build%20spec.md). These parts of it still hold.
+The [15 December design spec](https://github.com/VG-Fish/Twisting-Puzzle-Generator/blob/cfc139b481a312bdcfa96cbbdf25c585ef0b6006/Twist%20puzzle%20app%20build%20spec.md)
+describes the original square-tile puzzle. The adjusted jigsaw keeps its square grid, corner hinges and 90° motion.
 
 **The owner's requirements**
 
-- Everything is a setting except the two things the trick depends on: the tiles are square, and they turn 90°.
+- Tiles sit on a square grid and turn 90°.
 - The output is 3D print files and the built-in 3D viewer, and the viewer moves the real print solids.
 - Everything runs on this Mac, a MacBook with an M3 Pro and 36 GB of memory.
 - **How settings behave:**
@@ -321,8 +329,8 @@ The design spec of 15 December has been removed. Its last version is [in git](ht
 - **Neighbouring tiles turn opposite ways,** like a checkerboard of gears. Tiles whose row and column add up to an even
   number turn counter-clockwise, and the rest clockwise. The sheet opens up halfway, then closes with every tile back in
   its place, rotated.
-- **So picture B is picture A with each tile rotated in place,** and each tile keeps its average colour. Pairs with
-  similar light and dark areas on each tile are much easier.
+- **For flat tiles, picture B is picture A with each tile rotated in place.** Each tile keeps its average colour, so
+  pairs with similar light and dark areas per tile work best. The V-ridges show different faces in the two poses.
 - **Hinges at different depths.** Two hinges meet at the same corner in nine places on a closed 4 × 4 sheet, so they sit
   at different depths, in four hinge layers.
 - **Image row 0 is the top of the picture,** and y points up.
@@ -360,9 +368,10 @@ The design spec of 15 December has been removed. Its last version is [in git](ht
 
 - **The hinge test comes first.** It should print and twist fully both ways without tools. If the hinges are loose or
   stiff, change the hole sizes first, in steps of 0.1 mm.
-- **Putting it together.** Wrong tiles still fit, because there are only three tile shapes. Assemble the sheet half open
-  at 45°, from the top-left corner, sliding each tile in from the lower right. Once the sheet is closed, middle tiles
-  can't go in. The pins go in from the back, also at 45°. Try snap-in hinges once pins work.
+- **Adjusted jigsaw fit.** Check the tabs, lugs and pin holes on a neighboring pair in a physical print. Try snap-in
+  hinges once the pin fit is known.
+- **Preview after auto solve.** The solve action opens the square-tile model. Showing the adjusted model there would
+  connect the solve experience to the Cura plates.
 - **Space.** The edge lugs stick out 5 mm past the picture in places, and the sheet needs about 300 mm of clear space to
   twist.
 - **Licences, if the puzzle is ever sold or shared:** the base model's, and the pictures'. The pair chosen to print is

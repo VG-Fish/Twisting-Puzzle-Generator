@@ -1,17 +1,17 @@
 # Twisting Puzzle Generator
 
-One sheet of hinged square tiles, two pictures. Push the sheet and every tile turns 90°, changing character A into
-character B.
+One sheet of hinged tiles, two pictures. Push the sheet and every tile turns 90°, changing picture A into picture B.
 
-Describe two characters, or add your own pictures, and this app makes a picture that works both ways. It shows the
-puzzle in 3D and runs entirely on your Mac.
+Describe two characters or add your own pictures. The app builds a twisting puzzle, previews it in 3D, and runs locally
+on your Mac. With a chosen diagonal V-ridge candidate on a square grid, **Assemble puzzle** opens a shuffled jigsaw
+with drag-and-drop, rotation, and auto solve.
 
-**Status:** the picture generator, 3D viewer, paper proof and hinge test print work, and so do print files in filament
-colours for flat tiles and diagonal V-ridges. Nothing has been printed yet, and no print file has been opened in a
-slicer. Print files for saw-blade, lid and two-ink tiles aren't built. The puzzle chosen to print is a pair of the
-owner's own pictures on V-ridges in black and white filament.
+In **Layers**, the adjusted jigsaw's ridge caps and matching hinged bases twist together. The chosen 4 × 4 design
+cleared the full 0–90° motion in the digital model. Cura 5.13 read and sliced its four single-filament tile plates and
+separate pin plate. Physical fit and printing both pictures on the adjusted pieces are still open.
 
-Your pictures, candidates and print files stay on your Mac in `twist-puzzle/projects/`, which isn't in git.
+Your pictures, candidates and the project’s exports stay in `twist-puzzle/projects/`. That folder and the local
+`print-files/` folder are excluded from Git.
 
 ## Run it
 
@@ -24,15 +24,16 @@ uv sync --group generate
 uv run python -m server.app                   # opens http://127.0.0.1:8000
 ```
 
-The first picture downloads the image model (4.3 GB).
+Generating a picture from prompts for the first time downloads the image model (4.3 GB). Using your own pictures on
+V-ridges skips image generation.
 
 ## More
 
-- [How it works, and every command](twist-puzzle/README.md)
+- [How it works and every command](twist-puzzle/README.md)
+- [Assemble the jigsaw, preview the hinges, and export for Cura](twist-puzzle/README.md#assemble-the-puzzle)
 - [Public-domain paintings to try](twist-puzzle/examples/README.md)
 - [What still holds from the original design spec](twist-puzzle/README.md#from-the-original-design)
-- [Journal: what was tried, what worked, and where things stand](JOURNAL.md)
-- [Brief for an agent choosing two comic panels for the puzzle](context.md)
+- [Journal and current project status](JOURNAL.md)
 - [Related papers](PAPERS.md)
 
 No licence has been chosen yet.

@@ -2,15 +2,19 @@
 
 What was tried, what happened and what was decided. Newest first.
 
-**How sure is it?** Each entry is marked **Built** (in the app, with tests), **Simulated** (worked out on the computer only) or
-**Read about** (someone else's work). Nothing has been printed yet, so nothing here is proven on a real puzzle.
+**How sure is it?** **Built** means in the app with tests. **Simulated** means worked out on the computer.
+**Read about** refers to someone else's work. The adjusted jigsaw's 3MF plates have been sliced in Cura. Physical
+printing and assembly are still untested.
 
-## Where things stand (24 December 2026)
+## Where things stand (25 December 2026)
 
 | Part | State |
 | --- | --- |
 | Hinges and hinge test file | Built, not printed |
 | 3D viewer, picture generator, batches, paper proof | Built |
+| Playable jigsaw | Built. Shuffle, drag or select and place, rotate, check placements, auto solve, and turn the loose board to picture B. |
+| Adjusted hinged jigsaw | Built. Matching ridge caps and bases twist together. The chosen 4 × 4 model clears the continuous 0–90° sweep, including the pins and allowing for their intended press fits. |
+| Cura plates for the adjusted jigsaw | Four single-filament tile plates and one pin plate. Cura 5.13 read and sliced all five. Physical fit is untested. |
 | Two pictures of your own: large and small, side by side, or repainted | Built |
 | Lid | Built, off by default. The preference now is **no lid** |
 | Saw-blade tile tops | **Built** in the 3D viewer, off by default. Two loose test caps and paper or vinyl artwork ready, unprinted |
@@ -20,16 +24,19 @@ What was tried, what happened and what was decided. Newest first.
 | Two inks and a blue lamp | **Built** in the 3D viewer, off by default. Flat tiles and no cover, but the pictures lose their own colours |
 | Film cover that slides after the turn | Simulated only. The strongest result so far. Print-at-home test pages are ready, not printed |
 | Both pictures invented for the twist, with DeepFloyd IF | Simulated. Flat tiles and nothing else. 12 sheets in the 3D viewer, and the best 7 enlarged to print size. Research-licence only |
-| Filament colours: the picture in 2 to 8 colours of plastic, with print files | Built for flat tiles and **V-ridges**, with print files; not tried in a slicer or printed. A **Black and white** button sets two filaments in one click: good for bold pictures, poor for paintings (19 December). V-ridges in filament are shown in the viewer as they would print: the ridge tops are too thin for two colours, so 1–5% of the other picture shows with 5 rounded ridges and one-line colour patches (2–10% with two-line ones), against about 1% before. Their print files stand the tiles on their backs, strip by strip (24 December, later) |
-| **The pair to print** | Candidate 944000, the owner's own black-and-white comic pair on 5 V-ridges of 10 mm with 0.8 mm tips, in black and white filament with a 0.4 mm narrowest patch. Chosen on screen, print files made; not sliced or printed (24 December) |
+| Filament colours in 2 to 8 plastics | Square-tile export built for flat tiles and V-ridges. The **Black and white** palette works best with bold art. On 5 rounded V-ridges the simulated wrong-picture share is 1–5% with one-line colour patches and 2–10% with two-line patches. |
+| **The pair to print** | Candidate 944000, the owner's black-and-white comic pair on 4 × 4 tiles of 50 mm, with 5 V-ridges at a nominal 10 mm pitch and 0.8 mm tips. A multi-filament export exists for the square tiles. The adjusted jigsaw is ready for a single-filament fit test. |
 | Print files for saw-blade, lid and two-ink tiles; character training (Stage 6) | Not started |
 
-**Printing.** On 16 December the owner decided to stay on screen. On 24 December they chose a pair to print in black and white
-filament on V-ridges (see below), so the questions about printing V-ridges in filament matter now. Other new ideas should
-still be judged on screen in the 3D viewer first.
+**Printing.** Start with two neighboring adjusted tiles and their pin to check support removal, press fit and free
+rotation before printing the full set. The two-colour picture print on the adjusted jigsaw is a later milestone.
 
 **Open questions**
 
+- Can the adjusted hinge be assembled easily after removing the supports? Can the neighboring pieces turn without
+  rubbing or binding at either closed pose?
+- Should **Auto solve** open the adjusted Layers model? It currently opens the original square-tile model, while
+  **Layers** shows the geometry exported to Cura.
 - Should there be a setting to move where black turns to white? Dark paintings need the cut lower than mid-grey, but not every one (19 December).
   The pair to print needed one picture cut higher, at L\* 75, which was done before loading it (24 December).
 - Is "sit with the main light behind you, above your eyes" an acceptable condition for a ridged puzzle? Elsewhere it shows a checkerboard or stripes (19 December).
@@ -43,7 +50,27 @@ still be judged on screen in the 3D viewer first.
 - No licence has been chosen for the code.
 - How much would the enlarger's grain and the faint tile-edge lines show on an invented sheet printed at full size?
 
-## 24 December, later: print files for V-ridges in filament (Built, not opened in a slicer)
+## 25 December: the adjusted jigsaw and Cura plates
+
+The assembly page shuffles the loose ridge jigsaw. The same jigsaw tabs interfered when placed on moving carriers.
+The quarter-degree comparison samples first found overlap at 0.5°. The adjusted design groups seams so the same local
+profile matches its neighbors in both closed poses. For candidate 944000 that gives nine seam cycles, 18 rounded seams,
+and tabs about 6.4–8.2 mm deep. The ridge caps and bases use the same footprints.
+
+The clearance script checked 756 pairs over the continuous twist, with the 24 intentional pin press fits excluded.
+The caps and bases move together in **Layers**. **Separate layers** lifts the caps for inspection, and **Compare
+original outlines** shows the earlier interference.
+
+Cura reported open mesh sections when it read the textured GLB. The Cura export now uses closed 3MF models in print
+position. The four tile plates each hold four tiles with their ridges up. The pin plate holds 24 pins and two spares.
+Cura 5.13 read the 3MFs and sliced all five plates, using supports for the tile plates. The adjusted print plates use
+one filament. Both pictures remain visible in the browser preview.
+
+See the [assembly and print guide](twist-puzzle/README.md#assemble-the-puzzle) for regeneration commands. The exact
+check is in `twist-puzzle/projects/default/exports/jigsaw-944000/clearance.json`. The tested Cura ZIP is local at
+`print-files/v3/cura.zip`.
+
+## 24 December, later: multi-filament print files for square V-ridged tiles (Built)
 
 **Why.** The owner means to print a V-ridged pair in black and white filament. The viewer showed how it would look, but
 the app refused to make print files for it.
@@ -76,7 +103,8 @@ face finds its strip's colour. All parts stay closed after loading joins their c
 place and the right way round. There are tests for the preview, the change count, the server and the command line.
 Refactoring `reduce_ridged` left its result for that pair identical, bit for bit. The full test suite passes (1035 tests), and the browser test now presses Print on a V-ridged candidate and fetches its files.
 
-**Not done.** Opening the files in a real slicer, and printing. Two open questions decide whether this works:
+**Multi-filament print tests still open**
+
 - Does the slicer keep each one-line patch near the tips in its own colour?
 - How much does printing take, with a filament change in every layer of the ridges?
 
@@ -457,7 +485,8 @@ For a printer that changes filament (an AMS or an MMU). Set **Filament colours**
 
 ## 17 December: both pictures invented with a pixel image model (Simulated)
 
-The method of the first two papers in `PAPERS.md` (Visual Anagrams), with the image model they used: DeepFloyd IF, medium size. At every step the model
+The method of Visual Anagrams and Factorized Diffusion (see [Related papers](PAPERS.md)), with their image model,
+DeepFloyd IF, medium size. At every step the model
 looks at the sheet as printed and after the twist, each with its own words, and the two are averaged. The twist is the app's own. Same three pairs, style
 and number of tries as the Stable Diffusion 1.5 test below.
 

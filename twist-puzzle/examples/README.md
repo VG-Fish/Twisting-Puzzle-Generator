@@ -1,10 +1,14 @@
 # Example pictures
 
-Two pairs of public-domain paintings to try in the app. Each pair has a similar pose and a plain dark
-background, which suits every way of joining two pictures. For the default, one large and one small, set 8 rows, 8 columns
-and a tile size of 25 mm. Adding the lid shows both paintings whole. So do
-saw-blade tiles, which work just as well with 4 rows, 4 columns and 50 mm. These are reduced copies, downloaded on 15 December 2026. The edge of
-the frame was trimmed off *Study of a Young Woman*. Nothing else about them was changed.
+Two pairs of public-domain paintings to try in the app. Each pair has a similar pose and a plain dark background.
+For **One large, one small**, try 8 rows, 8 columns and a tile size of 25 mm. A lid, saw-blade tiles or diagonal V-ridges
+can show both paintings whole. For saw-blades or V-ridges, try 4 rows, 4 columns and 50 mm tiles.
+
+To try the playable jigsaw, load a pair as your own pictures, choose **Both whole, on diagonal V-ridges**, and make a
+candidate. Select it with **Use no. …**, then open **Assemble puzzle**. The paintings are useful for trying the full-colour
+preview. Bold artwork with broad shapes works better in the two-filament palette. See the [assembly and print guide](../README.md#assemble-the-puzzle).
+
+These are reduced copies, downloaded on 15 December 2026. The edge of the frame was trimmed off *Study of a Young Woman*.
 
 | File | Painting | Source | Licence given there |
 | --- | --- | --- | --- |
