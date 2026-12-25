@@ -49,7 +49,7 @@ The macOS workflow signs the app and installer and staples the notarization tick
 
 Free accounts can host two Gradio Spaces on ZeroGPU. Docker and plain CPU Spaces need a paid plan. `release/zerogpu/app.py` lets Gradio start the server and passes every request to the same hosted application. Nothing requests a GPU, so visitors spend no quota.
 
-Create the Space once, then stage and upload it from `twist-puzzle/`. The staging step builds the web page and runs the hinge clearance check for the default 4 × 4 puzzle, which takes over a minute, so visitors skip that wait.
+Create the Space once, then stage and upload it from `twist-puzzle/`. The staging step builds the web page and runs the hinge clearance check for the default 4 × 4 puzzle, which takes over a minute, so visitors skip that wait. It also adds `docs/images/social.jpg` as the picture shown when somebody shares the link.
 
 ```sh
 hf repos create OWNER/twisting-squares --type space --space-sdk gradio --flavor zero-a10g --env GRADIO_SSR_MODE=false --private
@@ -66,7 +66,7 @@ docker build -t twisting-squares .
 docker run --rm -p 127.0.0.1:7860:7860 twisting-squares
 ```
 
-For session testing, connect through HTTPS so the browser sends the Secure workspace cookie. Either way, hosted mode uses one application process, a bounded geometry worker, and isolated ephemeral folders. Workspaces expire after 24 hours idle. Use a fresh session or reopen a downloaded ZIP after a restart. [ZeroGPU hosting limits](https://huggingface.co/docs/hub/spaces-zerogpu).
+For session testing, connect through HTTPS so the browser sends the Secure workspace cookie. If a browser drops that cookie, as phones can inside the frame on huggingface.co, the page carries the same token in a header or address instead. Either way, hosted mode uses one application process, one worker for pictures and one for geometry, and isolated ephemeral folders. It keeps up to 1,000 workspaces. They expire after 24 hours idle, or after 30 minutes when the Space is full. Use a fresh session or reopen a downloaded ZIP after a restart. [ZeroGPU hosting limits](https://huggingface.co/docs/hub/spaces-zerogpu).
 
 ## Printer list
 

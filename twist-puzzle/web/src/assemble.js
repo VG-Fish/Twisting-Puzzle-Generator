@@ -1,4 +1,4 @@
-import { ask } from "./api.js";
+import { ask, url } from "./api.js";
 import { AssemblyBoard } from "./assembly-board.js";
 import { FlatBoard } from "./flat-board.js";
 import { layeredPreview } from "./layers.js";
@@ -9,7 +9,8 @@ const groups = { board: $("slots"), tray: $("tray") };
 const controls = Object.fromEntries(["shuffle", "solve", "rotate", "reference", "check", "twist", "show-pins", "show-layers"].map((id) => [id, $(id)]));
 const instruction = "Drag a piece onto the board, or select a piece and its spot.";
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-let game, boardView, buttons, selected, checking, solved, angle, rotation, looseTurn;
+const LIFT = 64; // how far above a finger the dragged piece floats, so the finger doesn't hide it
+let game, boardView, buttons, selected, lifted, checking, solved, angle, rotation, looseTurn;
 
 function newGame() {
   const count = boardView.tiles.length;
@@ -57,32 +58,33 @@ function update(message) {
   $("progress").textContent = `${placed} / ${total} placed`;
   $("remaining").textContent = `${total - placed} remaining`;
   const matched = checking ? game.board.filter(matches).length : 0;
-  $("status").textContent = message ?? (solved ? "Puzzle assembled. Turn the board to reveal picture B."
+  $("board-title").textContent = solved ? `Picture ${angle ? "B" : "A"}` : "Build picture A";
+  $("status").textContent = message ?? (solved ? "Solved. Turn the board to see picture B."
     : checking ? `${matched} of ${placed} placed correctly. ↻ marks a piece that needs turning.`
     : selected ? "Piece selected. Choose a spot or rotate it." : instruction);
-  controls.solve.disabled = solved;
+  controls.solve.hidden = solved;
   controls.rotate.disabled = !selected;
+  controls.rotate.hidden = document.querySelector(".keys").hidden = solved;
   controls.check.disabled = placed === 0;
   controls.check.hidden = solved;
   controls.twist.hidden = !solved;
-  controls.twist.firstChild.textContent = "Turn to picture B ";
-  groups.board.hidden = solved;
+  controls.twist.textContent = "Turn to picture B";
+  groups.board.hidden = groups.tray.hidden = solved;
 
   for (const [group, slots] of Object.entries(buttons)) {
     for (const [i, button] of slots.entries()) {
       const tile = game[group][i], onBoard = group === "board";
       const tested = onBoard && checking && tile;
-      const result = tested ? (matches(tile, i) ? "yes" : "no") : "";
-      const turn = tested && tile.id === i && result === "no";
+      const result = tested ? (matches(tile, i) ? "yes" : tile.id === i ? "turn" : "no") : "";
       if (result) button.dataset.match = result;
       else delete button.dataset.match;
       button.classList.toggle("occupied", Boolean(tile));
       button.setAttribute("aria-pressed", String(isSelected({ group, i })));
-      const description = turn ? "turn this piece" : { yes: "correct", no: "misplaced" }[result];
+      const description = { yes: "correct", turn: "turn this piece", no: "misplaced" }[result];
       const label = [button.dataset.label, tile ? "piece" : "empty", description].filter(Boolean);
       button.setAttribute("aria-label", label.join(", "));
-      const content = button.firstElementChild;
-      if (onBoard) content.textContent = tested ? (turn ? "↻" : result === "yes" ? "✓" : "×") : tile ? "" : "+";
+      const content = button.lastElementChild;
+      if (onBoard) content.textContent = { yes: "✓", turn: "↻", no: "×" }[result] ?? "";
       else {
         content.hidden = !tile;
         if (tile) content.src = boardView.thumbnail(tile);
@@ -93,7 +95,8 @@ function update(message) {
 }
 
 function draw() {
-  boardView.draw(game.board, solved ? (looseTurn?.degrees ?? angle) : null, rotation);
+  const shown = game.board.map((tile, i) => (lifted?.group === "board" && lifted.i === i ? null : tile));
+  boardView.draw(shown, solved ? (looseTurn?.degrees ?? angle) : null, rotation);
   if (solved) return;
   buttons.board.forEach((button, i) => {
     const points = boardView.outline(i);
@@ -102,6 +105,7 @@ function draw() {
     Object.assign(button.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
     const outline = points.map(([x, y]) => `${(x - left) / width * 100}% ${(y - top) / height * 100}%`).join(", ");
     button.style.setProperty("--outline", `polygon(${outline})`);
+    button.querySelector("polygon").setAttribute("points", points.map(([x, y]) => `${x - left},${y - top}`).join(" "));
   });
 }
 
@@ -115,10 +119,13 @@ function makeButtons() {
       button.dataset.slot = i;
       button.dataset.group = group;
       button.dataset.label = group === "board" ? `Row ${Math.floor(i / cols) + 1}, column ${i % cols + 1}` : `Tray space ${i + 1}`;
-      const content = document.createElement(group === "board" ? "span" : "img");
-      if (group === "board") content.setAttribute("aria-hidden", "true");
-      else { content.alt = ""; content.draggable = false; }
-      button.append(content);
+      if (group === "board") button.innerHTML = '<svg aria-hidden="true"><polygon /></svg><span aria-hidden="true"></span>';
+      else {
+        const image = new Image();
+        image.alt = "";
+        image.draggable = false;
+        button.append(image);
+      }
       return button;
     });
     container.replaceChildren(...slots);
@@ -131,6 +138,13 @@ function connectDragging() {
   const slotAt = (node) => {
     const button = node?.closest("[data-slot]");
     return button ? { group: button.dataset.group, i: Number(button.dataset.slot) } : null;
+  };
+  const buttonAt = ({ group, i }) => buttons[group][i];
+  // The piece lands on the spot under it, which is marked while it moves.
+  const aim = (slot) => {
+    if (drag.target) buttonAt(drag.target).classList.remove("over");
+    drag.target = slot;
+    if (slot) buttonAt(slot).classList.add("over");
   };
   const workspace = $("workspace");
   workspace.addEventListener("click", (event) => {
@@ -155,20 +169,28 @@ function connectDragging() {
       image.src = boardView.thumbnail(tileAt(drag.source));
       document.body.append(image);
       drag.image = image;
-      selected = drag.source;
+      selected = lifted = drag.source;
+      buttonAt(lifted).classList.add("lifted");
       update();
     }
-    Object.assign(drag.image.style, { left: `${event.clientX}px`, top: `${event.clientY}px` });
+    const x = event.clientX, y = event.clientY - (event.pointerType === "mouse" ? 0 : LIFT);
+    Object.assign(drag.image.style, { left: `${x}px`, top: `${y}px` });
+    aim(slotAt(document.elementFromPoint(x, y)));
   });
   const release = (event) => {
     if (drag?.pointer !== event.pointerId) return;
-    const { image, source, game: before } = drag;
+    const { image, source, target, game: before } = drag;
+    if (image) {
+      aim(null);
+      image.remove();
+      buttonAt(source).classList.remove("lifted");
+      lifted = null;
+      skipClick = true;
+    }
     drag = null;
     if (!image) return;
-    image.remove();
-    skipClick = true;
-    const target = event.type === "pointerup" && slotAt(document.elementFromPoint(event.clientX, event.clientY));
-    if (target && !solved && before === game) swap(source, target);
+    if (event.type === "pointerup" && target && !solved && before === game) swap(source, target);
+    else draw();
   };
   document.addEventListener("pointerup", release);
   document.addEventListener("pointercancel", release);
@@ -221,8 +243,9 @@ function autoSolve() {
 function turnLooseBoard() {
   const from = looseTurn?.degrees ?? angle;
   angle = 90 - angle;
-  controls.twist.firstChild.textContent = `Turn to picture ${angle ? "A" : "B"} `;
-  $("status").textContent = `Puzzle assembled. Showing picture ${angle ? "B" : "A"}.`;
+  controls.twist.textContent = `Turn to picture ${angle ? "A" : "B"}`;
+  $("board-title").textContent = `Picture ${angle ? "B" : "A"}`;
+  $("status").textContent = `Solved. Showing picture ${angle ? "B" : "A"}.`;
   if (reducedMotion.matches) {
     looseTurn = null;
     draw();
@@ -244,6 +267,10 @@ function turnLooseBoard() {
 async function start() {
   try {
     const { release, revision, chosen, candidates, runs } = await ask("GET", "project");
+    if (!release) {
+      document.querySelector(".editor-link").textContent = $("create-first").textContent = "Open editor";
+      $("print-link").remove();
+    }
     const entry = candidates.find((one) => one.seed === chosen);
     const run = runs.find((one) => one.first === entry?.run);
     if (!entry?.finished || entry.ridges !== "v" || !run?.config) {
@@ -251,7 +278,7 @@ async function start() {
     }
     const model = `jigsaw/${chosen}.glb`;
     const suffix = release ? `?r=${revision}` : "";
-    const imageUrl = (view) => `/api/candidates/${chosen}/${view}.png${suffix}`;
+    const imageUrl = (view) => url(`candidates/${chosen}/${view}.png${suffix}`);
     const bytes = await ask("GET", model + suffix);
     let flat = false;
     try {
@@ -260,28 +287,27 @@ async function start() {
       if (!release) throw error;
       boardView = await FlatBoard.load($("board"), bytes, ["a", "b"].map(imageUrl));
       flat = true;
-      $("hint").textContent = "Playing in 2D. Select a piece and press R to rotate it.";
+      $("hint").prepend("Playing in 2D, because this browser can't show 3D. ");
+      $("hint").dataset.flat = $("stage").dataset.flat = "";
     }
     buttons = makeButtons();
     newGame();
     new ResizeObserver(draw).observe($("stage"));
     $("loading").hidden = true;
     $("workspace").setAttribute("aria-busy", "false");
-    $("model-download").href = `/api/${model}`;
+    $("model-download").href = url(model);
     $("model-download").hidden = Boolean(release);
-    controls.shuffle.disabled = controls.reference.disabled = controls["show-pins"].disabled = controls["show-layers"].disabled = false;
+    controls.shuffle.disabled = controls.solve.disabled = controls.reference.disabled = controls["show-pins"].disabled = controls["show-layers"].disabled = false;
     const showPins = pinnedPreview($, () => release
       ? ask("GET", `${model}${suffix}&clearance=true`)
       : ask("POST", "model", { candidate: chosen, config: run.config }));
     if (release) {
-      document.querySelector(".editor-link").textContent = "Create";
       controls["show-layers"].hidden = true;
-      controls["show-pins"].textContent = "Adjusted hinged model";
+      controls["show-pins"].textContent = $("pinned-title").textContent = "Hinged model";
       controls["show-pins"].hidden = true;
-      $("pinned-title").textContent = "Adjusted hinged model";
     }
-    $("layers-download").href = `/api/${model}?clearance=true`;
-    $("layers-cura").href = `/api/jigsaw/${chosen}/cura.zip`;
+    $("layers-download").href = url(`${model}?clearance=true`);
+    $("layers-cura").href = url(`jigsaw/${chosen}/cura.zip`);
     const showLayers = release ? showPins : layeredPreview($, boardView, () => Promise.all([
       ask("POST", "model", { config: { puzzle: boardView.puzzle } }),
       ask("GET", `${model}?bases=true`),
@@ -309,6 +335,9 @@ async function start() {
     if (new URLSearchParams(location.search).get("view") === "layers") showLayers();
   } catch (error) {
     $("loading").textContent = error.message;
+    for (const id of ["progress", "status", "rotate", "check", "hint", "tray"]) $(id).hidden = true;
+    document.querySelector(".more").hidden = true;
+    $("create-first").hidden = false;
     $("workspace").setAttribute("aria-busy", "false");
   }
 }

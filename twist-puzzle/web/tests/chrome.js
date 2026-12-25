@@ -101,12 +101,17 @@ export async function openChrome(address, width = 1280, height = 860, options = 
       rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     },
   };
-  await send("Runtime.enable");
-  await send("Page.enable");
-  await send("Network.enable");
-  await page.size(width, height);
-  await send("Page.navigate", { url: address });
-  await page.until(options.ready ?? "window.viewer?.puzzle && document.getElementById('notice').textContent === ''", "the page to load");
+  try {
+    await send("Runtime.enable");
+    await send("Page.enable");
+    await send("Network.enable");
+    await page.size(width, height);
+    await send("Page.navigate", { url: address });
+    await page.until(options.ready ?? "window.viewer?.puzzle && document.getElementById('notice').textContent === ''", "the page to load");
+  } catch (error) {
+    await page.close(); // or this Chrome would keep running, and the test with it
+    throw error;
+  }
   return page;
 }
 

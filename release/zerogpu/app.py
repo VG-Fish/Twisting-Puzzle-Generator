@@ -49,7 +49,7 @@ class PuzzleRoutes:
 
 
 use_certified(Path(__file__).with_name("clearance.json"))
-puzzle = create_app(Path("/tmp/twisting-squares"), hosted=True)
+puzzle = create_app(Path("/tmp/twisting-squares"), hosted=True, warm=True)  # the check above makes warming quick
 demo = Server(title="Twisting Squares", docs_url=None, redoc_url=None, openapi_url=None)
 demo.add_middleware(PuzzleRoutes, puzzle=puzzle)
 

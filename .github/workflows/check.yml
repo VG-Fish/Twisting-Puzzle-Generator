@@ -1,13 +1,32 @@
 name: Check
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_call:
 permissions:
   contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   check:
     runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # The whole suite takes the better part of an hour in one go. The last job runs every file the others leave out.
+        tests:
+          - tests/test_lid.py
+          - tests/test_motion.py
+          - tests/test_ridges.py tests/test_batch.py
+          - tests/test_viewer.py tests/test_viewer_filament.py
+          - tests/test_release.py tests/test_release_models.py tests/test_phone.py
+          - >-
+            --ignore=tests/test_lid.py --ignore=tests/test_motion.py --ignore=tests/test_ridges.py --ignore=tests/test_batch.py
+            --ignore=tests/test_viewer.py --ignore=tests/test_viewer_filament.py --ignore=tests/test_release.py
+            --ignore=tests/test_release_models.py --ignore=tests/test_phone.py
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -18,7 +37,9 @@ jobs:
           node-version: '24'
       - uses: browser-actions/setup-chrome@v1
         id: chrome
-      - run: uv run --locked --python 3.13 --group generate python check.py
+      # Ubuntu stops browsers it didn't install from using their sandbox, so Chrome won't start without this.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: uv run --locked --python 3.13 --group generate python check.py ${{ matrix.tests }}
         working-directory: twist-puzzle
         env:
           CHROME: ${{ steps.chrome.outputs.chrome-path }}

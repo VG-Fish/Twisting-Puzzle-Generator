@@ -1,4 +1,4 @@
-"""Stage only the Docker build inputs from a tagged checkout."""
+"""Copy only the files the hosted application is built from, for the container and the Gradio Space."""
 import argparse
 import shutil
 from pathlib import Path
@@ -16,7 +16,6 @@ def stage(repo: Path, target: Path) -> None:
                 output.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, output)
     shutil.copyfile(repo / ".dockerignore", target / ".dockerignore")
-    shutil.copyfile(repo / "release" / "space.README.md", target / "README.md")
 
 
 if __name__ == "__main__":

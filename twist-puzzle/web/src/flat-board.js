@@ -56,9 +56,11 @@ export class FlatBoard {
 
   draw(board, twist = null) {
     const { clientWidth: w, clientHeight: h } = this.canvas;
-    this.canvas.width = w;
-    this.canvas.height = h;
+    const density = Math.min(devicePixelRatio, 2); // sharp on phones, without a needlessly large canvas
+    this.canvas.width = Math.round(w * density);
+    this.canvas.height = Math.round(h * density);
     const ctx = this.canvas.getContext("2d");
+    ctx.scale(density, density);
     const { cols, rows, tile } = this.puzzle;
     const scale = this.scale();
     if (twist !== null && twist >= 45) {

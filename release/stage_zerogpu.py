@@ -10,7 +10,7 @@ import tomllib
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from stage_space import stage as stage_docker
+from stage_space import stage as stage_source
 
 SERVER = {"fastapi", "pydantic", "uvicorn"}  # Gradio chooses these versions.
 
@@ -27,9 +27,9 @@ def requirements(project: Path) -> str:
 def stage(repo: Path, target: Path) -> None:
     target.mkdir(parents=True, exist_ok=False)
     with TemporaryDirectory() as folder:
-        # Start from the Docker Space's allowlist so both Spaces publish the same source files.
+        # The container's allowlist keeps private files out of the Space as well.
         source = Path(folder) / "source"
-        stage_docker(repo, source)
+        stage_source(repo, source)
         project = source / "twist-puzzle"
         web = project / "web"
         subprocess.run(["npm", "ci", "--silent"], cwd=web, check=True)
@@ -42,6 +42,7 @@ def stage(repo: Path, target: Path) -> None:
         (target / "requirements.txt").write_text(requirements(project), encoding="utf-8")
     for name in ("app.py", "README.md"):
         shutil.copyfile(repo / "release" / "zerogpu" / name, target / name)
+    shutil.copyfile(repo / "docs" / "images" / "social.jpg", target / "thumbnail.jpg")  # shown when the link is shared
     certified = subprocess.run([sys.executable, "-B", str(repo / "release" / "zerogpu" / "certify.py")],
                                cwd=target, check=True, stdout=subprocess.PIPE)
     (target / "clearance.json").write_bytes(certified.stdout)

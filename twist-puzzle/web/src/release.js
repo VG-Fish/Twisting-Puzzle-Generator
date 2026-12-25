@@ -1,4 +1,6 @@
-import { ask } from "./api.js";
+import { ask, url } from "./api.js";
+import { shrink } from "./photo.js";
+import { pose } from "./twist.js";
 
 const $ = (id) => document.getElementById(id);
 function el(tag, properties = {}, ...children) {
@@ -6,11 +8,24 @@ function el(tag, properties = {}, ...children) {
   node.append(...children);
   return node;
 }
-const say = (id, message) => { $(id).textContent = message; };
-let active, catalog, viewer, modelReady = false, previewRequest, selectedProfile;
+// Show a message. Something wrong is also brought into view, because a phone may be scrolled away from it.
+function say(id, message, wrong = false) {
+  $(id).textContent = message;
+  $(id).classList.toggle("wrong", wrong);
+  $(id).classList.remove("unseen");
+  if (wrong) $(id).scrollIntoView({ block: "nearest" });
+}
+// Good news needs no action, so it leaves by itself. On Create the new view shows it already, so it is only read out.
+function done(id, message) {
+  say(id, message);
+  $(id).classList.toggle("unseen", id === "status");
+  setTimeout(() => { if ($(id).textContent === message) say(id, ""); }, 4000);
+}
+const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+let active, catalog, hosted = false, raised = false, viewer, modelReady = false, previewRequest, selectedProfile;
 const owned = new Map();
 const locked = new Set();
-const SHOWN = 12; // printers listed at once
+const SHOWN = 8; // printers listed at once
 const numeric = ["width", "depth", "height", "nozzle", "layer", "capacity"];
 const booleans = ["changer", "confirmed", "sample"];
 
@@ -22,37 +37,158 @@ function nav() {
   (print ? $("create-link") : $("print-link")).removeAttribute("aria-current");
   if (print && !selectedProfile && catalog) renderPrinters();
 }
-window.addEventListener("hashchange", nav);
+window.addEventListener("hashchange", () => { nav(); window.scrollTo(0, 0); });
+$("play-link").addEventListener("click", () => { if (!active) say("status", "Create or open a puzzle first, then you can play it.", true); });
+
+// Create shows one thing at a time: the start, the crop editor or the preview.
+function step(name, focus = true) {
+  $("crop-editor").hidden = name !== "crop";
+  $("preview").hidden = name !== "preview";
+  $("start").hidden = name === "crop";
+  const first = name === "start";
+  $("hero").hidden = !first || !hero.ready;
+  for (const one of document.querySelectorAll("#start h1, #start h1 + p")) one.hidden = !first;
+  document.querySelector("#start h2").hidden = first;
+  $("example").classList.toggle("primary", first);
+  if (first) hero.show();
+  else hero.stop();
+  $("start").append($("privacy"));
+  $("privacy").hidden = !hosted || !first; // choosing a picture brings it to the crop editor
+  // The button that was pressed may have gone, so start the keyboard and screen readers from the new heading.
+  const title = { crop: "crop-title", preview: "preview-title" }[name];
+  if (!focus || !title) return;
+  $(title).focus({ preventScroll: true });
+  $(title).scrollIntoView({ block: "nearest" });
+}
+
+// The first thing to see: sixteen squares that turn the example's Summer into its Winter. They move as the puzzle does,
+// but the second picture is only painted in here, in stripes, instead of standing on ridges.
+const hero = (() => {
+  const canvas = $("hero-puzzle"), slider = $("hero-angle"), N = 4, STRIPES = 7;
+  let pictures, loading, glide = 0, turned = false;
+
+  function draw() {
+    const side = canvas.clientWidth;
+    if (!pictures || !side) return;
+    const size = Math.round(side * Math.min(devicePixelRatio, 2)), degrees = Number(slider.value), angle = degrees * Math.PI / 180;
+    // The turning squares need up to 1.41 times the room. Step back a little as they do, so that they are big at rest.
+    const tile = size / N / Math.sqrt(Math.SQRT2 * (Math.cos(angle) + Math.sin(angle)));
+    if (canvas.width !== size) canvas.width = canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, size, size);
+    const shown = tile - Math.max(1.5, tile * .015); // a thin gap, so that they look like separate squares
+    const part = (degrees / 90) ** 2 * (3 - degrees / 45);
+    for (let n = 0; n < N * N; n += 1) {
+      const row = Math.floor(n / N), col = n % N;
+      const [x, y, turn] = pose(row, col, degrees, { rows: N, cols: N, tile });
+      const paint = (image) => {
+        const cut = Math.min(image.naturalWidth, image.naturalHeight) / N;
+        ctx.drawImage(image, (image.naturalWidth - cut * N) / 2 + col * cut, (image.naturalHeight - cut * N) / 2 + row * cut, cut, cut,
+          -shown / 2, -shown / 2, shown, shown);
+      };
+      ctx.save();
+      ctx.translate(size / 2 + x, size / 2 - y);
+      ctx.rotate(-turn * Math.PI / 180);
+      if (part < 1) paint(pictures[0]);
+      if (part > 0) {
+        ctx.beginPath();
+        for (let i = 0; i < STRIPES; i += 1) ctx.rect(-tile / 2, (i / STRIPES - .5) * tile, tile, tile / STRIPES * part);
+        ctx.clip();
+        ctx.rotate(Math.sign(turn) * Math.PI / 2); // so that it is upright once the tile has turned
+        paint(pictures[1]);
+      }
+      ctx.restore();
+    }
+  }
+
+  function turn(degrees) {
+    slider.value = degrees;
+    slider.ariaValueText = degrees < 1 ? "Summer" : degrees > 89 ? "Winter" : `Turned ${Math.round(degrees)} degrees`;
+    draw();
+  }
+  const stop = () => cancelAnimationFrame(glide);
+
+  // Turn once, to show that it can.
+  function play() {
+    const start = performance.now() + 900;
+    const frame = (now) => {
+      const part = Math.min(1, Math.max(0, (now - start) / 2600));
+      turn(90 * part * part * (3 - 2 * part));
+      if (part < 1) glide = requestAnimationFrame(frame);
+    };
+    glide = requestAnimationFrame(frame);
+  }
+
+  async function show() {
+    if (pictures) return draw();
+    try {
+      loading ??= Promise.all(["a", "b"].map(async (view) => {
+        const image = new Image();
+        image.src = url(`example/${view}`);
+        await image.decode();
+        return image;
+      }));
+      pictures = await loading;
+    } catch { return; } // the page works without it
+    if ($("start").hidden || !$("preview").hidden) return;
+    $("hero").hidden = false;
+    draw();
+    if (!turned && !calm.matches) play();
+    turned = true;
+  }
+
+  slider.addEventListener("input", () => { stop(); turn(Number(slider.value)); });
+  for (const kind of ["pointerdown", "keydown"]) $("hero").addEventListener(kind, stop);
+  let from;
+  canvas.addEventListener("pointerdown", (event) => {
+    from = { x: event.clientX, angle: Number(slider.value) };
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (from) turn(Math.min(90, Math.max(0, from.angle + (event.clientX - from.x) / canvas.clientWidth * 130)));
+  });
+  canvas.addEventListener("pointerup", () => { from = null; });
+  canvas.addEventListener("pointercancel", () => { if (from) turn(from.angle); from = null; }); // the page scrolls instead
+  new ResizeObserver(draw).observe(canvas);
+  return { show, stop, get ready() { return Boolean(pictures); } };
+})();
 
 function cropCard(view) {
   const canvas = el("canvas", { width: 500, height: 500 });
   const input = el("input", { type: "file", accept: "image/*", id: `upload-${view}`, className: "file-input" });
-  const label = el("label", { htmlFor: input.id, className: "file-button", textContent: `Choose picture ${view.toUpperCase()}` });
+  const label = el("label", { htmlFor: input.id, className: "button", textContent: `Choose picture ${view.toUpperCase()}` });
   const values = Object.fromEntries([["x", "Horizontal"], ["y", "Vertical"], ["zoom", "Zoom"]].map(([key, title]) => {
     const control = el("input", { type: "range", min: key === "zoom" ? 1 : 0, max: key === "zoom" ? 3 : 1,
-      step: .01, value: key === "zoom" ? 1 : .5 });
-    return [key, { control, label: el("label", {}, title, control) }];
+      step: key === "zoom" ? .01 : .001, value: key === "zoom" ? 1 : .5 });
+    return [key, { control, label: el("label", { className: "slide" }, title, control) }];
   }));
   const card = el("section", { className: "crop-pic" }, el("h3", { textContent: `Picture ${view.toUpperCase()}` }),
     canvas, label, input, ...Object.values(values).map((one) => one.label));
-  const result = { card, input, img: null, source: null, load };
+  const result = { input, img: null, source: null, load };
   $("crop-pair").append(card);
+
+  // How many of the picture's own pixels it can still move each way.
+  const spare = () => {
+    const { naturalWidth: width, naturalHeight: height } = result.img, side = Math.min(width, height) / values.zoom.control.value;
+    return { x: width - side, y: height - side, side };
+  };
 
   function draw() {
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    canvas.classList.toggle("loaded", Boolean(result.img));
+    for (const { control } of Object.values(values)) control.disabled = !result.img;
     if (!result.img) return;
-    const { x, y, zoom } = cropValue(result);
-    const { naturalWidth: width, naturalHeight: height } = result.img;
-    const side = Math.min(width, height) / zoom;
+    const { x, y } = cropValue(result), room = spare();
+    for (const key of ["x", "y"]) values[key].control.disabled = room[key] < 1; // a slider that can't move anything
     ctx.fillStyle = "white";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(result.img, (width - side) * x, (height - side) * y, side, side, 0, 0, canvas.width, canvas.height);
+    ctx.drawImage(result.img, room.x * x, room.y * y, room.side, room.side, 0, 0, canvas.width, canvas.height);
   }
 
-  async function load(url, source) {
+  async function load(address, source) {
     const image = new Image();
-    image.src = url;
+    image.src = address;
     await image.decode();
     result.img = image;
     result.source = source;
@@ -62,7 +198,37 @@ function cropCard(view) {
   }
 
   result.values = values;
+  input.addEventListener("click", () => {
+    $("crop-pair").after($("privacy"));
+    $("privacy").hidden = !hosted;
+  });
   for (const { control } of Object.values(values)) control.addEventListener("input", draw);
+  draw();
+
+  // Drag the picture itself. A finger that starts up or down scrolls the page instead (touch-action in release.css).
+  let last, before;
+  canvas.addEventListener("pointerdown", (event) => {
+    if (!result.img || !event.isPrimary) return;
+    last = event;
+    before = cropValue(result);
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (!last || !event.isPrimary) return;
+    const room = spare(), scale = room.side / canvas.clientWidth;
+    for (const [key, moved] of [["x", event.clientX - last.clientX], ["y", event.clientY - last.clientY]]) {
+      const { control } = values[key];
+      if (room[key] >= 1) control.value = Number(control.value) - moved * scale / room[key];
+    }
+    last = event;
+    draw();
+  });
+  canvas.addEventListener("pointerup", () => { last = null; });
+  canvas.addEventListener("pointercancel", () => { // the page scrolls after all, so undo the little that moved
+    if (last) for (const key of ["x", "y"]) values[key].control.value = before[key];
+    last = null;
+    draw();
+  });
   input.addEventListener("change", async () => {
     const file = input.files[0];
     if (!file) return;
@@ -71,11 +237,11 @@ function cropCard(view) {
     $("make").disabled = true;
     say("status", `Reading picture ${view.toUpperCase()}…`);
     try {
-      const { name } = await ask("PUT", "release/input", file);
-      await load(`/api/release/input/${name}`, name);
+      const { name } = await ask("PUT", "release/input", await shrink(file));
+      await load(url(`release/input/${name}`), name);
       $("attribution").hidden = !Object.values(crops).some((crop) => crop.source?.startsWith("example-"));
       say("status", "");
-    } catch (error) { say("status", error.message); }
+    } catch (error) { say("status", error.message, true); }
     finally {
       label.removeAttribute("aria-disabled");
       input.disabled = false;
@@ -92,35 +258,43 @@ function cropValue(crop) {
 
 const crops = { a: cropCard("a"), b: cropCard("b") };
 $("example").addEventListener("click", async () => {
-  $("crop-editor").hidden = false;
+  say("status", "");
   try {
-    await Promise.all(Object.entries(crops).map(([view, crop]) => crop.load(`/api/example/${view}`, `example-${view}`)));
+    await Promise.all(Object.entries(crops).map(([view, crop]) => crop.load(url(`example/${view}`), `example-${view}`)));
     $("attribution").hidden = false;
-    $("crop-title").scrollIntoView({ block: "nearest" });
-  } catch (error) { say("status", error.message); }
+    step("crop");
+  } catch (error) { say("status", error.message, true); }
 });
 $("own").addEventListener("click", () => {
-  $("crop-editor").hidden = false;
+  say("status", "");
+  step("crop");
   crops.a.input.click();
 });
+$("cancel").addEventListener("click", () => {
+  say("status", "");
+  step(active ? "preview" : "start");
+  if (!active) $("example").focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+});
 
-async function setProject(next) {
+async function setProject(next, focus = true) {
   active = next;
-  $("preview").hidden = $("project-download").hidden = !active;
+  step(active ? "preview" : "start", focus);
+  $("project-download").hidden = $("downloads").hidden = !active;
   $("print-empty").hidden = !!active;
   $("play-link").href = active ? "/play/" : "#create";
   for (const id of ["fit", "multi", "print-preview"]) $(id).disabled = !active;
   $("comparison").hidden = true;
   if (!active) return;
-  $("project-download").href = `/api/release/project.zip?r=${active.revision}`;
-  $("glb").href = `/api/jigsaw/${active.seed}.glb?clearance=true&r=${active.revision}`;
+  $("project-download").href = url(`release/project.zip?r=${active.revision}`);
+  $("glb").href = url(`jigsaw/${active.seed}.glb?clearance=true&r=${active.revision}`);
   if (active.print) restore(active.print);
   angle(0);
   await loadPreview();
 }
 
 function picture(view) {
-  return `/api/candidates/${active.seed}/${view}.png?r=${active.revision}`;
+  return url(`candidates/${active.seed}/${view}.png?r=${active.revision}`);
 }
 
 function angle(value) {
@@ -128,10 +302,20 @@ function angle(value) {
   say("degrees", `${value}°`);
   if (modelReady) viewer.set({ twist: value });
   if (active) {
-    const view = value < 45 ? "a" : "b";
-    $("preview-image").src = picture(view);
+    const view = value < 45 ? "a" : "b", src = picture(view);
+    if ($("preview-image").getAttribute("src") !== src) $("preview-image").src = src;
     $("preview-image").alt = `Picture ${view.toUpperCase()}`;
   }
+}
+
+// On this page the puzzle lies on plain paper, and never takes the page's scrolling: a finger moving up or down, two
+// fingers and the mouse wheel all belong to the page. Moving sideways looks around the puzzle.
+function quietViewer(one) {
+  one.scene.background = one.scene.background.clone().set("#ffffff");
+  one.mat.visible = one.controls.enableZoom = one.controls.enablePan = false;
+  one.controls.rotateSpeed = .5; // so that one swipe doesn't end up behind it
+  one.canvas.style.touchAction = "pan-y pinch-zoom";
+  return one;
 }
 
 async function loadPreview() {
@@ -144,7 +328,7 @@ async function loadPreview() {
   say("model-status", "Building the 3D preview…");
   try {
     const { Viewer } = await import("./viewer.js");
-    viewer ??= new Viewer($("model"));
+    viewer ??= quietViewer(new Viewer($("model")));
     const bytes = await ask("POST", `model?r=${active.revision}`, {}, request.signal);
     if (request.signal.aborted) return;
     $("model").hidden = false;
@@ -176,10 +360,10 @@ $("make").addEventListener("click", async () => {
   say("status", "Creating your puzzle…");
   try {
     const next = await ask("POST", "release/create", { a: cropValue(crops.a), b: cropValue(crops.b) });
-    say("status", "Puzzle created");
+    say("status", ""); // first, or the page moves after the preview has been brought into view
     void setProject(next);
-    $("preview").scrollIntoView({ behavior: "smooth" });
-  } catch (error) { say("status", error.message); }
+    done("status", "Puzzle created");
+  } catch (error) { say("status", error.message, true); }
   finally { $("make").disabled = false; }
 });
 $("open").addEventListener("change", async () => {
@@ -187,9 +371,11 @@ $("open").addEventListener("change", async () => {
   if (!file) return;
   say("status", "Opening project…");
   try {
-    await setProject(await ask("POST", "release/open", file));
-    say("status", "Project opened");
-  } catch (error) { say("status", error.message); }
+    const next = await ask("POST", "release/open", file);
+    say("status", "");
+    void setProject(next);
+    done("status", "Project opened");
+  } catch (error) { say("status", error.message, true); }
   finally { $("open").value = ""; }
 });
 
@@ -225,6 +411,7 @@ function restore(saved) {
   for (const code of saved.owned ?? []) owned.set(code, catalog.swatches.find((row) => row.color === code)?.name ?? code);
   for (const code of saved.locked ?? []) locked.add(code);
   $("override").value = (saved.override ?? []).join(", ");
+  $("more-colors").open = Boolean($("override").value);
   renderSpools();
 }
 
@@ -233,39 +420,55 @@ function renderPrinters() {
   const [generic, ...rest] = catalog.printers;
   const matches = rest.filter((row) => query.split(/\s+/).every((word) => row.name.toLowerCase().includes(word)));
   const more = matches.length - SHOWN;
-  say("printer-count", more > 0 ? `${more} more. Type a maker or model to narrow the list.` :
+  say("printer-count", more > 0 ? `${more} more. Type a maker or model to find yours.` :
     matches.length ? "" : "No match. Choose the generic setup and enter your printer's usable size.");
   $("printer-options").replaceChildren(...[generic, ...matches.slice(0, SHOWN)].map((printer) => el("button", {
-    type: "button", className: printer.id === "generic" ? "primary" : "", textContent: printer.name,
-    onclick: () => { choose(printer); edited(); },
+    type: "button", textContent: printer.name, ariaCurrent: printer === selectedProfile ? "true" : null,
+    onclick: () => { choose(printer); edited(); $("profile-name").scrollIntoView({ block: "nearest" }); $("change-printer").focus({ preventScroll: true }); },
   })));
+}
+
+// Show the list of printers, or the chosen one.
+function picking(on) {
+  $("printer-picker").hidden = !on;
+  $("printer-fields").hidden = on;
+  $("keep-printer").hidden = !selectedProfile;
+  if (on) renderPrinters();
 }
 
 function choose(printer, saved) {
   selectedProfile = printer;
+  raised = false;
   const defaults = { width: printer.width, depth: printer.depth, height: printer.height, nozzle: .4, layer: .2,
     capacity: 1, changer: false, confirmed: false, sample: false };
   for (const id of numeric) $(id).value = saved?.[id] ?? defaults[id];
   for (const id of booleans) $(id).checked = saved?.[id] ?? defaults[id];
-  $("printer-fields").hidden = false;
-  $("printer-picker").hidden = true;
+  picking(false);
   say("profile-name", printer.name);
   const note = $("profile-note");
   note.replaceChildren(printer.source ? el("a", { href: printer.source, textContent: printer.revision }) :
-    "Estimated setup. Confirm your usable bed and build height before exporting.");
+    "These sizes are a guess. Enter your printer's own.");
+  $("bed").open = !printer.source && !$("confirmed").checked;
+  showBed();
   showCapacity();
+}
+
+function showBed() {
+  const [width, depth, height, nozzle, layer] = numeric.map((id) => $(id).value || "?");
+  say("bed-line", `Bed ${width} × ${depth} mm, ${height} mm high. Nozzle ${nozzle} mm, layers ${layer} mm.`.replaceAll(" mm", "\u00a0mm"));
 }
 
 function showCapacity() {
   const count = Math.min(8, $("capacity").valueAsNumber || 1);
-  say("slot-limit", `${owned.size} owned ${owned.size === 1 ? "color" : "colors"} · ${count} usable ${count === 1 ? "slot" : "slots"}`);
+  const colors = $("sample").checked ? `${catalog.sample.length} sample colors` : `${owned.size} ${owned.size === 1 ? "color" : "colors"} added`;
+  say("slot-limit", `${colors}. The print can use ${count} at once.`);
 }
 
 function renderSpools() {
-  $("owned").replaceChildren(...[...owned].map(([code, name]) => el("li", {}, swatch(code), name,
-    el("button", { type: "button", textContent: locked.has(code) ? "Unlock" : "Lock", ariaLabel: `Toggle lock for ${name}`,
+  $("owned").replaceChildren(...[...owned].map(([code, name]) => el("li", {}, swatch(code), el("span", { className: "name", textContent: name }),
+    el("button", { type: "button", className: "quiet", textContent: locked.has(code) ? "Locked" : "Lock", ariaLabel: `Lock ${name}`,
       ariaPressed: String(locked.has(code)), onclick: () => { if (locked.has(code)) locked.delete(code); else locked.add(code); renderSpools(); edited(); } }),
-    el("button", { type: "button", textContent: "×", ariaLabel: `Remove ${name}`,
+    el("button", { type: "button", className: "quiet", textContent: "Remove", ariaLabel: `Remove ${name}`,
       onclick: () => { owned.delete(code); locked.delete(code); renderSpools(); edited(); } }),
   )));
   showCapacity();
@@ -273,8 +476,8 @@ function renderSpools() {
 
 function addColor(code, name = code) {
   code = code.trim().toLowerCase();
-  if (!/^#[a-f0-9]{6}$/.test(code)) return say("print-status", "Enter a color such as #a8442b.");
-  if (owned.size >= 32 && !owned.has(code)) return say("print-status", "The inventory can hold up to 32 colors.");
+  if (!/^#[a-f0-9]{6}$/.test(code)) return say("print-status", "Enter a color such as #a8442b.", true);
+  if (owned.size >= 32 && !owned.has(code)) return say("print-status", "You can add up to 32 colors.", true);
   owned.set(code, name);
   renderSpools();
   edited();
@@ -288,23 +491,46 @@ function edited() {
 
 $("search").addEventListener("input", renderPrinters);
 $("change-printer").addEventListener("click", () => {
-  $("printer-picker").hidden = false;
+  picking(true);
   $("search").focus();
+});
+$("keep-printer").addEventListener("click", () => {
+  picking(false);
+  $("change-printer").focus();
 });
 $("add-named").addEventListener("click", () => addColor($("named").value, $("named").selectedOptions[0].textContent));
 $("add-hex").addEventListener("click", () => addColor($("hex").value));
+// Enter in these two boxes means search or add. It would otherwise send the whole form.
+$("search").addEventListener("keydown", (event) => { if (event.key === "Enter") event.preventDefault(); });
+$("hex").addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  addColor($("hex").value);
+});
 $("print-form").addEventListener("change", (event) => {
   if (["width", "depth", "height"].includes(event.target.id)) $("confirmed").checked = false;
   if (selectedProfile && event.target.id === "changer") {
     if ($("changer").checked && $("capacity").valueAsNumber === 1) $("capacity").value = selectedProfile.changer;
     else if (!$("changer").checked && $("capacity").valueAsNumber === selectedProfile.changer) $("capacity").value = 1;
   }
+  // The sample is only worth seeing in several colors, so it borrows a printer that holds them all.
+  if (event.target.id === "capacity") raised = false;
+  if (event.target.id === "sample") {
+    if ($("sample").checked && $("capacity").valueAsNumber === 1) {
+      $("capacity").value = catalog.sample.length;
+      raised = true;
+    } else if (!$("sample").checked && raised) {
+      $("capacity").value = 1;
+      raised = false;
+    }
+  }
+  showBed();
   showCapacity();
   edited();
 });
 
 function showPrint(result) {
-  $("selected").replaceChildren(...result.slots.map((color, i) => el("li", {}, swatch(color), `Slot ${i + 1} · ${owned.get(color) ?? color}`)));
+  $("selected").replaceChildren(...result.slots.map((color, i) => el("li", {}, swatch(color), `Slot ${i + 1}: ${owned.get(color) ?? color}`)));
   say("print-errors", result.errors.length ? `Average color difference (ΔE): A ${result.errors[0].toFixed(1)}, B ${result.errors[1].toFixed(1)}.` : "");
   $("comparison-views").replaceChildren(...result.views.map((url, i) => {
     const view = i === 0 ? "A" : "B";
@@ -313,6 +539,7 @@ function showPrint(result) {
       el("figure", {}, el("img", { src: url, alt: `Printed picture ${view}` }), el("figcaption", { textContent: "Print preview" }))));
   }));
   $("comparison").hidden = !result.views.length;
+  $("comparison").scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" });
 }
 
 function download(bytes, name, type) {
@@ -325,19 +552,46 @@ $("glb").addEventListener("click", async (event) => {
   event.preventDefault();
   if (!active || $("glb").ariaBusy === "true") return;
   $("glb").ariaBusy = "true";
-  say("print-status", "Building the textured model…");
+  say("print-status", "Building the 3D model…");
   try {
     const bytes = await ask("GET", `jigsaw/${active.seed}.glb?clearance=true&r=${active.revision}`);
     download(bytes, "twisting-squares.glb", "model/gltf-binary");
-    say("print-status", "Textured model downloaded");
-  } catch (error) { say("print-status", error.message); }
+    done("print-status", "3D model downloaded");
+  } catch (error) { say("print-status", error.message, true); }
   finally { $("glb").ariaBusy = "false"; }
 });
 
+// Point at a field that needs attention, opening whatever hides it. Browsers say nothing about a hidden one.
+function point(field, message) {
+  for (let inside = field.closest("details"); inside; inside = inside.parentElement.closest("details")) inside.open = true;
+  say("print-status", message, true);
+  field.focus();
+  field.scrollIntoView({ block: "center" });
+}
+
+// With one color there is no picture to see. Point at whatever allows only one.
+function onlyOne({ capacity, sample, override }) {
+  const colors = sample ? catalog.sample.length : owned.size, why = "One filament prints in one color, so the pictures only appear with two or more.";
+  if (!colors) return false; // the server asks for some
+  if (capacity < 2) point($("capacity"), `${why} Raise the number of filaments if your printer can hold more.`);
+  else if (colors < 2) point($("named"), `${why} Add another color.`);
+  else if (new Set(override.map((code) => code.toLowerCase())).size === 1) point($("override"), `${why} List at least two slots, or none.`);
+  else return false;
+  return true;
+}
+
 async function printAction(action) {
   if (!active) return;
-  if (!selectedProfile) return say("print-status", "Choose a printer first.");
-  if (!$("print-form").reportValidity()) return;
+  if (!selectedProfile) return point($("search"), "Choose a printer first.");
+  picking(false);
+  $("layer").setCustomValidity($("layer").valueAsNumber > .8 * $("nozzle").valueAsNumber + 1e-9 ? "Use a layer height at most 80% of the nozzle diameter." : "");
+  const wrong = document.querySelector("#print-form input:invalid");
+  if (wrong) return point(wrong, `${wrong.labels[0].textContent.trim()}: ${wrong.validationMessage}`);
+  if (action !== "fit" && onlyOne(settings())) return;
+  if (action !== "preview" && !$("confirmed").checked) {
+    $("bed").open = true;
+    return point($("confirmed"), "Confirm the usable bed dimensions and build height first.");
+  }
   const buttons = ["fit", "multi", "print-preview"].map($);
   for (const button of buttons) button.disabled = true;
   say("print-status", action === "preview" ? "Evaluating printable colors…" : "Building the plates…");
@@ -345,13 +599,16 @@ async function printAction(action) {
     const result = await ask("POST", `release/print/${action}?r=${active.revision}`, settings());
     if (action === "preview") {
       showPrint(result);
-      say("print-status", result.views.length ? "" : "Add spool colors or try the sample palette.");
+      say("print-status", result.views.length ? "" : "Add spool colors or try the sample palette.", !result.views.length);
     } else {
       download(result, `twisting-squares-${action}.zip`, "application/zip");
-      say("print-status", "Plates downloaded");
+      done("print-status", "Plates downloaded");
     }
     remember();
-  } catch (error) { say("print-status", error.message); }
+  } catch (error) {
+    if ($("override").value) $("more-colors").open = true; // the server may be objecting to a slot listed there
+    say("print-status", error.message, true);
+  }
   finally { for (const button of buttons) button.disabled = false; }
 }
 $("print-form").addEventListener("submit", (event) => { event.preventDefault(); void printAction("preview"); });
@@ -362,22 +619,24 @@ $("quit").addEventListener("click", async () => {
     await ask("POST", "release/quit", {});
     document.querySelector("main").replaceChildren(el("p", { textContent: "Twisting Squares has quit. You can close this tab." }));
     $("quit").hidden = true;
-  } catch (error) { say("status", error.message); }
+  } catch (error) { say("status", error.message, true); }
 });
 
 async function init() {
   nav();
   try {
     const state = await ask("GET", "release");
-    $("privacy").hidden = !state.hosted;
-    $("example").disabled = $("own").disabled = $("open").disabled = false;
+    hosted = state.hosted;
+    $("privacy").hidden = !hosted;
     $("quit").hidden = !state.quit;
     catalog = await ask("GET", "catalog");
     $("named").replaceChildren(...catalog.swatches.map(({ name, color }) => el("option", { value: color, textContent: name })));
     renderPrinters();
     try { restore(JSON.parse(localStorage.getItem("twisting-printer")) ?? {}); }
     catch { /* Continue with the printer picker if browser storage is unavailable. */ }
-    await setProject(state.project);
-  } catch (error) { say("status", error.message); }
+    const shown = setProject(state.project, false);
+    $("example").disabled = $("own").disabled = $("open").disabled = false; // any earlier, and this would undo a quick click
+    await shown;
+  } catch (error) { say("status", error.message, true); }
 }
 init();

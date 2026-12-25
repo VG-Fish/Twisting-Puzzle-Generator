@@ -182,7 +182,7 @@ export function layeredPreview($, board, requestBases) {
   const angleAt = (index) => index * 90 / last;
   slider.max = last;
   if (first !== -1) firstCollision.textContent = `First collision · ${angleAt(first)}°`;
-  const band = (index) => poses[index].length ? "var(--contact)" : "var(--border)";
+  const band = (index) => poses[index].length ? "var(--contact)" : "var(--line)";
   const stops = [];
   for (let i = 1; i <= last; i++) {
     if (band(i) === band(i - 1)) continue;
@@ -201,7 +201,7 @@ export function layeredPreview($, board, requestBases) {
     download.hidden = cura.hidden = !adjustedOutlines;
     match.hidden = adjustedOutlines;
     firstCollision.hidden = adjustedOutlines || first === -1;
-    bands.style.background = adjustedOutlines ? "var(--border)" : originalBands;
+    bands.style.background = adjustedOutlines ? "var(--line)" : originalBands;
     note.textContent = adjustedOutlines
       ? `${viewer.clearance.rounded_seams} rounded seams. Digital clearance verified from 0° to 90°, including the pins.`
       : "Red bands show interference in the original outlines.";

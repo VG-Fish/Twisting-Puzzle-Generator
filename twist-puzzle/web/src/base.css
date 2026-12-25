@@ -1,0 +1,88 @@
+/* The look shared by Create, Play and Print: white paper, ink, and one plum taken from the fruit in Summer.
+   Plum marks only what turns or is chosen. Space separates things, so there are no cards or shadows. */
+:root {
+  color-scheme: light;
+  --ground: #ffffff;
+  --surface: #f1f3f2;
+  --line: #d5dad8;
+  --ink: #15191a;
+  --muted: #59625f;
+  --plum: #74265c;
+  --wrong: #a8321f;
+  --radius: 6px;
+  --gutter: clamp(16px, 4vw, 40px);
+  --page: 1120px;
+  font: 400 1rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--ground);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+*, ::before, ::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100dvh; }
+h1, h2, h3, p, figure { margin: 0; }
+h1 { font-size: clamp(2rem, 1.4rem + 2.6vw, 3.25rem); font-weight: 650; line-height: 1.05; letter-spacing: -.035em; text-wrap: balance; }
+h2 { font-size: 1.25rem; font-weight: 650; line-height: 1.25; letter-spacing: -.015em; }
+h3 { font-size: 1rem; font-weight: 650; }
+p { max-width: 60ch; text-wrap: pretty; }
+a { color: inherit; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+a:hover { text-decoration-color: currentColor; }
+img, canvas { display: block; max-width: 100%; }
+button, a, label, input { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid var(--plum); outline-offset: 3px; }
+
+/* 44px is a comfortable finger target. 16px text stops iPhones zooming in when a field is tapped. */
+button, .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: .5rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--ink);
+  background: var(--ground);
+  font: inherit;
+  font-weight: 550;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:disabled { color: var(--muted); background: var(--surface); border-color: transparent; cursor: default; }
+.primary:not(:disabled) { color: var(--ground); background: var(--ink); border-color: var(--ink); }
+@media (hover: hover) {
+  button:enabled:hover, .button:hover { border-color: var(--ink); }
+  .primary:not(:disabled):hover { background: #363d3e; border-color: #363d3e; }
+}
+input, select { font: inherit; font-size: 1rem; color: inherit; }
+input[type="range"] { min-width: 0; height: 44px; margin: 0; accent-color: var(--plum); }
+input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var(--plum); }
+
+main { width: min(100%, var(--page)); margin-inline: auto; padding: clamp(20px, 5vw, 56px) var(--gutter) max(48px, env(safe-area-inset-bottom)); }
+
+/* The header is the same three links on every page. */
+.mast { display: flex; align-items: center; gap: 4px 20px; width: min(100%, var(--page)); min-height: 60px; margin-inline: auto; padding-inline: var(--gutter); }
+.brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin-right: auto; font-weight: 650; letter-spacing: -.015em; text-decoration: none; white-space: nowrap; }
+.mark { display: grid; grid-template-columns: repeat(2, 8px); gap: 3px; }
+.mark i { aspect-ratio: 1; background: var(--ink); }
+.mark i:nth-child(2) { background: var(--plum); transform: rotate(30deg); }
+.mast nav { display: flex; }
+.mast nav a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 12px; color: var(--muted); text-decoration: none; }
+.mast nav a:last-child { margin-right: -12px; }
+.mast nav a:hover { color: var(--ink); }
+.mast nav a[aria-current] { color: var(--ink); font-weight: 650; }
+@media (max-width: 420px) {
+  .mast { gap: 4px; }
+  .mast nav a { padding-inline: 9px; }
+  .mast nav a:last-child { margin-right: -9px; }
+}
+@media (max-width: 360px) {
+  .brand { gap: 6px; font-size: .9375rem; }
+  .mast nav a { padding-inline: 5px; }
+  .mast nav a:last-child { margin-right: -5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { transition-duration: .01ms !important; animation-duration: .01ms !important; scroll-behavior: auto !important; }
+}

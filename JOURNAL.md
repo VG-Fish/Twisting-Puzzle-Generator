@@ -50,6 +50,18 @@ rotation before printing the full set. The two-colour picture print on the adjus
 - An eight-picture batch has not yet run to the end; the one tried was stopped with five finished.
 - How much would the enlarger's grain and the faint tile-edge lines show on an invented sheet printed at full size?
 
+## 25 December, evening: phones, a calmer look, and room for a crowd (Built, not tried on a real phone)
+
+The owner couldn't open the Space on a phone and plans to post it on Reddit.
+
+- **Why it didn't open.** The Space is private, so a browser that isn't signed in gets a 404. A second problem was waiting behind it: the app kept each visitor's workspace in a cookie, and browsers can drop cookies inside the frame on huggingface.co. Every request after the first then failed. The page now notices and carries the same token itself.
+- **New look.** Create, Play and Print share one plain style (`web/src/base.css`): white, ink, and one plum for what turns or is chosen. Create opens with sixteen squares that turn Summer into Winter. On a phone the board and all the pieces fit on one screen, and a dragged piece floats above the finger.
+- **Phone photos.** The Space couldn't read HEIC and refused files over 12 MB. The page now shrinks photos before sending them. A browser that can't open HEIC itself, such as Chrome, still can't use one on the Space.
+- **Speed.** The shape of a puzzle doesn't depend on its pictures, so each 3D model is built once and the pictures are put in afterwards as JPEGs (`export/release_models.py`). With 40 visitors at once on this Mac, the slowest model went from about 15 s, with some refused, to 0.15 s. A picture went from 2.2 MB to 0.5 MB.
+- **Crowd.** Opening the page used up one of 128 workspaces for a day. There is now room for 1,000, and empty ones make way first.
+- **Tests.** `web/tests/phone.browser.js` goes through the whole app by touch at four screen sizes with cookies blocked. `web/tests/session.browser.js` does it inside a frame on another site. GitHub's checks had failed because Chrome couldn't start there; they also took half an hour and now run as six jobs.
+- **Still open:** a real iPhone and Android phone, Safari, and everything listed below.
+
 ## 25 December, later: the release app (Built, Space private)
 
 One app now covers Create, Play and Print, following `RELEASE-PLAN.md`. The license is MIT. `prototype-2026-12-25` tags the version before it.

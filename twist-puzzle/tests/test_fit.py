@@ -178,7 +178,7 @@ def test_bad_files_are_explained(data, said):
 
 def test_a_picture_built_to_fill_the_memory_is_refused():
     """20,000 x 20,000 plain pixels are a tiny file but over a gigabyte once opened."""
-    with pytest.raises(ValueError, match="too many pixels|picture this Mac can read"):
+    with pytest.raises(ValueError, match="too many pixels|picture this app can read"):
         inputs.read(saved(Image.new("1", (20000, 20000))))
 
 

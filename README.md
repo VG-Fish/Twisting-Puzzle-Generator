@@ -3,7 +3,7 @@
 Turn two pictures into one jigsaw. Put the first picture together, twist the puzzle, and every tile turns 90° to show the second.
 
 <p align="center">
-  <img src="docs/images/twist.webp" width="708" alt="A 4 by 4 puzzle showing Arcimboldo's Summer. Its hinged tiles turn, the sheet opens up, and it closes again showing Winter.">
+  <img src="docs/images/twist.webp" width="653" alt="A 4 by 4 puzzle showing Arcimboldo's Summer. Its hinged tiles turn, the sheet opens up, and it closes again showing Winter.">
 </p>
 
 The top of each tile is a row of diagonal ridges. One side of every ridge carries the first picture and the other side carries the second. Turning the tiles swaps which side faces you.
@@ -12,13 +12,13 @@ The top of each tile is a row of diagonal ridges. One side of every ridge carrie
 
 ### Create
 
-Pick two pictures, or start with the built-in paintings, and crop each one to a square. Nothing is redrawn by AI: the puzzle uses your pictures as they are.
+Pick two pictures, or start with the built-in paintings, and crop each one to a square. On a phone you can use photos straight from the camera. Nothing is redrawn by AI: the puzzle uses your pictures as they are.
 
 <img src="docs/images/create.webp" width="720" alt="The crop screen, with Summer as picture A and Winter as picture B, each with sliders for position and zoom.">
 
 ### Play
 
-Drag the 16 pieces into place, or use the keyboard. **Rotate 90°** or **R** turns a piece. When the first picture is done, turn the board to see the second. **Download project** on the Create page saves your puzzle as a ZIP that opens on another computer.
+Drag the 16 pieces into place with a finger or mouse, or use the keyboard. **Rotate 90°** or **R** turns a piece. When the first picture is done, turn the board to see the second. **Download project**, under the preview on the Create page, saves your puzzle as a ZIP that opens on another computer.
 
 <img src="docs/images/play.webp" width="720" alt="The jigsaw half finished: eight ridged pieces on the board and eight in the tray.">
 

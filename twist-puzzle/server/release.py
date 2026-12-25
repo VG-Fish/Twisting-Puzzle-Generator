@@ -11,8 +11,9 @@ import socket
 import sys
 import time
 import webbrowser
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, nullcontext, suppress
 from dataclasses import asdict, replace
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -27,21 +28,29 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from core import filament, project
-from core.config import Filament, load
+from core.config import Config, Picture, load
+from core.params import Puzzle
 from core.printer import PROFILES, SAMPLE, PrintSettings
-from export.glb import puzzle_glb
-from export.jigsaw import matching_bases_glb, model_glb
-from export.jigsaw_clearance import clearance_model
+from export.release_models import KINDS, jpeg, model
 from export.release_print import palette, plates
 from generate import inputs
 
 PAGE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1])) / "web" / "dist"
 COOKIE = "twisting_workspace"
+# Browsers can drop that cookie inside the frame on huggingface.co, so web/src/api.js can carry the same token instead.
+HEADER = "X-Workspace"
+ADDRESS = "workspace"  # query parameter, for pictures and downloads, which can't send a header
 TTL = 24 * 60 * 60
-MAX_WORKSPACES = 128
+# A workspace costs almost no memory and about 12 MB of disk with one puzzle and two uploads. A thousand fit in the 50 GB
+# of a free Space several times over. MIN_DISK covers visitors who fill theirs.
+MAX_WORKSPACES = 1000
+MIN_DISK = 2 * 2**30
+KEEP = 30 * 60  # seconds a puzzle is safe after its last use when the Space is full
+USUAL = Config(Puzzle(ridge_width=10, ridge_tip=.8), Picture(own="vridges"))  # the shape core.project.create makes
 Coordinate = Annotated[float, Field(ge=0, le=1)]
 Zoom = Annotated[float, Field(ge=1, le=3)]
 UPLOAD_LIMIT = 12 * 2**20
@@ -68,9 +77,25 @@ def app_data() -> Path:
     return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "twisting-squares"
 
 
-def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=None, ttl: float = TTL) -> FastAPI:
+def usual(config: Config, seed: int) -> bool:
+    """Whether this puzzle has the shape every new puzzle gets. Its pictures don't matter."""
+    plain = replace(config, picture=replace(config.picture, image_a="", image_b=""), filament=USUAL.filament)
+    return seed == 1 and plain == USUAL
+
+
+@lru_cache(maxsize=64)
+def shown(picture: Path) -> bytes:
+    """A picture of a revision for the screen, a quarter of the size of its PNG. A revision's files never change."""
+    return jpeg(picture.read_bytes())
+
+
+def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=None, ttl: float = TTL,
+               warm: bool = False) -> FastAPI:
+    """`warm` builds the usual shapes at startup. Turn it on only where the clearance proof is quick."""
     sessions: dict[str, tuple[float, int, TemporaryDirectory]] = {}
-    work = asyncio.Semaphore(1)
+    # Slow geometry must not hold up visitors who are making a puzzle, so each has a worker.
+    drawing, shaping = asyncio.Semaphore(1), asyncio.Semaphore(1)
+    ready: set[str] = set()  # kinds of model whose usual shape is built, so only the pictures have to be put in
     root.mkdir(parents=True, exist_ok=True)
 
     def expire() -> None:
@@ -80,6 +105,23 @@ def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=
                 del sessions[token]
                 folder.cleanup()
 
+    def make_room() -> bool:
+        """Drop the longest unused workspace: an empty one if there is any, or else one unused for a while."""
+        idle = sorted((last, token) for token, (last, active, _) in sessions.items() if not active)
+        found = next((token for _, token in idle if not any(Path(sessions[token][2].name).iterdir())), None)
+        if found is None and idle and idle[0][0] < time.monotonic() - KEEP:
+            found = idle[0][1]
+        if found is None:
+            return False
+        sessions.pop(found)[2].cleanup()
+        return True
+
+    async def build_usual():
+        for kind in KINDS:
+            with suppress(HTTPException):  # The first visitor builds it instead.
+                await compute(shaping, model, kind, USUAL, 1, b"-", b"-")
+                ready.add(kind)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         async def sweep():
@@ -87,11 +129,11 @@ def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=
                 await asyncio.sleep(min(60, ttl))
                 expire()
 
-        task = asyncio.create_task(sweep()) if hosted else None
+        tasks = [asyncio.create_task(job()) for job, wanted in ((sweep, hosted), (build_usual, warm)) if wanted]
         try:
             yield
         finally:
-            if task:
+            for task in tasks:
                 task.cancel()
                 with suppress(asyncio.CancelledError):
                     await task
@@ -100,6 +142,8 @@ def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=
             sessions.clear()
 
     app = FastAPI(title="Twisting Squares", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    # Pictures and archives are left alone. A model shrinks by a third, worth 80 ms on a phone's connection.
+    app.add_middleware(GZipMiddleware, compresslevel=4)
     if not hosted:
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
@@ -112,7 +156,11 @@ def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=
     @app.middleware("http")
     async def workspace(request: Request, call_next):
         if not request.url.path.startswith("/api/"):
-            return await call_next(request)
+            response = await call_next(request)
+            # The names in /assets/ change with their contents. The pages naming them must be checked every time.
+            fixed = request.url.path.startswith("/assets/") and response.status_code in (200, 304)
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if fixed else "no-cache"
+            return response
         if request.method not in ("GET", "HEAD") and (
             request.headers.get("sec-fetch-site") == "cross-site"
             or request.headers.get("content-type", "").split(";")[0] not in ("application/json", "application/octet-stream")
@@ -123,12 +171,17 @@ def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=
             response = await call_next(request)
         else:
             expire()
-            token = request.cookies.get(COOKIE, "")
-            new = token not in sessions
-            if new:
+            cookie = request.cookies.get(COOKIE, "")
+            sent = [cookie, request.headers.get(HEADER, "")]
+            linked = request.query_params.get(ADDRESS, "") if request.method == "GET" else ""
+            token = next((one for one in (*sent, linked) if one in sessions), None)
+            from_address = token is not None and token not in sent
+            if token is None:
                 if request.url.path != "/api/release":
-                    return JSONResponse({"detail": "This session has expired. Reload to start again or reopen a project."}, status_code=404)
-                if len(sessions) >= MAX_WORKSPACES:
+                    lost = any(sent) or linked
+                    return JSONResponse({"detail": "This session has expired. Reload to start again or reopen a project." if lost
+                                         else "There is no puzzle here yet. Create one first."}, status_code=404)
+                if (len(sessions) >= MAX_WORKSPACES or shutil.disk_usage(root).free < MIN_DISK) and not make_room():
                     return JSONResponse({"detail": "The Space is full. Try again later."}, status_code=503)
                 token = secrets.token_urlsafe(32)
                 sessions[token] = time.monotonic(), 0, TemporaryDirectory(prefix="session-", dir=root)
@@ -140,23 +193,54 @@ def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=
             finally:
                 _, active, folder = sessions[token]
                 sessions[token] = time.monotonic(), active - 1, folder
-            response.headers.append("Set-Cookie", f"{COOKIE}={token}; Path=/; Max-Age={TTL}; Secure; HttpOnly; SameSite=None; Partitioned")
+            # A link can hold anybody's token. Opening one must not move the visitor into that workspace.
+            if not from_address:
+                response.headers.append("Set-Cookie", f"{COOKIE}={token}; Path=/; Max-Age={TTL}; Secure; HttpOnly; SameSite=None; Partitioned")
+            # HttpOnly hides the token from the page's scripts. Without the cookie they need it, so tell them
+            # only until the cookie comes back. Other sites can't read this header or send their own.
+            if token != cookie and request.url.path == "/api/release":
+                response.headers[HEADER] = token
         response.headers["Cache-Control"] = "no-store, private"
         return response
 
-    async def compute(operation, *args):
+    if hosted:
+        @app.middleware("http")
+        async def private_addresses(request: Request, call_next):
+            response = await call_next(request)
+            response.headers["Referrer-Policy"] = "same-origin"  # Never tell another site an address with a token.
+            return response
+
+    @asynccontextmanager
+    async def turn(worker: asyncio.Semaphore):
         # Bound geometry and upload decoding, and return a usable error when the worker is occupied.
         try:
-            await asyncio.wait_for(work.acquire(), timeout=15)
+            await asyncio.wait_for(worker.acquire(), timeout=15)
         except TimeoutError:
             raise HTTPException(503, "The puzzle worker is busy. Wait a moment and try again.") from None
         try:
-            return await run_in_threadpool(operation, *args)
-        except (ValueError, OSError) as error:
-            LOG.info("Puzzle operation failed: %s", type(error).__name__)
-            raise HTTPException(422, str(error) if isinstance(error, ValueError) else "A project file could not be read or saved.") from None
+            yield
         finally:
-            work.release()
+            worker.release()
+
+    async def compute(worker: asyncio.Semaphore | None, operation, *args):
+        async with turn(worker) if worker else nullcontext():
+            try:
+                return await run_in_threadpool(operation, *args)
+            except (ValueError, OSError) as error:
+                LOG.info("Puzzle operation failed: %s", type(error).__name__)
+                raise HTTPException(422, str(error) if isinstance(error, ValueError) else "A project file could not be read or saved.") from None
+
+    async def build(kind: str, path: Path) -> Response:
+        config, seed = info(path)
+        common = usual(config, seed)
+
+        def make():
+            return model(kind, config, seed, shown(path / "a.png"), shown(path / "b.png"))
+
+        data = await compute(None if common and kind in ready else shaping, make)
+        if common:
+            ready.add(kind)
+        return image_response(data)
 
     async def body_bytes(request: Request, limit: int) -> bytes:
         data = bytearray()
@@ -233,7 +317,7 @@ def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=
                 raise ValueError("This workspace has reached its upload limit. Reopen the app in a new browser session.")
             return {"name": inputs.add(folder / "uploads", data)}
 
-        return await compute(add)
+        return await compute(drawing, add)
 
     @app.get("/api/release/input/{name}")
     def uploaded(request: Request, name: str):
@@ -261,12 +345,12 @@ def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=
             crops = tuple((crop.x, crop.y, crop.zoom) for crop in (body.a, body.b))
             return publish_details(folder, project.create, tuple(data), crops)
 
-        return await compute(make)
+        return await compute(drawing, make)
 
     @app.post("/api/release/open")
     async def open_project(request: Request):
         data = await body_bytes(request, project.LIMIT)
-        return await compute(publish_details, request.state.project, project.reopen, data)
+        return await compute(drawing, publish_details, request.state.project, project.reopen, data)
 
     @app.get("/api/release/project.zip")
     def download(request: Request):
@@ -284,38 +368,18 @@ def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=
         path = revision(request)
         if seed != info(path)[1] or view not in ("a", "b"):
             raise HTTPException(404)
-        return image_response((path / f"{view}.png").read_bytes(), "image/png")
+        return image_response(shown(path / f"{view}.png"), "image/jpeg")
 
     @app.post("/api/model")
     async def preview(request: Request):
-        path = revision(request)
-
-        def make():
-            config, _ = info(path)
-            a, b = (Image.open(BytesIO(data)).convert("RGB") for data in pictures(path))
-            return puzzle_glb(config.puzzle, a, walls=b, ridges="v")
-
-        return image_response(await compute(make))
+        return await build("preview", revision(request))
 
     @app.get("/api/jigsaw/{seed}.glb")
     async def jigsaw(request: Request, seed: int, bases: bool = False, clearance: bool = False):
         path = revision(request)
-
-        def make():
-            config, valid = info(path)
-            if seed != valid:
-                raise HTTPException(404)
-            if bases:
-                return matching_bases_glb(config, seed)
-            a, b = pictures(path)
-            config = replace(config, filament=Filament())
-            if clearance:
-                build = clearance_model.__wrapped__ if hosted else clearance_model
-                return build(config, seed, a, b)[0]
-            assemble = model_glb.__wrapped__ if hosted else model_glb
-            return assemble(config, seed, a, b, full_color=True)
-
-        return image_response(await compute(make))
+        if seed != info(path)[1]:
+            raise HTTPException(404)
+        return await build("bases" if bases else "clearance" if clearance else "loose", path)
 
     @app.post("/api/release/print/{action}")
     async def printing(request: Request, action: str, setup: PrintSettings):
@@ -349,7 +413,7 @@ def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=
             project.save_print(path, setup, slots)
             return response
 
-        return await compute(make)
+        return await compute(shaping, make)
 
     @app.post("/api/release/quit")
     def quit_release():
@@ -400,7 +464,7 @@ def main() -> None:
     log_config = uvicorn.config.LOGGING_CONFIG if sys.stdout is not None and sys.stderr is not None else None
     server = uvicorn.Server(uvicorn.Config(create_app(root, hosted=args.hosted,
                             quit_app=None if args.hosted else lambda: setattr(server, "should_exit", True)),
-                            log_config=log_config, log_level="warning", access_log=False))
+                            log_config=log_config, log_level="warning", access_log=False))  # Addresses can hold a token.
     if not args.hosted:
         async def run():
             task = asyncio.create_task(server.serve(sockets=[listener]))

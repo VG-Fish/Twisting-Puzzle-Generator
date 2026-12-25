@@ -1,7 +1,7 @@
 // Remake the README pictures from the running app: node ../release/pictures.js ADDRESS (from twist-puzzle).
 // It needs Chrome and img2webp (from WebP). Use a server with an empty --data folder, because this replaces its puzzle with the bundled example.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,7 +42,7 @@ try {
   for (let n = 0; n <= FRAMES; n += 1) {
     const angle = Math.round(90 * (1 - Math.cos((Math.PI * n) / FRAMES)) / 2);
     await page.type("angle", angle);
-    await shoot(join(frames, `${String(n).padStart(3, "0")}.png`), "#model", 0.64, 0.7);
+    await shoot(join(frames, `${String(n).padStart(3, "0")}.png`), ".preview-stage", 1, 0.8);
   }
   await page.click("#play-link");
   await page.until("document.querySelectorAll('.tray-slot').length === 16", "the pieces");
@@ -76,6 +76,19 @@ try {
   await shoot(join(OUT, "print.webp"), "#comparison");
 } finally {
   await page.close();
+}
+
+// The picture shown when somebody shares a link to the Space: the puzzle halfway through its twist.
+const card = await openChrome("about:blank", 1200, 630, { ready: "true" });
+try {
+  const middle = readFileSync(join(frames, `${String(FRAMES / 2).padStart(3, "0")}.png`)).toString("base64");
+  await card.run(`document.body.style.cssText = "margin:0;height:100vh;display:grid;grid-template-columns:1fr 1.15fr;align-items:center;background:#fff;color:#15191a;font-family:system-ui";
+    document.body.innerHTML = '<h1 style="margin:0 0 0 72px;font-size:76px;line-height:1.05;letter-spacing:-.035em">Two pictures.<br>One twist.</h1><img style="width:100%" src="data:image/png;base64,${middle}">';
+    document.images[0].decode().then(() => true)`);
+  const { data } = await card.send("Page.captureScreenshot", { format: "jpeg", quality: 90 });
+  writeFileSync(join(OUT, "social.jpg"), Buffer.from(data, "base64"));
+} finally {
+  await card.close();
 }
 
 // Hold each picture for a second, and play the twist there and back.
