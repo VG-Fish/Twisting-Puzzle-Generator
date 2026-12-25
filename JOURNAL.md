@@ -20,7 +20,7 @@ What was tried, what happened and what was decided. Newest first.
 | Two inks and a blue lamp | **Built** in the 3D viewer, off by default. Flat tiles and no cover, but the pictures lose their own colours |
 | Film cover that slides after the turn | Simulated only. The strongest result so far. Print-at-home test pages are ready, not printed |
 | Both pictures invented for the twist, with DeepFloyd IF | Simulated. Flat tiles and nothing else. 12 sheets in the 3D viewer, and the best 7 enlarged to print size. Research-licence only |
-| Filament colours: the picture in 2 to 8 colours of plastic, with print files | Built for flat tiles, with print files; not tried in a slicer or printed. A **Black and white** button sets two filaments in one click: good for bold pictures, poor for paintings (19 December). **V-ridges in filament are shown in the viewer as they would print** (24 December), with no print files yet: the ridge tops are too thin for two colours, so 1–5% of the other picture shows with 5 rounded ridges and one-line colour patches (2–10% with two-line ones), against about 1% before |
+| Filament colours: the picture in 2 to 8 colours of plastic, with print files | Built for flat tiles and **V-ridges**, with print files; not tried in a slicer or printed. A **Black and white** button sets two filaments in one click: good for bold pictures, poor for paintings (19 December). V-ridges in filament are shown in the viewer as they would print: the ridge tops are too thin for two colours, so 1–5% of the other picture shows with 5 rounded ridges and one-line colour patches (2–10% with two-line ones), against about 1% before. Their print files stand the tiles on their backs, strip by strip (24 December, later) |
 | Full set of print files (Stage 5), character training (Stage 6) | Not started |
 
 **No printing for now** (decided 16 December). New ideas should work on screen, in the 3D viewer. The printing questions below wait.
@@ -39,6 +39,43 @@ What was tried, what happened and what was decided. Newest first.
 - The app uses picture no. 9, but no. 7 was the one approved.
 - No licence has been chosen for the code.
 - How much would the enlarger's grain and the faint tile-edge lines show on an invented sheet printed at full size?
+
+## 24 December, later: print files for V-ridges in filament (Built, not opened in a slicer)
+
+**Why.** The owner means to print a V-ridged pair in black and white filament. The viewer showed how it would look, but
+the app refused to make print files for it.
+
+**Built** (`export/filament.py`, `core/filament.py`). **Make the print files** now works for V-ridges:
+- **On their backs.** The tiles stand ridges up, because a ridge can't lie on its tips. Each 0.2 mm layer cuts across
+  every ridge, as `reduce_ridged` already assumed.
+- **Strips.** `reduce_ridged` now keeps the colour of every strip (each side of each ridge, in each layer, along each
+  run) as well as the picture from above. The print files are cut from the same strips the viewer shows.
+- **Solid colour.** Each strip is solid plastic from its tip line out to the valley. The last colour is whatever the
+  others leave, so between them the parts fill the ridges exactly. The base is the face plate and hinges.
+- **Closed parts.** Above the plate, neighbouring ridges touch only along the bottoms of the valleys. Strips of one
+  colour can also meet only along an edge, like the squares of a checkerboard. A slicer that joins corners in the same
+  place would then find edges shared by four faces. Two changes fix that:
+  - The colours start one layer down, in the top of the face plate, where the ridges join.
+  - The hidden walls between colours move by an eighth of a dot, differently on each side and in odd and even layers.
+    Strips then either share a face or don't touch.
+- **The rest of the export.** `preview.png` shows both views as the seat would see the printed strips. The notes give
+  the layer height, where the colours start (14.8 mm above the bed), supports for the lugs, a prime tower and the
+  number of filament changes (at least one for each layer with two colours). The command line takes V-ridged
+  candidates too.
+
+**On a real pair** (a black-and-white comic pair on 5 ridges of 10 mm with 0.8 mm tips, 0.4 mm narrowest patch, 4 × 4
+tiles of 50 mm): one plate in about 5 seconds, 7 MB, about 300,000 triangles for each colour. The tiles stand 29 mm
+tall, and the plate needs at least 71 filament changes. The preview matches the viewer: clean line art in the
+mostly-black view, and thin diagonal lines from the shared tops in the white parts of the other.
+
+**Checks.** Each tile's base and colour parts add up to the ridged tile with nothing doubled. A probe just inside each
+face finds its strip's colour. All parts stay closed after loading joins their corners, and each tile sits in its own
+place and the right way round. There are tests for the preview, the change count, the server and the command line.
+Refactoring `reduce_ridged` left its result for that pair identical, bit for bit. The full test suite passes (1035 tests), and the browser test now presses Print on a V-ridged candidate and fetches its files.
+
+**Not done.** Opening the files in a real slicer, and printing. Two open questions decide whether this works:
+- Does the slicer keep each one-line patch near the tips in its own colour?
+- How much does printing take, with a filament change in every layer of the ridges?
 
 ## 24 December: V-ridges in black and white filament (Built in the viewer; Simulated in room light)
 
@@ -87,8 +124,8 @@ tips, the shape recommended for printing:
 other view's side matches 18 December (1.9–2.1% with 5 rounded ridges, 3.8% with 8). Black and white is assumed to be
 80% and 5% reflectance. The full test suite passes.
 
-**Not done:** print files, which would be thin colour skins under each face; trying a real slicer on a thin ridge in two
-colours; counting the shared tops in the viewing angle's share of the wrong picture.
+**Not done:** print files (since built, as solid strips rather than thin skins: see above); trying a real slicer on a
+thin ridge in two colours; counting the shared tops in the viewing angle's share of the wrong picture.
 
 Report, sheets, app pictures and script: `twist-puzzle/projects/default/research/vfilament/`, on this Mac only, and on
 the Experiments page under "Printing in filament colours".

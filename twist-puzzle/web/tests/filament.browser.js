@@ -98,7 +98,7 @@ test("black and white is one click, and shows on the puzzle", async () => {
   assert.deepEqual(page.errors, []);
 });
 
-test("V-ridges show both pictures as they would print, with no print files yet", async () => {
+test("V-ridges show both pictures as they would print, and get print files", async () => {
   await page.run("window.old = viewer.model; 0");
   await page.click('[data-seed="8"]');
   await page.until("viewer.model !== window.old && viewer.model.userData.filament?.ridged === true", "no. 8 in black and white", 60);
@@ -106,8 +106,15 @@ test("V-ridges show both pictures as they would print, with no print files yet",
   const tops = await page.run("viewer.model.userData.filament.tops");
   assert.ok(tops > 0.01 && tops < 0.5, `share of the ridges' faces on shared tops: ${tops}`);
   assert.match(await text("filament-note"), /too thin for two colours side by side/);
-  assert.match(await text("filament-note"), /Print files for V-ridges in filament aren't made yet\.$/);
-  assert.equal(await page.run("document.getElementById('print').disabled"), true);
+  assert.doesNotMatch(await text("filament-note"), /aren't made yet/);
+  assert.equal(await page.run("document.getElementById('print').disabled"), false);
+  await page.click("#print");
+  await page.until("[...document.querySelectorAll('#print-note a')].some((link) => link.href.includes('/api/print/filament-8-2/'))",
+    "the V-ridge print files", 120);
+  const found = await page.run("Promise.all([...document.querySelectorAll('#print-note a')].map((link) => fetch(link.href).then((got) => got.status)))");
+  assert.deepEqual(found, [200, 200, 200]);
+  const notes = await page.run("fetch([...document.querySelectorAll('#print-note a')].at(-1).href).then((got) => got.text())");
+  assert.match(notes, /^V-RIDGED PUZZLE IN 2 FILAMENT COLOURS/);
   await page.click("#show-b");
   await turned(90);
   await page.click("#show-a");

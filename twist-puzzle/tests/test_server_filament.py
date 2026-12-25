@@ -106,10 +106,15 @@ def test_v_ridges_show_both_pictures_as_they_would_print(web, ridged):
     assert len(tree["images"]) == 1
 
 
-def test_v_ridges_have_no_print_files_yet_but_their_best_filaments_suit_both_pictures(web, ridged):
-    config = with_filament(settings(**TWO, own="vridges"), colours=2, dot=0.2)
+def test_v_ridges_get_print_files_and_their_best_filaments_suit_both_pictures(web, ridged):
+    config = with_filament(settings(**TWO, own="vridges"), colours=2, filaments="#000000 #ffffff", dot=0.2)
     answer = web.post("/api/print", json={"config": config, "candidate": 8})
-    assert answer.status_code == 422 and answer.json()["detail"] == filament.NO_RIDGE_FILES
+    assert answer.status_code == 200, answer.text
+    made = answer.json()
+    assert made["name"] == "filament-8-2" and {"tiles-1.3mf", "pins.3mf", "preview.png", "print-notes.txt"} <= set(made["files"])
+    notes = web.get("/api/print/filament-8-2/print-notes.txt").text
+    assert notes.startswith("V-RIDGED PUZZLE IN 2 FILAMENT COLOURS") and "on their backs" in notes
+    assert web.get("/api/print/filament-8-2/tiles-1.3mf").status_code == 200
     best = web.post("/api/filaments/best", json={"config": config, "candidate": 8, "count": 3})
     assert best.status_code == 200, best.text
     want = filament.best_common(busy(), Puzzle(), 3, 0.2, walls=busy(seed=11))

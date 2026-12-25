@@ -1,4 +1,5 @@
-"""Print files in filament colours: closed parts that fill each face exactly, face down on the bed."""
+"""Print files in filament colours: closed parts that fill each face exactly, face down on the bed; or for V-ridges, closed
+parts that fill the ridges exactly, strip by strip, standing on their backs."""
 import itertools
 import zipfile
 
@@ -10,8 +11,9 @@ from PIL import Image
 
 from core import filament
 from core.params import Puzzle
+from core.ridges import vaxes
 from core.tiles import build_tile
-from export.filament import main, plates, tile_parts, write_filament
+from export.filament import filament_changes, main, plates, ridge_parts, tile_parts, write_filament
 
 P = Puzzle(rows=2, cols=3, tile=30.0)
 
@@ -163,3 +165,120 @@ def test_the_command_writes_files_for_a_candidate(tmp_path, capsys):
     assert (project / "exports" / "filament-5-2" / "tiles-1.3mf").exists()
     with pytest.raises(SystemExit, match="'#12' isn't a colour"):
         main(["--project", str(project), "--candidate", "5", "--filaments", "#12 #fff"])
+
+
+# ---- V-ridges
+
+V = Puzzle(rows=2, cols=2, tile=30.0, ridge_width=10.0, ridge_tip=0.8)
+
+
+@pytest.fixture(scope="module")
+def ridged(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("ridged")
+    done = filament.reduce_ridged(busy(V), busy(V, seed=11), V, 2, ["#000000", "#ffffff"], narrowest=0.4, dot=0.2)
+    return done, folder, write_filament(V, done, folder, bed=256.0, narrowest=0.4)
+
+
+def test_every_v_ridged_tile_is_its_base_and_coloured_parts_with_nothing_missing_or_doubled(ridged):
+    done, *_ = ridged
+    for r, c in itertools.product(range(V.rows), range(V.cols)):
+        base, colours = ridge_parts(r, c, done.strips[r, c], 2, V, done.laid)
+        assert all(part is not None for part in colours)
+        assert (colours[0] ^ colours[1]).volume() < 1e-6 and (base ^ colours[0]).volume() < 1e-6 and (base ^ colours[1]).volume() < 1e-6
+        assert np.isclose(base.volume() + sum(part.volume() for part in colours), build_tile(r, c, V, "v").volume(), rtol=1e-6)
+        assert np.isclose(base.bounding_box()[5], V.plate - filament.LAYER)  # the colours start one layer down in the face plate
+
+
+def test_each_side_of_each_ridge_is_its_strips_colour_just_inside_the_face(ridged):
+    done, *_ = ridged
+    laid, half = done.laid, (V.tile - V.face_gap) / 2
+    for r, c in ((0, 0), (0, 1)):
+        _, colours = ridge_parts(r, c, done.strips[r, c], 2, V, laid)
+        cos, sin = vaxes(r, c)
+        rng, tried = np.random.default_rng(r * 2 + c), 0
+        while tried < 40:
+            tip, side, layer = rng.integers(1, 2 * laid.count), rng.integers(2), rng.integers(laid.layers - 1)
+            at = rng.integers(2, done.strips.shape[-1] - 2)
+            row = done.strips[r, c, tip, side, layer]
+            X = (tip - laid.count) * laid.width + (2 * side - 1) * (laid.reach[layer] - 0.05)
+            Y = (at + 0.5) * laid.dot - laid.length
+            x, y = X * cos - Y * sin, X * sin + Y * cos
+            if laid.reach[layer] < 0.2 or abs(x) > half - 0.5 or abs(y) > half - 0.5 or len(set(row[at - 1:at + 2])) > 1:
+                continue  # too near a tip, the tile's edge or the end of a run
+            dot = Manifold.cube([0.02, 0.02, 0.02], True).translate([x, y, V.plate + laid.middle[layer]])
+            assert [k for k, part in enumerate(colours) if (part ^ dot).volume() > 0] == [row[at]]
+            tried += 1
+
+
+def test_v_ridged_tiles_stand_on_their_backs_in_closed_parts(ridged):
+    done, folder, files = ridged
+    assert [f.name for f in files if f.suffix == ".3mf"] == ["tiles-1.3mf", "pins.3mf"]
+    parts = parts_of(folder / "tiles-1.3mf")  # loading joins corners in the same place, as a slicer may
+    assert set(parts) == {"base", "colour 1", "colour 2"}
+    assert all(mesh.is_watertight and mesh.volume > 0 for mesh in parts.values())
+    start = 4 * V.layer + V.plate - filament.LAYER
+    assert np.allclose(parts["base"].bounds[:, 2], [0, start], atol=1e-4)
+    for k in (1, 2):
+        assert np.isclose(parts[f"colour {k}"].bounds[0, 2], start, atol=1e-4)
+    whole = sum(build_tile(r, c, V, "v").volume() for r, c in itertools.product(range(V.rows), range(V.cols)))
+    assert np.isclose(sum(mesh.volume for mesh in parts.values()), whole, rtol=1e-4)
+    assert np.all(parts["base"].bounds[1, :2] <= 256 - 2)
+
+
+def test_v_ridged_tiles_lie_as_the_puzzle_looks_from_the_front(ridged):
+    """Each tile in its place and the right way round: the top row at the back of the bed, the left column on the left.
+    The four kinds of tile have their lugs at different heights, so a tile in the wrong place wouldn't fit."""
+    done, folder, _ = ridged
+    laid = plates(V, 256.0)[0]
+    back = min(t[3] for t in laid) + max(t[3] for t in laid)
+    whole = solid(parts_of(folder / "tiles-1.3mf")["base"])
+    for r, c, x, y in laid:
+        placed = ridge_parts(r, c, done.strips[r, c], 2, V, done.laid)[0].translate([x, back - y, 4 * V.layer])
+        assert np.isclose((whole ^ placed).volume(), placed.volume(), rtol=1e-4)
+    where = {(r, c): (x, back - y) for r, c, x, y in laid}
+    assert where[(0, 0)][1] > where[(1, 0)][1] and where[(0, 0)][0] < where[(0, 1)][0]
+
+
+def test_v_ridged_notes_masks_and_a_preview_of_both_views(ridged):
+    done, folder, files = ridged
+    notes = (folder / "print-notes.txt").read_text()
+    assert notes.startswith("V-RIDGED PUZZLE IN 2 FILAMENT COLOURS")
+    for words in ("#000000", "#ffffff", "on their backs", "supports", "prime tower", "0.4 mm wide", "filament changes",
+                  f"from {4 * V.layer + V.plate - filament.LAYER:g} mm above the bed"):
+        assert words in notes
+    assert "not a whole number of layers" not in notes
+    assert len(sorted(folder.glob("colour-*.png"))) == 2
+    preview = np.asarray(Image.open(folder / "preview.png"))
+    assert preview.shape == (V.rows * 300, 2 * V.cols * 300 + 40, 3)
+
+
+def test_the_preview_shows_each_view_in_its_own_picture():
+    p = V
+    a, b = Image.new("RGB", (60, 60), "black"), Image.new("RGB", (60, 60), "white")
+    done = filament.reduce_ridged(a, b, p, 2, ["#000000", "#ffffff"], narrowest=0.4, dot=0.2)
+    seen_a, seen_b = filament.as_seen(done, p, (120, 120))
+    assert (seen_a.mean(axis=-1) < 128).mean() > 0.97        # A is black
+    assert 0.8 < (seen_b.mean(axis=-1) > 128).mean() < 0.999  # B is white, but for the tops both views see, which take black
+
+
+def test_filament_changes_count_each_extra_colour_in_each_layer():
+    strips = np.zeros((2, 3, 2, 4, 5), np.uint8)  # tiles x tips x sides x layers x along
+    strips[0, 0, 0, 1, 2] = 1        # layer 1 has two colours
+    strips[1, 2, 1, 3, :] = 2        # layer 3 has two
+    strips[0, 1, 0, 3, 0] = 1        # and a third
+    assert filament_changes(strips) == 1 + 2
+
+
+def test_print_files_for_a_v_ridged_candidate_from_the_command_line(tmp_path):
+    from core.config import Config, Picture, save
+    project = tmp_path / "project"
+    folder = project / "candidates" / "5"
+    folder.mkdir(parents=True)
+    then = Config(puzzle=V, picture=Picture(image_a="0123456789abcdef.png", image_b="fedcba9876543210.png", own="vridges"))
+    save(then, folder / "config.json")
+    busy(V).save(folder / "a.png")
+    busy(V, seed=11).save(folder / "b.png")
+    save(then, project / "config.json")
+    main(["--project", str(project), "--candidate", "5", "--colours", "2", "--filaments", "#000000 #ffffff"])
+    out = project / "exports" / "filament-5-2"
+    assert (out / "tiles-1.3mf").is_file() and (out / "print-notes.txt").read_text().startswith("V-RIDGED")

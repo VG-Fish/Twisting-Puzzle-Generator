@@ -456,7 +456,7 @@ $("proof").addEventListener("click", async () => {
 // Which filaments the puzzle on show is in, and how close they come to the picture.
 function showFilament() {
   const told = viewer.model.userData.filament;
-  $("print").disabled = !told || told.ridged;
+  $("print").disabled = !told;
   if (!told) return say($("filament-note"), "At 0 the puzzle shows the picture as it is. Choose 2 to 8 to see it in that many filaments.");
   const { colours, shares, error, cleaned, seen, ridged, tops } = told;
   const share = (part) => (part < 0.001 ? "under 0.1%" : `${(part * 100).toFixed(1)}%`);
@@ -469,8 +469,7 @@ function showFilament() {
     (ridged ? ` The ridges print standing up, and near each tip they are too thin for two colours side by side, so both sides ` +
       `take the darker one there: ${share(tops)} of the ridges' faces. Both views see those tops, so a little of each picture ` +
       "shows in the other, which the viewing angle's share of the wrong picture doesn't count. A smaller narrowest patch, " +
-      "such as 0.4 mm for one line of a 0.4 mm nozzle, makes less of it. " +
-      "Print files for V-ridges in filament aren't made yet." : ""));
+      "such as 0.4 mm for one line of a 0.4 mm nozzle, makes less of it." : ""));
 }
 
 // Filament colours that most makers sell: one can be added to your list, or the best few found for the picture.

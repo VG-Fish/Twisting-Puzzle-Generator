@@ -1,4 +1,5 @@
-"""Print files for a flat puzzle in filament colours, for a printer that changes filament (an AMS or an MMU).
+"""Print files for a puzzle in filament colours, for a printer that changes filament (an AMS or an MMU): flat tiles, or
+V-ridges with a picture for each view.
 
     uv run python -m export.filament                         # the chosen candidate, with the filament settings in config.json
     uv run python -m export.filament --candidate 920102 --colours 2
@@ -8,6 +9,11 @@ Tiles print face down, as in the hinge test, so the picture is the first few lay
 with one part for each filament: the coloured parts are the top `depth` mm of every face, cut along the colour patches of
 core/filament.py, and the base is the rest of every tile. Every part is closed, and the coloured parts fill the face
 exactly, with nothing doubled. The pins are one colour, in a file of their own.
+
+V-ridged tiles print the other way up, standing on their backs, because the ridges can't lie on their tips. Each layer
+then cuts across every ridge, and each side of each ridge is one colour along each run in each layer, as
+core.filament.reduce_ridged works them out. The coloured parts are the ridges, cut along those strips, and the base is the
+face plate and hinges.
 """
 import argparse
 import json
@@ -19,12 +25,15 @@ from xml.sax.saxutils import escape
 
 import numpy as np
 import trimesh
-from manifold3d import CrossSection, Manifold
+from manifold3d import CrossSection, Manifold, OpType
 from PIL import Image
 
 from core import filament
 from core.config import load
+from core.ridges import shape
+from core.ridges import top as ridge_top
 from core.tiles import build_pin, build_tile, hinges
+from core.twist import sign
 from export.print3d import SPARE_PINS, to_mesh
 
 SPACING = 4.0  # mm between parts on the bed
@@ -78,9 +87,70 @@ def _base(r, c, p, depth):
     return build_tile(r, c, p).split_by_plane([0, 0, 1], p.plate - depth)[1]
 
 
+def ridge_parts(r, c, strips, count, p, laid):
+    """The base of one V-ridged tile and the coloured parts of its ridges (None where a colour isn't used), in the tile's
+    own frame.
+
+    Each strip of core.filament.Strips is solid plastic of its colour, from the ridge's tip line out to its valley, so
+    the colours meet in walls inside the ridge and the face shows each strip's colour. The last colour is what the others
+    leave, so between them the parts fill the ridges exactly. The bottom layer of strips reaches one layer down into the
+    face plate, where it joins the ridges beside it: above the plate they only touch along the bottoms of the valleys."""
+    base, ridges = _ridged(r % 2, c % 2, replace(p, rows=2, cols=2))
+    turn, parts = -45 * sign(r, c), []
+    for k in range(count - 1):
+        slabs = []
+        for layer in range(laid.layers):
+            shape = _strips_in(strips[:, :, layer] == k, laid, layer)
+            if shape is not None:
+                low = p.plate + (layer - 1 if layer == 0 else layer) * filament.LAYER
+                high = p.plate + (layer + 1) * filament.LAYER if layer < laid.layers - 1 else p.plate + ridge_top(p) + 1  # past the tips
+                slabs.append(Manifold.extrude(shape.rotate(turn), high - low).translate([0, 0, low]))
+        part = Manifold.batch_boolean(slabs, OpType.Add) ^ ridges if slabs else None
+        parts.append(None if part is None or part.is_empty() else part)
+    rest = Manifold.batch_boolean([ridges, *[part for part in parts if part is not None]], OpType.Subtract)
+    return base, [*parts, None if rest.is_empty() else rest]
+
+
+@lru_cache(maxsize=8)
+def _ridged(r, c, p):
+    """The tile below the coloured parts, and the part they fill: the ridges and the top layer of the face plate. Every
+    tile is one of four kinds, by whether its row and column are odd."""
+    cut = p.plate - filament.LAYER
+    return build_tile(r, c, p).split_by_plane([0, 0, 1], cut)[1], build_tile(r, c, p, "v").split_by_plane([0, 0, 1], cut)[0]
+
+
+def _strips_in(mask, laid, layer):
+    """The strips of one layer marked in `mask` (tips x sides x along), as a flat shape in the ridge frame (X across the
+    ridges, Y along them), or None. Each reaches from its tip line to the valley beside it; the first and last dots along
+    each ridge reach on past the tile's corners.
+
+    Where two strips of one colour met only along an edge, the part would not be closed: a slicer that joins corners in
+    the same place would find an edge shared by four faces. So where one strip ends along the ridge is moved a little,
+    differently on each side and in odd and even layers, and so is the tip line in odd layers. Then strips either share
+    a face or don't touch. Nothing moves by more than half a dot, and the faces keep their colours."""
+    nudge = laid.dot / 8
+    tip_line = 2 * nudge * (layer % 2)
+    boxes = []
+    for tip, side in zip(*np.nonzero(mask.any(axis=-1)), strict=True):
+        middle = (tip - laid.count) * laid.width
+        x0, x1 = (middle - laid.width / 2, middle + tip_line) if side == 0 else (middle + tip_line, middle + laid.width / 2)
+        ends = np.arange(mask.shape[-1] + 1) * laid.dot - laid.length + nudge * (side + 2 * (layer % 2))
+        ends[0], ends[-1] = -laid.length - 1, laid.length + 1
+        change = np.flatnonzero(np.diff(np.concatenate([[False], mask[tip, side], [False]]).astype(np.int8)))
+        for start, end in zip(change[::2], change[1::2], strict=True):
+            boxes.append(np.array([[x0, ends[start]], [x1, ends[start]], [x1, ends[end]], [x0, ends[end]]]))
+    return CrossSection(boxes) if boxes else None
+
+
 def face_down(solid, x, y, p):
     """Turned over so the face lies on the bed. Turning over is a rotation, so the picture isn't mirrored."""
     return solid.rotate([180, 0, 0]).translate([x, y, p.plate])
+
+
+def on_bed(solid, x, y, p, ridged):
+    """A part of a tile in its place on the bed. Flat tiles lie face down. Ridged ones stand on their backs with the
+    ridges up, because the tips can't be printed against the bed, and each layer then cuts across every ridge."""
+    return solid.translate([x, y, 4 * p.layer]) if ridged else face_down(solid, x, y, p)  # the hinges end 4 layers below the face plate
 
 
 def plates(p, bed):
@@ -112,42 +182,59 @@ def mesh_of(solids):
 
 
 def write_filament(p, done, folder, depth=0.6, bed=256.0, narrowest=0.8, title="Twist puzzle"):
-    """Print files, masks, a preview and notes for a sheet in filament colours (a core.filament.Reduced). Returns the files."""
-    if depth >= p.plate:
+    """Print files, masks, a preview and notes for a puzzle in filament colours: flat tiles (a core.filament.Reduced),
+    or V-ridges (a core.filament.OnRidges). Returns the files."""
+    ridged = isinstance(done, filament.OnRidges)
+    if not ridged and depth >= p.plate:
         raise ValueError("The colours must go less deep than the face plate is thick.")
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     for old in [*folder.glob("tiles-*.3mf"), *folder.glob("colour-*.png")]:  # from an earlier export, perhaps with more plates
         old.unlink()
-    count, written = len(done.palette), []
+    count, written, changes = len(done.palette), [], []
     names = [f"colour {k + 1}" for k in range(count)]
     for number, tiles in enumerate(plates(p, bed), 1):
+        back = min(t[3] for t in tiles) + max(t[3] for t in tiles)
         bases, colours = [], [[] for _ in range(count)]
         for r, c, x, y in tiles:
-            base, parts = tile_parts(r, c, done.faces[r, c], count, p, depth)
-            bases.append(face_down(base, x, y, p))
+            if ridged:
+                base, parts = ridge_parts(r, c, done.strips[r, c], count, p, done.laid)
+            else:
+                base, parts = tile_parts(r, c, done.faces[r, c], count, p, depth)
+            bases.append(on_bed(base, x, back - y if ridged else y, p, ridged))
             for k, part in enumerate(parts):
                 if part is not None:
-                    colours[k].append(face_down(part, x, y, p))
+                    colours[k].append(on_bed(part, x, back - y if ridged else y, p, ridged))
+        if ridged:
+            changes.append(filament_changes(np.stack([done.strips[r, c] for r, c, *_ in tiles])))
         bodies = [("base", None, mesh_of(bases))] + [(names[k], filament.to_hex(done.palette[k]), mesh_of(colours[k]))
                                                     for k in range(count) if colours[k]]
         path = folder / f"tiles-{number}.3mf"
         write_3mf(path, bodies, f"{title}, plate {number}")
         written.append(path)
     written.append(write_pins(p, folder / "pins.3mf", bed))
-    sheet = done.picture("a")
+    sheet = done.picture() if ridged else done.picture("a")
     for k in range(count):
         mask = Image.fromarray(np.all(np.asarray(sheet) == done.palette[k], axis=-1).astype(np.uint8) * 255)
         path = folder / f"colour-{k + 1}-{filament.to_hex(done.palette[k])[1:]}.png"
         mask.save(path)
         written.append(path)
-    preview = Image.new("RGB", (2 * sheet.width + 40, sheet.height), "white")
-    preview.paste(sheet, (0, 0))
-    preview.paste(done.picture("b"), (sheet.width + 40, 0))
+    views = [Image.fromarray(view) for view in filament.as_seen(done, p, (p.cols * 300, p.rows * 300))] if ridged \
+        else [sheet, done.picture("b")]
+    preview = Image.new("RGB", (2 * views[0].width + 40, views[0].height), "white")
+    preview.paste(views[0], (0, 0))
+    preview.paste(views[1], (views[0].width + 40, 0))
     preview.save(folder / "preview.png")
     notes = folder / "print-notes.txt"
-    notes.write_text(print_notes(p, done, depth, bed, narrowest))
+    notes.write_text(ridged_notes(p, done, bed, narrowest, changes) if ridged else print_notes(p, done, depth, bed, narrowest))
     return [*written, folder / "preview.png", notes]
+
+
+def filament_changes(strips):
+    """At least how many times the printer must change filament for these tiles' ridges (tiles x tips x sides x layers x
+    along): once for each colour after the first in each layer, if each layer starts with the filament the last one ended with."""
+    layers = np.moveaxis(strips, 3, 0).reshape(strips.shape[3], -1)
+    return int(sum(len(np.unique(layer)) - 1 for layer in layers))
 
 
 def write_pins(p, path, bed):
@@ -245,8 +332,75 @@ SETTINGS USED
 """
 
 
+def ridged_notes(p, done, bed, narrowest, changes):
+    report = done.report()
+    laid = plates(p, bed)
+    colours = "\n".join(f'  Part "colour {k + 1}"   {code}   {share:.0%} of the ridge faces'
+                        for k, (code, share) in enumerate(zip(report["colours"], report["shares"], strict=True)))
+    where = "\n".join(f"  tiles-{n}.3mf: rows {min(t[0] for t in tiles) + 1}-{max(t[0] for t in tiles) + 1}, "
+                      f"columns {min(t[1] for t in tiles) + 1}-{max(t[1] for t in tiles) + 1}, "
+                      f"at least {changes[n - 1]} filament changes" for n, tiles in enumerate(laid, 1))
+    start, tall = 4 * p.layer + p.plate - LAYER, 4 * p.layer + p.plate + ridge_top(p)
+    whole = abs(start / LAYER - round(start / LAYER)) < 1e-6
+    count, width = shape(p)[:2]
+    return f"""V-RIDGED PUZZLE IN {len(done.palette)} FILAMENT COLOURS
+
+{p.rows} x {p.cols} tiles of {p.tile:g} mm on {len(laid)} plate{'s' if len(laid) != 1 else ''}, for a bed at least {bed:g} mm across,
+and {len(hinges(p)) + SPARE_PINS} pins ({SPARE_PINS} are spares) in pins.3mf. Each tile stands {tall:.1f} mm tall.
+{where}
+
+FILAMENTS
+{colours}
+  Part "base"       the face plate and hinges of every tile, below the colours. Any
+                    filament will do, and it can share one with a colour. Colour 1, the
+                    darkest, hides the gaps between tiles best.
+
+How close it is to the pictures: on average {report['error']:.1f} apart in CIELAB, where {filament.JUST_SEEN} can just be
+seen side by side. Near each tip a ridge is too thin for two colours side by side, so both
+of its sides take the darker one there: {report['tops']:.1%} of the ridges' faces. Both views see
+those, so a little of each picture shows in the other. Making every patch long enough to
+print changed {report['cleaned']:.1%} of the faces.
+preview.png shows both views as the seat would see the printed tiles: before the twist, then
+after. colour-*.png show where each filament goes, seen from straight above.
+
+PRINT
+1. Open tiles-1.3mf. If the slicer asks whether to load it as one object with several
+   parts, say yes.
+2. Give each part its filament. Bambu Studio and OrcaSlicer: click the part in the object
+   list and pick its filament. PrusaSlicer: set the part's extruder in the right-hand list.
+3. Use layers of {LAYER:g} mm, the first one too, and leave adaptive or variable layer height
+   off. The colours change in every layer from {start:g} mm above the bed to the tops of the
+   ridges, so the slicer's layers must fall where the colours change.{'' if whole else f' {start:g} mm is not a whole number of layers: make the face plate and the hinge layers multiples of {LAYER:g} mm and export again.'}
+4. Keep the parts as they load: the tiles stand on their backs with the ridges up, so
+   each layer cuts across every ridge.
+5. The narrowest patches of colour, near the ridge tips, are {narrowest:g} mm wide. Use a nozzle
+   no wider than that, and check the sliced preview: near the tips, each side of a ridge
+   should keep its own colour.
+6. Turn supports on everywhere, not only from the bed. The lugs and the corners of the
+   face plate overhang. The ridges need none.
+7. Use a prime tower, so that each colour starts clean.
+8. Print at 100% size. Don't mirror anything.
+9. Do the same with the other plates, and print pins.3mf in any one filament.
+10. Remove every bit of support from around the lugs and inside the holes.
+
+ON THE BED
+Each plate holds the tiles as the puzzle looks from the front: the top row of the picture
+is at the back, and its left column is on the left.
+
+PUT IT TOGETHER
+Turn every tile over, top edge towards you, so that it lies face down. Lay them out with
+the picture's top row nearest you and its left column still on the left. Then follow the
+notes of the hinge test (uv run python -m export.print3d hinge-test), which is worth
+printing first.
+
+SETTINGS USED
+  {count} ridges of {width:g} mm, tips rounded to {p.ridge_tip:g} mm, narrowest patch {narrowest:g} mm,
+  dots of {done.laid.dot:g} mm along the ridges, layers of {LAYER:g} mm
+"""
+
+
 def main(argv=None):
-    ask = argparse.ArgumentParser(description="Write print files for a flat puzzle in filament colours.")
+    ask = argparse.ArgumentParser(description="Write print files for a puzzle in filament colours: flat tiles or V-ridges.")
     ask.add_argument("--project", default="projects/default", help="folder that holds config.json")
     ask.add_argument("--candidate", type=int, help="picture number; the chosen one if left out")
     ask.add_argument("--colours", type=int, help="how many filament colours; from config.json if left out")
@@ -262,9 +416,8 @@ def main(argv=None):
             raise SystemExit("No picture has been chosen. Use --candidate.") from None
     folder = project / "candidates" / str(seed)
     then = load(folder / "config.json")
-    if then.picture.ridges == "v":
-        raise SystemExit(filament.NO_RIDGE_FILES)
-    if then.picture.ridged or then.picture.inked or then.picture.lidded:
+    v = then.picture.ridges == "v"
+    if then.picture.ridges == "saw" or then.picture.inked or then.picture.lidded:
         raise SystemExit(filament.FLAT_ONLY["ridges" if then.picture.ridged else "inks" if then.picture.inked else "lid"])
     f = replace(now.filament, **{k: v for k, v in (("colours", args.colours), ("filaments", args.filaments)) if v is not None})
     if not f.on:
@@ -273,8 +426,13 @@ def main(argv=None):
                 if any(n.startswith(("filament.", "puzzle.")) for n in names)]
     if problems:
         raise SystemExit("These settings can't be used:\n- " + "\n- ".join(problems))
+    given = filament.read_colours(f.filaments)
     with Image.open(folder / "a.png") as picture:
-        done = filament.reduce(picture.convert("RGB"), then.puzzle, f.colours, filament.read_colours(f.filaments), f.narrowest, f.dot)
+        if v:  # B is the picture on the faces that view B sees
+            with Image.open(folder / "b.png") as walls:
+                done = filament.reduce_ridged(picture.convert("RGB"), walls.convert("RGB"), then.puzzle, f.colours, given, f.narrowest, f.dot)
+        else:
+            done = filament.reduce(picture.convert("RGB"), then.puzzle, f.colours, given, f.narrowest, f.dot)
     folder = project / "exports" / f"filament-{seed}-{f.colours}"
     for path in write_filament(then.puzzle, done, folder, f.depth, f.bed, f.narrowest, f"Twist puzzle no. {seed}"):
         print(path)

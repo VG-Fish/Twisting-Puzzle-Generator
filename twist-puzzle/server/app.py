@@ -417,16 +417,15 @@ def create_app(project, page=PAGE):
 
     @app.post("/api/print")
     def print_files(body: dict = Body()):
-        """Print files in filament colours for the picture on show, in a folder of their own under exports."""
+        """Print files in filament colours for the picture on show, in a folder of their own under exports: flat tiles,
+        or V-ridges with both pictures."""
         config, seed = wanted(body), seed_from(body, mine_too=True)
         refuse([p for p in problems(config) if any(re.match(r"puzzle\.|filament\.", name) for name in p["settings"])])
         f = config.filament
         if not f.on:
             raise HTTPException(422, "Choose 2 to 8 filament colours first.")
         image, ridges = sheet(seed, config), ridges_for(seed, config)
-        if ridges == "v":
-            raise HTTPException(422, filament.NO_RIDGE_FILES)
-        colours = in_filament(seed, config, image, lid_for(seed, config), ridges)
+        colours = in_filament(seed, config, image, lid_for(seed, config), ridges, walls_for(seed, config))
         name = f"filament-{'test' if seed is None else seed}-{f.colours}"
         title = "Twist puzzle, " + ("test picture" if seed is None else "your pictures" if seed == MINE else f"no. {seed}")
         try:

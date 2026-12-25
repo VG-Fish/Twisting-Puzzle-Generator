@@ -150,8 +150,9 @@ Each candidate keeps its lid's pictures as `lid-a.png` and `lid-b.png`.
 | **Lean of the steep walls, saw-blades only** (`ridge_lean`) | 8° | Leaning out hides B better before the twist |
 | **Rounded tips, V-ridges only** (`ridge_tip`) | 0 mm (sharp) | How wide the tip of each ridge is rounded. Printers can't make a sharp edge, and colour printers need about 0.8 mm. Each half of the rounded tip carries the picture of the face below it, but both views see both halves: with 0.8 mm, 3% of the wrong picture shows from 45° with 8 ridges, and 2% with 5 (`ridge_width` 10 mm), whose ridges are 14 mm high instead of 8.4 |
 
-The solids are in `core/ridges.py`. There are no print files for them yet: how to print and colour them is still open. The paper proof
-refuses them, because paper squares are flat. The hinge test is the same for both kinds of tile.
+The solids are in `core/ridges.py`. Saw-blades have no print files yet. V-ridges have print files in filament colours only
+(see [Printing in filament colours](#printing-in-filament-colours)). The paper proof refuses both, because paper squares are flat.
+The hinge test is the same for both kinds of tile.
 
 **Both whole, on diagonal V-ridges** (`"own": "vridges"`):
 
@@ -163,7 +164,7 @@ refuses them, because paper squares are flat. The hinge test is the same for bot
   wrong picture in each view of a 4 × 4 sheet, against 0.7% and 0.2% for saw-blades. Both pictures look clean from 10° to 60° down
   and up to 22.5° to either side. From straight above, the two are mixed. Above about 60° the faces turned away start to show.
 - Everything else is as for saw-blades: the same width and height settings (the lean is for saw-blades only), the same crops,
-  no generator, no print files and no paper proof. **The tips are sharp.** Rounding them to 0.8 mm, as a print would, shows
+  no generator and no paper proof. Print files are made only in filament colours. **The tips are sharp.** Rounding them to 0.8 mm, as a print would, shows
   3.5% of the wrong picture in simulation (`projects/default/research/shapes/tile-shapes.md`).
 
 **Both whole, in two inks with a blue lamp** (`"own": "inks"`):
@@ -237,8 +238,18 @@ twisted. A few dots where three colours meet can stay narrower; the app says wha
 **Make the print files** writes `exports/filament-<no.>-<colours>/` (`export/filament.py`): `tiles-1.3mf` and on,
 one per plate, each one object with a part for the base and one per colour; `pins.3mf`; a picture of where each
 colour goes; and `print-notes.txt`, which says which part takes which filament. Tiles lie face down, so the colours are
-the first few layers. Only flat tiles without a lid so far; saw-blade and two-ink tiles are refused. **Nothing has
+the first few layers. Flat tiles without a lid, and V-ridges; saw-blade and two-ink tiles are refused. **Nothing has
 been printed**, and the files haven't been opened in Bambu Studio, PrusaSlicer or OrcaSlicer yet.
+
+**V-ridges** print the other way up: the tiles stand on their backs with the ridges up, because a ridge can't lie on
+its tips. Each 0.2 mm layer then cuts across every ridge, and each side of each ridge is one colour along each run, in
+the strips `core.filament.reduce_ridged` works out for the viewer. The coloured parts are the ridges cut along those
+strips, solid from each tip line out to the valley, plus the top layer of the face plate, where neighbouring ridges
+join. The base is the rest of the plate and the hinges. Every part is closed, even when a slicer joins corners in the
+same place: where two strips of one colour would meet only along an edge, the hidden wall between colours is moved by
+an eighth of a dot. `preview.png` shows both views as the seat would see the printed strips, and the notes count the
+filament changes: at least one for each layer with two colours. For 4 × 4 tiles of 50 mm the plate takes about 5 seconds
+and 7 MB. The narrowest patch should be one nozzle line (0.4 mm), so that less of each picture shows in the other.
 
 ## Where the code differs from the spec
 

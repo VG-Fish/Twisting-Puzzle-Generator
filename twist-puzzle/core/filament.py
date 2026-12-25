@@ -36,7 +36,6 @@ FLAT_ONLY = {         # why filament colours can't be used, and what to do inste
     "lid": "The lid has no print files yet, so filament colours only work without one. Choose No lid, or set the filament colours to 0.",
 }
 LAYER = 0.2           # mm: ridged tiles print standing up, in layers this high
-NO_RIDGE_FILES = "Print files for V-ridges in filament aren't made yet. The puzzle shows how they would look."
 THREADS = min(8, os.cpu_count() or 1)  # SciPy lets go of Python while it measures distances, so faces can share the work
 TRY_ALL = 5000        # sets of filaments to try one by one; with more, the best set is built up and then improved
 COMMON = (            # filament colours sold by most makers, as their usual hex codes. Spools vary: type your own for exact ones
@@ -136,6 +135,8 @@ class OnRidges(NamedTuple):
     cleaned: float        # share of the faces that changed colour so that the ridges can be printed
     shares: np.ndarray    # share of the faces in each colour
     tops: float           # share of the faces where both sides of a ridge are one colour, because it is too thin for two
+    strips: np.ndarray    # rows x cols x tips x 2 sides x layers x along: the colour of each strip, as printed
+    laid: "Strips"        # where the strips are
 
     def picture(self):
         """The tiles' tops from straight above, in the colours they are printed in. The viewer puts this on the ridges
@@ -144,6 +145,29 @@ class OnRidges(NamedTuple):
 
     def report(self):
         return {**_report(self), "ridged": True, "tops": round(self.tops, 4)}
+
+
+class Strips(NamedTuple):
+    """Where the strips of V-ridged tiles in filament lie, in a tile's ridge frame (core.ridges.vaxes): X across the
+    ridges, Y along them, and z above the face plate. Strip [tip, side, layer, at] is the side of ridge `tip` (from -count
+    to count, at X = tip x width) to the left (side 0) or right (side 1) of its tip line, in layer `layer` (z from
+    layer x LAYER to one layer higher), and dot `at` along it (Y from at x dot - length to one dot further)."""
+    width: float          # mm from one tip to the next
+    count: int            # tips either side of the middle one, enough to reach the tile's corners
+    layers: int
+    length: float         # mm from the middle of the tile to the end of the dots along each ridge
+    dot: float            # mm a dot along the ridge
+    middle: np.ndarray    # mm above the plate where each layer is measured: its middle, or the tip in the top one
+    reach: np.ndarray     # mm from the tip line to each side's face in the middle of each layer
+
+
+def strips(p, dot):
+    """How the strips of V-ridged tiles are laid out with these settings."""
+    width, peak = shape(p)[1], top(p)
+    half = (p.tile - p.face_gap) / 2
+    layers = max(1, math.ceil(peak / LAYER - 1e-9))
+    middle = np.minimum((np.arange(layers) + 0.5) * LAYER, peak)
+    return Strips(width, math.ceil(half * math.sqrt(2) / width) + 1, layers, half * math.sqrt(2), dot, middle, vhalf(p, middle))
 
 
 def _report(done):
@@ -212,15 +236,9 @@ def reduce_ridged(a, b, p, colours, filaments=(), narrowest=0.8, dot=0.1):
     darker = np.argsort(np.argsort(inks[:, 0], kind="stable"))  # each colour's place from darkest to lightest
 
     n, gap = dots(p, dot)
-    half, width, peak = (p.tile - p.face_gap) / 2, shape(p)[1], top(p)
-    layers = max(1, math.ceil(peak / LAYER - 1e-9))
-    middle = np.minimum((np.arange(layers) + 0.5) * LAYER, peak)
-    reach = vhalf(p, middle)  # from the tip line to each side of the ridge, in the middle of each layer
-    count = math.ceil(half * math.sqrt(2) / width) + 1  # tips either side of the middle one
-    length = half * math.sqrt(2)
+    half = (p.tile - p.face_gap) / 2
+    width, count, layers, length, _, _, reach = laid = strips(p, dot)
     along = (np.arange(math.ceil(2 * length / dot)) + 0.5) * dot - length
-    sides = np.array([-1, 1])
-    across = np.arange(-count, count + 1)[:, None, None] * width + sides[None, :, None] * reach[None, None, :]  # tips x sides x layers
     shared = reach < narrowest  # layers where a ridge is too thin for two colours
     shortest = max(1, math.ceil(round(narrowest / dot, 6)))
     plan = (np.arange(n) + 0.5) * (2 * half / n) - half
@@ -228,22 +246,11 @@ def reduce_ridged(a, b, p, colours, filaments=(), narrowest=0.8, dot=0.1):
     def tile(k):
         r, c = divmod(k, p.cols)
         cos, sin = vaxes(r, c)
-        X, Y = across[..., None], along
-        x, y = X * cos - Y * sin, X * sin + Y * cos  # tips x sides x layers x along, in the tile's frame
-        inside = (np.abs(x) <= half) & (np.abs(y) <= half)
-        z = np.broadcast_to(p.plate + middle[None, None, :, None], x.shape)
-        for_a = np.broadcast_to((sides * sign(r, c) > 0)[None, :, None, None], x.shape)
-        made = np.zeros(x.shape, np.uint8)
-        truth = np.zeros((*x.shape, 3), np.float32)
-        for degrees, view, which in ((0, 0, for_a & inside), (90, 1, ~for_a & inside)):
-            px, py, turn = pose(r, c, degrees, p)
-            t = math.radians(turn)
-            spots = np.column_stack([x[which] * math.cos(t) - y[which] * math.sin(t) + px,
-                                     x[which] * math.sin(t) + y[which] * math.cos(t) + py, z[which]])
-            uv = seen_at(spots, p)
-            h, w = labels[view].shape
-            i = np.clip(((1 - uv[:, 1]) * h).astype(int), 0, h - 1)
-            j = np.clip((uv[:, 0] * w).astype(int), 0, w - 1)
+        inside, views = _seen(r, c, p, laid)
+        made = np.zeros(inside.shape, np.uint8)
+        truth = np.zeros((*inside.shape, 3), np.float32)
+        for view, (which, uv) in enumerate(views):
+            i, j = _pixel(uv, labels[view].shape)
             made[which], truth[which] = labels[view][i, j], seen[view][i, j]
         first = made.copy()
         low, high = made[:, 0][:, shared], made[:, 1][:, shared]  # the two sides where the ridge is too thin for both
@@ -259,16 +266,77 @@ def reduce_ridged(a, b, p, colours, filaments=(), narrowest=0.8, dot=0.1):
         layer = np.clip(np.floor(vheight(p, off) / LAYER + 1e-9).astype(int), 0, layers - 1)
         at = np.clip(np.floor((PY + length) / dot).astype(int), 0, len(along) - 1)
         face = made[(tip + count).astype(int), (off > 0).astype(int), layer, at]
-        tops = np.broadcast_to(shared[None, None, :, None], x.shape)
+        tops = np.broadcast_to(shared[None, None, :, None], inside.shape)
         return (face, np.linalg.norm(truth - inks[made], axis=-1)[inside], np.linalg.norm(truth - inks[first], axis=-1)[inside],
-                (made != first)[inside], made[inside], tops[inside])
+                (made != first)[inside], made[inside], tops[inside], _beyond(made, inside, laid))
 
     with ThreadPoolExecutor(THREADS) as pool:
         done = list(pool.map(tile, range(p.rows * p.cols)))
     faces = np.stack([d[0] for d in done]).reshape(p.rows, p.cols, n, n)
     error, plain, changed, made, tops = (np.concatenate([d[k] for d in done]) for k in range(1, 6))
     return OnRidges(faces, palette.astype(np.uint8), 2 * half / n, gap, float(error.mean()), float(plain.mean()),
-                    float(changed.mean()), np.bincount(made.astype(np.intp), minlength=len(palette)) / len(made), float(tops.mean()))
+                    float(changed.mean()), np.bincount(made.astype(np.intp), minlength=len(palette)) / len(made), float(tops.mean()),
+                    np.stack([d[6] for d in done]).reshape(p.rows, p.cols, *done[0][6].shape), laid)
+
+
+def _seen(r, c, p, laid):
+    """Where the seat sees the face of every strip of tile (r, c): which strips' faces are on the tile, and for view A and
+    then view B, which strips that view sees (a mask) and where on its picture (as seen_at gives it). Each side of a
+    ridge only ever shows to one view."""
+    half, sides = (p.tile - p.face_gap) / 2, np.array([-1, 1])
+    X = (np.arange(-laid.count, laid.count + 1)[:, None, None] * laid.width + sides[None, :, None] * laid.reach[None, None, :])[..., None]
+    Y = (np.arange(math.ceil(2 * laid.length / laid.dot)) + 0.5) * laid.dot - laid.length
+    cos, sin = vaxes(r, c)
+    x, y = X * cos - Y * sin, X * sin + Y * cos  # tips x sides x layers x along, in the tile's frame
+    inside = (np.abs(x) <= half) & (np.abs(y) <= half)
+    z = np.broadcast_to(p.plate + laid.middle[None, None, :, None], x.shape)
+    for_a = np.broadcast_to((sides * sign(r, c) > 0)[None, :, None, None], x.shape)
+    views = []
+    for degrees, which in ((0, for_a & inside), (90, ~for_a & inside)):
+        px, py, turn = pose(r, c, degrees, p)
+        t = math.radians(turn)
+        spots = np.column_stack([x[which] * math.cos(t) - y[which] * math.sin(t) + px,
+                                 x[which] * math.sin(t) + y[which] * math.cos(t) + py, z[which]])
+        views.append((which, seen_at(spots, p)))
+    return inside, views
+
+
+def _pixel(uv, size):
+    """The row and column of a picture (height, width) at each place seen_at gives."""
+    h, w = size
+    return np.clip(((1 - uv[:, 1]) * h).astype(int), 0, h - 1), np.clip((uv[:, 0] * w).astype(int), 0, w - 1)
+
+
+def as_seen(done, p, size):
+    """Pictures A and B as the seat would see the printed tiles, before and after the twist, as (height, width, 3) arrays
+    of `size` (width, height). Each strip's face puts its colour where the seat sees it, and each pixel is the mean of the
+    faces seen there. The few pixels no face lands on take the nearest one's colour."""
+    w, h = size
+    total, seen = np.zeros((2, h, w, 3)), np.zeros((2, h, w))
+    for r, c in np.ndindex(p.rows, p.cols):
+        for view, (which, uv) in enumerate(_seen(r, c, p, done.laid)[1]):
+            i, j = _pixel(uv, (h, w))
+            np.add.at(total[view], (i, j), done.palette[done.strips[r, c][which]].astype(float))
+            np.add.at(seen[view], (i, j), 1)
+    out = []
+    for view in (0, 1):
+        mean = total[view] / np.maximum(seen[view], 1)[..., None]
+        _, (i, j) = ndimage.distance_transform_edt(seen[view] == 0, return_indices=True)
+        out.append(mean[i, j].round().astype(np.uint8))
+    return out
+
+
+def _beyond(made, inside, laid):
+    """The strips, with those whose faces lie beyond the tile's edge given the colour of the nearest one that doesn't:
+    in the same layer if it has one. The tile's edge cuts across the ridges, so a strip's face can end there while the
+    ridge behind it carries on into the tile, and the end of the ridge shows that colour."""
+    out = made.copy()
+    for tip, side in np.ndindex(made.shape[:2]):
+        seen = inside[tip, side]
+        if seen.any() and not seen.all():
+            _, (i, j) = ndimage.distance_transform_edt(~seen, sampling=(1000 * LAYER, laid.dot), return_indices=True)
+            out[tip, side] = made[tip, side][i, j]
+    return out
 
 
 def _clean_runs(labels, inside, shortest):
