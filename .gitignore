@@ -1,2 +1,4 @@
 *illip*
 print-files/
+.ruff_cache/
+.claude/
