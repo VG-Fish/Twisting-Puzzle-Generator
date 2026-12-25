@@ -30,7 +30,7 @@ The first picture downloads the image model (4.3 GB).
 
 - [How it works, and every command](twist-puzzle/README.md)
 - [Public-domain paintings to try](twist-puzzle/examples/README.md)
-- [Design spec](Twist%20puzzle%20app%20build%20spec.md)
+- [What still holds from the original design spec](twist-puzzle/README.md#from-the-original-design)
 - [Journal: what was tried, what worked, and where things stand](JOURNAL.md)
 - [Brief for an agent choosing two comic panels for the puzzle](context.md)
 - [Related papers](PAPERS.md)

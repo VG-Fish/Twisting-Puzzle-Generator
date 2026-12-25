@@ -1,8 +1,8 @@
 # Twist puzzle
 
 Turns two character prompts into a printable tile puzzle: push the sheet from its sides, every
-tile turns 90°, and character A becomes character B. The full design is in
-`../Twist puzzle app build spec.md`.
+tile turns 90°, and character A becomes character B. What still holds from the original design spec is under
+[From the original design](#from-the-original-design).
 
 **Built so far:** the geometry and the hinge test print (build steps 1 and 2), the viewer (step 3), the picture
 generator (step 4), and batches, scoring, picking and the paper proof (steps 5 and 6). Since then: your own pictures,
@@ -258,7 +258,88 @@ an eighth of a dot. `preview.png` shows both views as the seat would see the pri
 filament changes: at least one for each layer with two colours. For 4 × 4 tiles of 50 mm the plate takes about 5 seconds
 and 7 MB. The narrowest patch should be one nozzle line (0.4 mm), so that less of each picture shows in the other.
 
-## Where the code differs from the spec
+## From the original design
+
+The design spec of 15 December has been removed. Its last version is [in git](https://github.com/VG-Fish/Twisting-Puzzle-Generator/blob/cfc139b481a312bdcfa96cbbdf25c585ef0b6006/Twist%20puzzle%20app%20build%20spec.md). These parts of it still hold.
+
+**The owner's requirements**
+
+- Everything is a setting except the two things the trick depends on: the tiles are square, and they turn 90°.
+- The output is 3D print files and the built-in 3D viewer, and the viewer moves the real print solids.
+- Everything runs on this Mac, a MacBook with an M3 Pro and 36 GB of memory.
+- **How settings behave:**
+  - The simple settings come first, and the rest go under Advanced.
+  - The viewer rebuilds as settings change.
+  - A setting that can't be built is explained beside it, and blocks export (`Puzzle.problems()` in `core/params.py`).
+  - A change that makes a picture outdated marks it and keeps it. Only the grid and the picture's settings do that
+    (`core.config.changed`).
+  - Sets of settings can be saved, copied and reset as presets.
+  - Every candidate and export keeps its exact settings, and the command line takes the same `config.json`.
+
+**How the twist works** (`core/twist.py`, used by the generator, the exports and the tests; the viewer copies its
+`pose`)
+
+- **Neighbouring tiles turn opposite ways,** like a checkerboard of gears. Tiles whose row and column add up to an even
+  number turn counter-clockwise, and the rest clockwise. The sheet opens up halfway, then closes with every tile back in
+  its place, rotated.
+- **So picture B is picture A with each tile rotated in place,** and each tile keeps its average colour. Pairs with
+  similar light and dark areas on each tile are much easier.
+- **Hinges at different depths.** Two hinges meet at the same corner in nine places on a closed 4 × 4 sheet, so they sit
+  at different depths, in four hinge layers.
+- **Image row 0 is the top of the picture,** and y points up.
+- **Twist pixels, never latents.** Twist the pixels before the image model encodes them: rotating its latents causes
+  artefacts.
+- **Enlarge once.** Enlarge view A once and make view B from it with `twist`. Enlarging the two separately gives tiles that
+  don't match.
+
+**Rules for the generator on this Mac** (`generate/model.py` follows them)
+
+- Run arm64 Python, not an Intel build under Rosetta.
+- Turn on attention slicing, which Hugging Face recommends on Macs with under 64 GB of memory.
+- Run one prompt at a time, because batches of prompts can crash on `mps`.
+- Work in 32-bit precision. Try 16-bit only after results look right, and compare the two.
+- Load the base model from `stable-diffusion-v1-5/stable-diffusion-v1-5`. The `runwayml` address in the original
+  notebook was taken down.
+- Don't copy code from the Diffusion Illusions repository, which has no licence file. It is a reference only.
+
+**Not built yet**
+
+- **The rest of the export:**
+  - the three tile shapes and the pin as STL files, for any printer;
+  - `stickers.pdf`, with the 16 face pictures 49.6 mm square;
+  - a print list.
+
+  It is done when every file opens in the owner's slicer at the chosen size, for the default puzzle and one uneven grid.
+- **Character training,** only if prompts alone don't give a good enough likeness, and only with art the owner may use:
+  - 10–20 images of each character, in varied poses and expressions, cropped to 512 px.
+  - One LoRA for each character, with its own made-up trigger word, switched in before scoring that character's view.
+  - Train with `train_dreambooth_lora.py` from the diffusers tag that matches the installed version, since the one on
+    the main branch refuses release builds. Start at rank 8 and 800 steps, without mixed precision.
+  - Before using one, make eight plain portraits with it. The owner should recognise the character in most of them.
+- **A practice mode** in the viewer: shuffle the tiles, then drag and turn them into place.
+
+**Still open**
+
+- **The hinge test comes first.** It should print and twist fully both ways without tools. If the hinges are loose or
+  stiff, change the hole sizes first, in steps of 0.1 mm.
+- **Putting it together.** Wrong tiles still fit, because there are only three tile shapes. Assemble the sheet half open
+  at 45°, from the top-left corner, sliding each tile in from the lower right. Once the sheet is closed, middle tiles
+  can't go in. The pins go in from the back, also at 45°. Try snap-in hinges once pins work.
+- **Space.** The edge lugs stick out 5 mm past the picture in places, and the sheet needs about 300 mm of clear space to
+  twist.
+- **Licences, if the puzzle is ever sold or shared:** the base model's, and the pictures'. The pair chosen to print is
+  copyrighted art for private use.
+- **Slow generation.** If one candidate takes more than an hour, drop the first stage to 256 px, or ask the owner about
+  renting a GPU.
+
+**Sources**
+
+- [Diffusion Illusions project page](https://diffusionillusions.com/) and [paper](https://arxiv.org/abs/2312.03817)
+- [Twisting Squares notebook](https://github.com/RyannDaGreat/Diffusion-Illusions/blob/master/twisting_squares_colab.ipynb)
+- [Hugging Face guide to Apple silicon](https://huggingface.co/docs/diffusers/v0.39.0/optimization/mps)
+- [diffusers LoRA training script, version 0.43.0](https://github.com/huggingface/diffusers/blob/v0.43.0/examples/dreambooth/train_dreambooth_lora.py)
+
+## Where the code differs from the original spec
 
 **Clean-up.** The spec follows the Diffusion Illusions paper: repaint each view alone, then pull the shared
 picture towards both copies. The two copies disagreed and the result came out blurred. By default both views are
