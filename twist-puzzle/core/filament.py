@@ -137,6 +137,7 @@ class OnRidges(NamedTuple):
     tops: float           # share of the faces where both sides of a ridge are one colour, because it is too thin for two
     strips: np.ndarray    # rows x cols x tips x 2 sides x layers x along: the colour of each strip, as printed
     laid: "Strips"        # where the strips are
+    view_errors: tuple[float, float] = (0., 0.)
 
     def picture(self):
         """The tiles' tops from straight above, in the colours they are printed in. The viewer puts this on the ridges
@@ -159,15 +160,21 @@ class Strips(NamedTuple):
     dot: float            # mm a dot along the ridge
     middle: np.ndarray    # mm above the plate where each layer is measured: its middle, or the tip in the top one
     reach: np.ndarray     # mm from the tip line to each side's face in the middle of each layer
+    layer_height: float = LAYER
+    offset: float = 0.0
 
 
-def strips(p, dot):
+def strips(p, dot, layer_height=LAYER, *, on_printer=False):
     """How the strips of V-ridged tiles are laid out with these settings."""
     width, peak = shape(p)[1], top(p)
     half = (p.tile - p.face_gap) / 2
-    layers = max(1, math.ceil(peak / LAYER - 1e-9))
-    middle = np.minimum((np.arange(layers) + 0.5) * LAYER, peak)
-    return Strips(width, math.ceil(half * math.sqrt(2) / width) + 1, layers, half * math.sqrt(2), dot, middle, vhalf(p, middle))
+    base = 4 * p.layer + p.plate
+    offset = base - math.floor(base / layer_height + 1e-9) * layer_height if on_printer else 0.
+    offset = max(0., offset)
+    layers = max(1, math.ceil((peak + offset) / layer_height - 1e-9))
+    middle = np.clip((np.arange(layers) + 0.5) * layer_height - offset, 0, peak)
+    return Strips(width, math.ceil(half * math.sqrt(2) / width) + 1, layers, half * math.sqrt(2), dot,
+                  middle, vhalf(p, middle), layer_height, offset)
 
 
 def _report(done):
@@ -215,7 +222,7 @@ def reduce(sheet, p, colours, filaments=(), narrowest=0.8, dot=0.1):
                    float((labels != first).mean()), shares)
 
 
-def reduce_ridged(a, b, p, colours, filaments=(), narrowest=0.8, dot=0.1):
+def reduce_ridged(a, b, p, colours, filaments=(), narrowest=0.8, dot=0.1, *, layer_height=LAYER, on_printer=False):
     """Pictures A and B on V-ridged tiles (core/ridges.py) in `colours` filament colours, as a printer that changes
     filament could make them. `filaments` are as for `reduce`; without them the colours are picked from both pictures.
 
@@ -229,15 +236,19 @@ def reduce_ridged(a, b, p, colours, filaments=(), narrowest=0.8, dot=0.1):
             raise ValueError(f"This picture doesn't divide into {p.rows} x {p.cols} square tiles.")
     rgb = [np.asarray(one.convert("RGB"), np.float32) for one in (a, b)]
     seen = [lab(one / 255).astype(np.float32) for one in rgb]
-    palette = choose(np.concatenate([one.reshape(-1, 3) for one in rgb]), np.concatenate([one.reshape(-1, 3) for one in seen]),
-                     colours, from_hex(filaments) if filaments else None)
+    if filaments and len(filaments) == colours:
+        palette = from_hex(filaments)
+    else:
+        palette = choose(np.concatenate([one.reshape(-1, 3) for one in rgb]), np.concatenate([one.reshape(-1, 3) for one in seen]),
+                         colours, from_hex(filaments) if filaments else None)
     inks = lab(palette / 255).astype(np.float32)
     labels = [nearest(one, inks) for one in seen]
     darker = np.argsort(np.argsort(inks[:, 0], kind="stable"))  # each colour's place from darkest to lightest
 
     n, gap = dots(p, dot)
     half = (p.tile - p.face_gap) / 2
-    width, count, layers, length, _, _, reach = laid = strips(p, dot)
+    laid = strips(p, dot, layer_height, on_printer=on_printer)
+    width, count, layers, length, reach = laid.width, laid.count, laid.layers, laid.length, laid.reach
     along = (np.arange(math.ceil(2 * length / dot)) + 0.5) * dot - length
     shared = reach < narrowest  # layers where a ridge is too thin for two colours
     shortest = max(1, math.ceil(round(narrowest / dot, 6)))
@@ -257,26 +268,36 @@ def reduce_ridged(a, b, p, colours, filaments=(), narrowest=0.8, dot=0.1):
         both = np.where(darker[low] <= darker[high], low, high)
         made[:, 0][:, shared] = both
         made[:, 1][:, shared] = both
+        if on_printer:
+            # Clean a shared ridge tip as one run across the union of its two sides.
+            common = inside[:, 0, shared] | inside[:, 1, shared]
+            both = _clean_runs(both.reshape(-1, len(along)), common.reshape(-1, len(along)), shortest).reshape(both.shape)
         made = _clean_runs(made.reshape(-1, len(along)), inside.reshape(-1, len(along)), shortest).reshape(made.shape)
+        if on_printer:
+            made[:, 0, shared] = made[:, 1, shared] = both
         # The tile's top from above: each dot shows the strip of the layer its ridge face is in, at its place along it
         px_, py_ = np.meshgrid(plan, plan[::-1])
         PX, PY = px_ * cos + py_ * sin, -px_ * sin + py_ * cos
         tip = np.round(PX / width)
         off = PX - tip * width
-        layer = np.clip(np.floor(vheight(p, off) / LAYER + 1e-9).astype(int), 0, layers - 1)
+        layer = np.clip(np.floor((vheight(p, off) + laid.offset) / layer_height + 1e-9).astype(int), 0, layers - 1)
         at = np.clip(np.floor((PY + length) / dot).astype(int), 0, len(along) - 1)
         face = made[(tip + count).astype(int), (off > 0).astype(int), layer, at]
         tops = np.broadcast_to(shared[None, None, :, None], inside.shape)
-        return (face, np.linalg.norm(truth - inks[made], axis=-1)[inside], np.linalg.norm(truth - inks[first], axis=-1)[inside],
-                (made != first)[inside], made[inside], tops[inside], _beyond(made, inside, laid))
+        errors = np.linalg.norm(truth - inks[made], axis=-1)
+        return (face, errors[inside], np.linalg.norm(truth - inks[first], axis=-1)[inside],
+                (made != first)[inside], made[inside], tops[inside], _beyond(made, inside, laid),
+                [(float(errors[which].sum()), int(which.sum())) for which, _ in views])
 
     with ThreadPoolExecutor(THREADS) as pool:
         done = list(pool.map(tile, range(p.rows * p.cols)))
     faces = np.stack([d[0] for d in done]).reshape(p.rows, p.cols, n, n)
     error, plain, changed, made, tops = (np.concatenate([d[k] for d in done]) for k in range(1, 6))
+    totals = np.sum([d[7] for d in done], axis=0)
+    view_a, view_b = (float(total / max(1, count)) for total, count in totals)
     return OnRidges(faces, palette.astype(np.uint8), 2 * half / n, gap, float(error.mean()), float(plain.mean()),
                     float(changed.mean()), np.bincount(made.astype(np.intp), minlength=len(palette)) / len(made), float(tops.mean()),
-                    np.stack([d[6] for d in done]).reshape(p.rows, p.cols, *done[0][6].shape), laid)
+                    np.stack([d[6] for d in done]).reshape(p.rows, p.cols, *done[0][6].shape), laid, (view_a, view_b))
 
 
 def _seen(r, c, p, laid):
@@ -334,7 +355,7 @@ def _beyond(made, inside, laid):
     for tip, side in np.ndindex(made.shape[:2]):
         seen = inside[tip, side]
         if seen.any() and not seen.all():
-            _, (i, j) = ndimage.distance_transform_edt(~seen, sampling=(1000 * LAYER, laid.dot), return_indices=True)
+            _, (i, j) = ndimage.distance_transform_edt(~seen, sampling=(1000 * laid.layer_height, laid.dot), return_indices=True)
             out[tip, side] = made[tip, side][i, j]
     return out
 

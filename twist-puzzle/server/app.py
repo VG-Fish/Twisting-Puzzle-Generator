@@ -147,7 +147,7 @@ def create_app(project, page=PAGE):
                 then, names = None, []
             made = min((f.stat().st_mtime for f in files if f.exists()), default=folder.stat().st_mtime)
             if then is None or before != (seed - 1, then):
-                runs.append({"first": seed, "made": made, "config": then and asdict(then), "kind": kind(then and then.picture)})
+                runs.append({"first": seed, "made": made, "config": asdict(then) if then is not None else None, "kind": kind(then.picture if then is not None else None)})
             runs[-1]["made"] = min(made, runs[-1]["made"])
             entry: Candidate = {
                 "seed": seed, "finished": finished, "score": score,

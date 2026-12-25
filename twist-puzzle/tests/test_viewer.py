@@ -34,12 +34,12 @@ def busy_picture():
     return Image.fromarray(small).resize((512, 512), Image.Resampling.BICUBIC)
 
 
-def use_page(script, project, **more):
+def use_page(script, project, *, app_factory=create_app, **more):
     """Serve the project and run one of the browser scripts on it."""
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(create_app(project), host="127.0.0.1", port=port, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(app_factory(project), host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     while not server.started:

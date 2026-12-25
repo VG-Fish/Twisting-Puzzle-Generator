@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Twisting Squares</title>
+  <link rel="stylesheet" href="/src/release.css">
+</head>
+<body>
+<header class="mast">
+  <a class="brand" href="/"><span aria-hidden="true" class="mark"><i></i><i></i><i></i><i></i></span>Twisting Squares</a>
+  <nav aria-label="Main">
+    <a href="#create" id="create-link">Create</a>
+    <a href="/play/" id="play-link">Play</a>
+    <a href="#print" id="print-link">Print</a>
+  </nav>
+  <button id="quit" class="quiet" hidden>Quit</button>
+</header>
+<main>
+  <p id="status" role="status" aria-live="polite"></p>
+  <section id="create">
+    <div class="intro">
+      <h1>Two pictures.<br>One twist.</h1>
+      <p>Make a 4 × 4 jigsaw that reveals a second picture when it turns.</p>
+      <p id="privacy" hidden>The Space processes uploaded pictures on its server. Your private workspace expires after 24 hours of inactivity and may disappear on restart. Download your project to keep a copy.</p>
+      <div class="actions">
+        <button id="example" class="primary" disabled>Try an example</button>
+        <button id="own" disabled>Use my pictures</button>
+      </div>
+      <div class="actions files">
+        <label for="open" class="file-button">Open project</label>
+        <input id="open" type="file" disabled accept=".zip" class="file-input">
+        <a id="project-download" href="/api/release/project.zip" download hidden>Download project</a>
+      </div>
+    </div>
+    <section id="crop-editor" class="card" hidden aria-labelledby="crop-title">
+      <h2 id="crop-title">Crop your pictures</h2>
+      <div class="pair" id="crop-pair"></div>
+      <p id="attribution" hidden><a href="https://commons.wikimedia.org/wiki/File:Arcimboldo_-_Les_saisons_-_L%27%C3%A9t%C3%A9.jpg">Summer</a> and <a href="https://commons.wikimedia.org/wiki/File:Arcimboldo_-_Les_saisons_-_L%27hiver.jpg">Winter</a> by Giuseppe Arcimboldo, 1573. Louvre, via Wikimedia Commons. Public domain.</p>
+      <button id="make" class="primary" disabled>Create puzzle</button>
+    </section>
+    <section id="preview" class="card" aria-labelledby="preview-title" hidden>
+      <div class="split"><h2 id="preview-title">Puzzle preview</h2><a class="button primary" href="/play/">Play puzzle</a></div>
+      <div class="preview-stage"><img id="preview-image" alt="Picture A"><canvas id="model" aria-label="3D preview of the twisting puzzle" hidden></canvas></div>
+      <div class="actions twist">
+        <button id="a">Picture A</button>
+        <label for="angle">Twist <output id="degrees" for="angle">0°</output></label>
+        <input id="angle" type="range" min="0" max="90" value="0">
+        <button id="b">Picture B</button>
+      </div>
+      <p id="model-status" role="status"></p><button id="retry" hidden>Retry 3D preview</button>
+    </section>
+  </section>
+  <section id="print" hidden>
+    <div class="intro">
+      <h1>Print your puzzle</h1>
+      <p>Filament printing is in beta. Start with a hinged fit test, or preview a set of square tiles in your spool colors.</p>
+      <p id="print-empty" hidden><a href="#create">Create or reopen a puzzle</a> to preview and export plates.</p>
+    </div>
+    <form id="print-form" class="card">
+      <h2>Which printer are you using?</h2>
+      <div id="printer-picker">
+        <label>Search by maker or model <input id="search" type="search" placeholder="e.g. Prusa"></label>
+        <div id="printer-options" class="actions"></div>
+        <p id="printer-count" role="status"></p>
+      </div>
+      <div id="printer-fields" hidden>
+        <div class="split"><p id="profile-name"></p><button type="button" id="change-printer">Change printer</button></div>
+        <p id="profile-note"></p>
+        <div class="fields">
+          <label>Usable width (mm)<input required type="number" id="width" min="11" max="1500" step="any"></label>
+          <label>Usable depth (mm)<input required type="number" id="depth" min="11" max="1500" step="any"></label>
+          <label>Build height (mm)<input required type="number" id="height" min="1" max="1500" step="any"></label>
+          <label>Nozzle diameter (mm)<input required type="number" id="nozzle" min=".2" max="1.2" step="any"></label>
+          <label>Layer height (mm)<input required type="number" id="layer" min=".08" max=".8" step="any"></label>
+        </div>
+        <label class="check"><input type="checkbox" id="confirmed"> I confirmed the usable bed width, depth and build height.</label>
+        <label class="check"><input type="checkbox" id="changer"> A color changer is installed.</label>
+        <label>Simultaneous filament capacity<input type="number" id="capacity" min="1" max="32" required></label>
+        <h2>Which spools do you have?</h2>
+        <p>Add owned colors, then lock colors to include or set the slot order yourself.</p>
+        <div class="actions">
+          <label>Named colors<select id="named"></select></label>
+          <button type="button" id="add-named">Add named color</button>
+          <label>Custom hex<input id="hex" type="text" placeholder="#a8442b" maxlength="7"></label>
+          <button type="button" id="add-hex">Add custom color</button>
+        </div>
+        <ul id="owned" class="swatches"></ul>
+        <label class="check"><input id="sample" type="checkbox"> Preview a sample palette</label>
+        <label>Manual slots, in order <input id="override" placeholder="#202020, #faf7e8"></label>
+        <p id="slot-limit"></p>
+        <button type="submit" id="print-preview" class="primary">Preview print colors</button>
+        <section id="comparison" hidden>
+          <h3>Print preview</h3>
+          <ol id="selected" class="swatches"></ol>
+          <p id="print-errors"></p>
+          <div id="comparison-views" class="pair"></div>
+        </section>
+      </div>
+      <h2>Downloads</h2>
+      <div class="outputs">
+        <a id="glb" class="button" download="twisting-squares.glb">Textured 3D preview (GLB)</a>
+        <button type="button" id="fit">Hinged jigsaw fit-test plates (one filament)</button>
+        <button type="button" id="multi">Two-picture square-tile plates (multiple filaments)</button>
+      </div>
+      <p id="print-status" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+</main>
+<script type="module" src="/src/release.js"></script>
+</body>
+</html>

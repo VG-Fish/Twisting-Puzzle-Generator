@@ -1,5 +1,7 @@
 # Twist puzzle
 
+This guide covers the source-only prototype and its experiments. For the release app, see [Twisting Squares](../README.md).
+
 Turns two character prompts into a printable tile puzzle: push the sheet from its sides, every
 tile turns 90°, and character A becomes character B. What still holds from the original design spec is under
 [From the original design](#from-the-original-design).

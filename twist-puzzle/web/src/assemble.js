@@ -1,5 +1,6 @@
 import { ask } from "./api.js";
 import { AssemblyBoard } from "./assembly-board.js";
+import { FlatBoard } from "./flat-board.js";
 import { layeredPreview } from "./layers.js";
 import { pinnedPreview } from "./pinned-preview.js";
 
@@ -242,40 +243,63 @@ function turnLooseBoard() {
 
 async function start() {
   try {
-    const { chosen, candidates, runs } = await ask("GET", "project");
+    const { release, revision, chosen, candidates, runs } = await ask("GET", "project");
     const entry = candidates.find((one) => one.seed === chosen);
     const run = runs.find((one) => one.first === entry?.run);
     if (!entry?.finished || entry.ridges !== "v" || !run?.config) {
       throw new Error("Choose a finished diagonal V-ridge puzzle in the editor to start assembling.");
     }
     const model = `jigsaw/${chosen}.glb`;
-    const bytes = await ask("GET", model);
-    boardView = await AssemblyBoard.load($("board"), bytes);
+    const suffix = release ? `?r=${revision}` : "";
+    const imageUrl = (view) => `/api/candidates/${chosen}/${view}.png${suffix}`;
+    const bytes = await ask("GET", model + suffix);
+    let flat = false;
+    try {
+      boardView = await AssemblyBoard.load($("board"), bytes);
+    } catch (error) {
+      if (!release) throw error;
+      boardView = await FlatBoard.load($("board"), bytes, ["a", "b"].map(imageUrl));
+      flat = true;
+      $("hint").textContent = "Playing in 2D. Select a piece and press R to rotate it.";
+    }
     buttons = makeButtons();
     newGame();
     new ResizeObserver(draw).observe($("stage"));
     $("loading").hidden = true;
     $("workspace").setAttribute("aria-busy", "false");
     $("model-download").href = `/api/${model}`;
-    $("model-download").hidden = false;
+    $("model-download").hidden = Boolean(release);
     controls.shuffle.disabled = controls.reference.disabled = controls["show-pins"].disabled = controls["show-layers"].disabled = false;
-    const showPins = pinnedPreview($, () => ask("POST", "model", { candidate: chosen, config: run.config }));
+    const showPins = pinnedPreview($, () => release
+      ? ask("GET", `${model}${suffix}&clearance=true`)
+      : ask("POST", "model", { candidate: chosen, config: run.config }));
+    if (release) {
+      document.querySelector(".editor-link").textContent = "Create";
+      controls["show-layers"].hidden = true;
+      controls["show-pins"].textContent = "Adjusted hinged model";
+      controls["show-pins"].hidden = true;
+      $("pinned-title").textContent = "Adjusted hinged model";
+    }
     $("layers-download").href = `/api/${model}?clearance=true`;
     $("layers-cura").href = `/api/jigsaw/${chosen}/cura.zip`;
-    const showLayers = layeredPreview($, boardView, () => Promise.all([
+    const showLayers = release ? showPins : layeredPreview($, boardView, () => Promise.all([
       ask("POST", "model", { config: { puzzle: boardView.puzzle } }),
       ask("GET", `${model}?bases=true`),
       ask("GET", `${model}?clearance=true`).catch((error) => error),
     ]));
     controls.shuffle.addEventListener("click", newGame);
-    controls.solve.addEventListener("click", () => { autoSolve(); showPins(); });
+    controls.solve.addEventListener("click", () => { autoSolve(); if (!release) showPins(); });
+    if (release && !flat) {
+      const syncSolve = new MutationObserver(() => { controls["show-pins"].hidden = !solved; });
+      syncSolve.observe(controls.twist, { attributes: true, attributeFilter: ["hidden"] });
+    }
     controls["show-pins"].addEventListener("click", showPins);
     controls["show-layers"].addEventListener("click", showLayers);
     controls.check.addEventListener("click", () => { checking = true; update(); });
     controls.rotate.addEventListener("click", rotate);
     controls.twist.addEventListener("click", turnLooseBoard);
     controls.reference.addEventListener("click", () => {
-      $("guide-image").src = `/api/candidates/${chosen}/a.png`;
+      $("guide-image").src = imageUrl("a");
       $("guide").showModal();
     });
     document.addEventListener("keydown", (event) => {

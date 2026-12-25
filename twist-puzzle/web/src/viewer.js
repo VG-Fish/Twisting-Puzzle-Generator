@@ -73,9 +73,9 @@ export class Viewer {
     // Ridged tiles only work from a seat at the table. Flat ones are clearest from straight above.
     const { ridges } = model.userData;
     this.seats?.discard();
-    this.seats = ridges ? new Seats(this.renderer, this.tiles, this.puzzle, ridges) : null;
+    this.seats = ridges?.height ? new Seats(this.renderer, this.tiles, this.puzzle, ridges) : null;
     this.best = this.seats?.best(ridges.seat) ?? null;
-    this.tilt = this.best ? THREE.MathUtils.degToRad(90 - this.best.down) : 0;
+    this.tilt = ridges ? THREE.MathUtils.degToRad(90 - (this.best?.down ?? ridges.seat)) : 0;
     if (!model.userData.lamp) this.shine(0);
     this.place();
     if (!before) {
@@ -99,7 +99,7 @@ export class Viewer {
   }
 
   prepare(mesh) {
-    if (mesh.name.endsWith("_face")) {
+    if (/_face(?:_[ab])?$/.test(mesh.name)) {
       // Unlit, so the picture has exactly the colours that will be printed.
       const { map } = mesh.material;
       map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping; // or its opposite edges blend into each other

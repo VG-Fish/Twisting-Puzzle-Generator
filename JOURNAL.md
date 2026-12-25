@@ -12,6 +12,7 @@ printing and assembly are still untested.
 | --- | --- |
 | Hinges and hinge test file | Built, not printed |
 | 3D viewer, picture generator, batches, paper proof | Built |
+| Release app: Create, Play and Print | Built. Runs from source, as an unsigned Mac app, and as a private Hugging Face Space. Printing is a beta and nothing has been printed. |
 | Playable jigsaw | Built. Shuffle, drag or select and place, rotate, check placements, auto solve, and turn the loose board to picture B. |
 | Adjusted hinged jigsaw | Built. Matching ridge caps and bases twist together. The chosen 4 × 4 model clears the continuous 0–90° sweep, including the pins and allowing for their intended press fits. |
 | Cura plates for the adjusted jigsaw | Four single-filament tile plates and one pin plate. Cura 5.13 read and sliced all five. Physical fit is untested. |
@@ -47,8 +48,18 @@ rotation before printing the full set. The two-colour picture print on the adjus
 - How do they compare with the sliding film on paper? Film works from straight above but is a loose part.
 - Will a colour printer accept the ridge profile and keep the two colours separate at each tip? In simulation a filament printer can't, near the tip: 4–26% of the ridges' faces must share one colour (24 December). Whether a slicer keeps one-line colour patches on a thin ridge decides how much. The print files for the pair to print are ready to try this.
 - An eight-picture batch has not yet run to the end; the one tried was stopped with five finished.
-- No licence has been chosen for the code.
 - How much would the enlarger's grain and the faint tile-edge lines show on an invented sheet printed at full size?
+
+## 25 December, later: the release app (Built, Space private)
+
+One app now covers Create, Play and Print, following `RELEASE-PLAN.md`. The license is MIT. `prototype-2026-12-25` tags the version before it.
+
+- **Create and Play.** Crop an example or two pictures of your own, make a 4 × 4 V-ridge puzzle, and play it in full color with a mouse or keyboard. If 3D isn't available, both still work with flat pictures. A project downloads as a ZIP and reopens in any copy of the app.
+- **Print.** It fits plates to a rectangular bed and picks the best few of your spools for the slots you have, judged by the worse of the two views. The printer list has 342 models and a generic setup. Nearly all sizes come from OrcaSlicer 2.5.4's profiles, not from measuring printers. The Bambu Lab X1 Carbon and P1S are left out because a corner of their bed is blocked.
+- **Hosting: Gradio on ZeroGPU,** decided by the owner because Docker Spaces need a paid plan. The puzzle uses only the CPU. The hinge clearance check took 76–83 s and held up other visitors, so it now runs once for the default puzzle when the Space is packaged. The first model then took 1.3 s on this Mac. Other puzzle shapes still get the full check.
+- **Checked on this Mac:** the test suite, the hosted build under Gradio with two separate visitors, and the Mac app's start, export, quit and restart.
+- **Live Space: Built.** `VG-Fishy/twisting-squares` runs privately on ZeroGPU hardware. The hosted smoke test passed against it in 6.1 s: two sessions created puzzles at once, neither could read the other's files, and a downloaded project reopened. It has not been tested after a restart.
+- **Still open:** signing certificates, Windows, clean computers, trying the live Space by hand in a browser, opening the new plates in slicers, first-time users, and every physical print.
 
 ## 25 December: the adjusted jigsaw and Cura plates
 

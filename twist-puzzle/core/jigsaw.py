@@ -165,10 +165,11 @@ def clearance_design(p, seed):
         except ValueError as error:
             failure = str(error)
             continue
-        clearance.update(seam_cycles=len(cycles), rounded_seams=len(profiles) // 2,
+        report: dict[str, object] = {**clearance}
+        report.update(seam_cycles=len(cycles), rounded_seams=len(profiles) // 2,
                          tab_depth_mm=[round(v * scale, 3) for v in (min(abs(d) for _, d in profiles.values()),
                                                                      max(abs(d) for _, d in profiles.values()))])
-        return cuts, clearance
+        return cuts, report
     raise ValueError(f"Could not find a rounded outline with clearance. {failure}")
 
 
