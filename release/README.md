@@ -72,6 +72,15 @@ For session testing, connect through HTTPS so the browser sends the Secure works
 
 `core/printer_catalog.py` comes from OrcaSlicer's machine profiles at a tagged release. It keeps 0.4 mm models with a plain rectangular bed. Printers with a blocked corner or a different area per nozzle, such as the Bambu Lab X1 Carbon and P1S, are left out because the plate layout uses the whole rectangle. Their owners can choose the generic setup and enter a usable size. To update the list, check out a newer OrcaSlicer release and run `uv run python ../release/printers.py CHECKOUT TAG`.
 
+## README pictures
+
+`release/pictures.js` remakes the pictures in `docs/images/` from the running app, using the bundled paintings. It needs Chrome and `img2webp`, which comes with [WebP](https://developers.google.com/speed/webp/download). Build the web page first, then run these from `twist-puzzle/` in two terminals. The temporary `--data` folder keeps your own puzzle safe.
+
+```sh
+uv run --locked --no-dev python -m server.release --no-browser --port 8931 --data "$(mktemp -d)"
+node ../release/pictures.js http://127.0.0.1:8931
+```
+
 ## Release acceptance
 
 - On clean Apple Silicon and Windows 11 x64 machines, install the signed package and disconnect the internet. Create from the example and from portrait and landscape uploads, play with the keyboard, quit, relaunch, reopen a project and export. Check an occupied explicit port, missing files and the 2D fallback with WebGL unavailable.

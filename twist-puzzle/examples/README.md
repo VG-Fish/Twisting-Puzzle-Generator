@@ -1,5 +1,9 @@
 # Example pictures
 
+| Summer | Winter | Girl with a Pearl Earring | Study of a Young Woman |
+| --- | --- | --- | --- |
+| <img src="https://raw.githubusercontent.com/VG-Fish/Twisting-Puzzle-Generator/main/twist-puzzle/examples/summer.jpg" width="180" alt="Summer"> | <img src="https://raw.githubusercontent.com/VG-Fish/Twisting-Puzzle-Generator/main/twist-puzzle/examples/winter.jpg" width="180" alt="Winter"> | <img src="https://raw.githubusercontent.com/VG-Fish/Twisting-Puzzle-Generator/main/twist-puzzle/examples/girl-with-a-pearl-earring.jpg" width="180" alt="Girl with a Pearl Earring"> | <img src="https://raw.githubusercontent.com/VG-Fish/Twisting-Puzzle-Generator/main/twist-puzzle/examples/study-of-a-young-woman.jpg" width="180" alt="Study of a Young Woman"> |
+
 The release bundles *Summer* and *Winter* as its built-in example.
 
 Two pairs of public-domain paintings to try in the app. Each pair has a similar pose and a plain dark background.
