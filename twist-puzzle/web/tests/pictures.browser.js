@@ -17,7 +17,7 @@ const add = (view, name) => page.file(`picture-image_${view}`, join(PICTURES, na
 const pressed = (seed) => page.until(`document.querySelector('[data-seed="${seed}"]')?.getAttribute("aria-pressed") === "true"`, `${seed} to be shown`);
 const order = () => page.run("JSON.stringify([...document.querySelectorAll('#candidates [data-seed]')].map((one) => one.dataset.seed))");
 const slots = () => page.run("JSON.stringify([...document.querySelectorAll('.slot')].map((one) => Boolean(one.querySelector('img'))))");
-const chosen = () => (existsSync(join(PROJECT, "chosen.json")) ? JSON.parse(readFileSync(join(PROJECT, "chosen.json"))).candidate : null);
+const chosen = () => (existsSync(join(PROJECT, "chosen.json")) ? JSON.parse(readFileSync(join(PROJECT, "chosen.json"), "utf8")).candidate : null);
 
 test("pictures come best first, and looking at one doesn't choose it", async () => {
   assert.equal(await order(), '["test","3","2","4","71","70"]'); // newest run first, then by score, with the unfinished one left out
@@ -90,7 +90,7 @@ test("going back to a run's settings can be undone", async () => {
   assert.equal(await page.run("document.getElementById('choose').disabled"), false);
   assert.equal(await look(70, ".querySelector('.back')"), null);
   assert.equal(await text("saved"), "You have changes that aren't saved.");
-  assert.equal(JSON.parse(readFileSync(join(PROJECT, "config.json"))).puzzle.rows, 4);
+  assert.equal(JSON.parse(readFileSync(join(PROJECT, "config.json"), "utf8")).puzzle.rows, 4);
   await page.click("#undo");
   await grid(4, 4);
   await page.click('[data-seed="3"]');
@@ -359,7 +359,7 @@ test("two-ink tiles show both pictures whole, B under the blue lamp", async () =
 
 test("a run with one large and one small picture is listed, and its settings come back", async () => {
   const [image_a, image_b] = JSON.parse(await page.run("JSON.stringify([...document.querySelectorAll('.slot img')].map((one) => one.src.split('/').pop()))"));
-  const folder = join(PROJECT, "candidates", "90"), saved = JSON.parse(readFileSync(join(PROJECT, "config.json")));
+  const folder = join(PROJECT, "candidates", "90"), saved = JSON.parse(readFileSync(join(PROJECT, "config.json"), "utf8"));
   cpSync(join(PROJECT, "candidates", "2"), folder, { recursive: true });
   writeFileSync(join(folder, "config.json"), JSON.stringify({ ...saved, picture: { ...saved.picture, image_a, image_b, own: "inset", smaller: "a", inset_size: 0.6, centred: 5 } }));
   await page.type("picture-own", "keep");
@@ -397,7 +397,7 @@ test("a batch can be started, watched, stopped and carried on", async () => {
   await page.click("#make");
   await says("make-note", "of 3 finished");
   await says("make-note", "running on battery");
-  assert.equal(JSON.parse(readFileSync(join(PROJECT, "config.json"))).making.batch, 3);
+  assert.equal(JSON.parse(readFileSync(join(PROJECT, "config.json"), "utf8")).making.batch, 3);
   assert.ok(await page.run("document.getElementById('make').disabled && !document.getElementById('make-stop').hidden"));
   await page.until(`document.querySelector('[data-seed="40"]')`, "the first new picture to appear by itself");
   await page.click("#make-stop");

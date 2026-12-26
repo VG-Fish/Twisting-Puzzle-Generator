@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Turn two pictures into one jigsaw. When its squares turn, the first picture becomes the second. Make one, play it, and print it.">
+  <meta name="theme-color" content="#ffffff">
+  <title>Twisting Squares</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1.5 -1.5 22 22'%3E%3Cstyle%3Epath%7Bfill:%2315191a%7D@media(prefers-color-scheme:dark)%7Bpath%7Bfill:%23fff%7D%7D%3C/style%3E%3Cpath d='M0 0h8v8H0zM0 11h8v8H0zM11 11h8v8h-8z'/%3E%3Crect x='11' width='8' height='8' fill='%2374265c' transform='rotate(30 15 4)'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/src/base.css">
+  <link rel="stylesheet" href="/src/release.css">
+</head>
+<body>
+<header class="mast">
+  <a class="brand" href="/"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Twisting Squares</a>
+  <nav aria-label="Main">
+    <a href="#create" id="create-link">Create</a>
+    <a href="/play/" id="play-link">Play</a>
+    <a href="#print" id="print-link">Print</a>
+  </nav>
+</header>
+<main>
+  <p id="status" class="notice" role="status" aria-live="polite"></p>
+  <section id="create">
+    <section id="crop-editor" hidden aria-labelledby="crop-title">
+      <h1 class="step" id="crop-title" tabindex="-1">Crop your pictures</h1>
+      <div class="pair" id="crop-pair"></div>
+      <div class="actions">
+        <button id="make" class="primary" disabled>Create puzzle</button>
+        <button id="cancel" class="quiet">Cancel</button>
+      </div>
+      <p id="attribution" class="small" hidden><a href="https://commons.wikimedia.org/wiki/File:Arcimboldo_-_Les_saisons_-_L%27%C3%A9t%C3%A9.jpg">Summer</a> and <a href="https://commons.wikimedia.org/wiki/File:Arcimboldo_-_Les_saisons_-_L%27hiver.jpg">Winter</a> by Giuseppe Arcimboldo, 1573. Louvre, via Wikimedia Commons. Public domain.</p>
+    </section>
+    <section id="preview" class="beside" aria-labelledby="preview-title" hidden>
+      <h1 class="step" id="preview-title" tabindex="-1">Puzzle preview</h1>
+      <div class="preview-stage"><img id="preview-image" alt="Picture A"><div class="model-room"><canvas id="model" role="img" aria-label="3D preview of the twisting puzzle" hidden></canvas></div></div>
+      <div class="preview-controls">
+        <div class="twist">
+          <input id="angle" type="range" min="0" max="90" value="0">
+          <button id="a" class="quiet">Picture A</button>
+          <label for="angle">Twist <output id="degrees" for="angle">0°</output></label>
+          <button id="b" class="quiet">Picture B</button>
+        </div>
+        <p id="model-status" class="small" role="status"></p><button id="retry" hidden>Retry 3D preview</button>
+        <div class="actions">
+          <a class="button primary" href="/play/">Play puzzle</a>
+          <a id="project-download" class="button quiet" href="#create" download hidden>Download project</a>
+        </div>
+      </div>
+    </section>
+    <div id="start" class="beside">
+      <div class="intro">
+        <h1>Two pictures.<br>One twist.</h1>
+        <p>Make a 4 × 4 jigsaw that reveals a second picture when it turns.</p>
+        <h2 hidden>Make another puzzle</h2>
+        <div class="actions">
+          <button id="example" class="primary" disabled>Try an example</button>
+          <button id="own" disabled>Use my pictures</button>
+        </div>
+        <div id="files">
+          <label for="open" class="button quiet">Open project</label>
+          <input id="open" type="file" disabled accept=".zip" class="file-input">
+        </div>
+      </div>
+      <div id="hero" hidden>
+        <div class="preview-stage"><div class="model-room">
+          <canvas id="hero-puzzle" role="img" aria-label="Sixteen hinged squares showing a painting of Summer. Turning them shows Winter. Drag to look around."></canvas>
+        </div></div>
+        <div class="twist">
+          <input id="hero-angle" type="range" min="0" max="90" value="0" aria-valuetext="Summer">
+          <button id="summer" class="quiet">Summer</button>
+          <label for="hero-angle">Twist</label>
+          <button id="winter" class="quiet">Winter</button>
+        </div>
+      </div>
+      <p id="privacy" class="small" hidden>The Space processes uploaded pictures on its server. Your private workspace is deleted after 24 hours without use, or after 30 minutes when the Space is full. It may also disappear on restart. Download your project to keep a copy.</p>
+    </div>
+  </section>
+  <section id="print" hidden>
+    <div class="intro">
+      <h1>Print your puzzle</h1>
+      <p>Filament printing is in beta. Start with the hinged fit test, or preview square tiles in your spool colors.</p>
+      <p id="print-empty" hidden><a href="#create">Create or open a puzzle</a> to preview and download plates.</p>
+    </div>
+    <form id="print-form" novalidate>
+      <section id="printer-picker">
+        <h2>Which printer are you using?</h2>
+        <label class="field">Maker or model <input id="search" type="search" placeholder="Prusa MK4S" autocomplete="off" enterkeyhint="search"></label>
+        <div id="printer-options"></div>
+        <p id="printer-count" class="small" role="status"></p>
+        <button type="button" id="keep-printer" class="quiet" hidden>Cancel</button>
+      </section>
+      <div id="printer-fields" hidden>
+        <section>
+          <div class="split"><h2 id="profile-name"></h2><button type="button" id="change-printer" class="quiet">Change printer</button></div>
+          <p id="profile-note" class="small"></p>
+          <details id="bed">
+            <summary id="bed-line"></summary>
+            <div class="fields">
+              <label class="field">Usable width (mm)<input required type="number" inputmode="decimal" id="width" min="11" max="1500" step="any"></label>
+              <label class="field">Usable depth (mm)<input required type="number" inputmode="decimal" id="depth" min="11" max="1500" step="any"></label>
+              <label class="field">Build height (mm)<input required type="number" inputmode="decimal" id="height" min="1" max="1500" step="any"></label>
+              <label class="field">Nozzle diameter (mm)<input required type="number" inputmode="decimal" id="nozzle" min=".2" max="1.2" step="any"></label>
+              <label class="field">Layer height (mm)<input required type="number" inputmode="decimal" id="layer" min=".08" max=".8" step="any"></label>
+            </div>
+          </details>
+          <label class="check"><input type="checkbox" id="confirmed"> I confirmed the usable bed width, depth and build height.</label>
+        </section>
+        <section>
+          <h2>Which spools do you have?</h2>
+          <p>Only the square tiles use these. Add your colors, and lock any that must be used.</p>
+          <label class="check"><input type="checkbox" id="changer"> A color changer is installed.</label>
+          <label class="field">Filaments it can hold at once<input type="number" inputmode="numeric" id="capacity" min="1" max="32" required></label>
+          <div class="add"><label class="field">Color<select id="named"></select></label><button type="button" id="add-named">Add color</button></div>
+          <ul id="owned"></ul>
+          <p id="slot-limit" class="small"></p>
+          <details id="more-colors">
+            <summary>Custom colors and slot order</summary>
+            <div class="add"><label class="field">Hex color<input id="hex" type="text" placeholder="#a8442b" maxlength="7" autocapitalize="none" autocomplete="off" spellcheck="false"></label><button type="button" id="add-hex">Add custom color</button></div>
+            <label class="field">Slots, in order<input id="override" placeholder="#202020, #faf7e8" pattern="[\s,]*(#[0-9a-fA-F]{6}([\s,]+|$))*" title="Hex colors with commas between them." autocapitalize="none" autocomplete="off" spellcheck="false"></label>
+          </details>
+          <label class="check"><input id="sample" type="checkbox"> Preview a sample palette</label>
+          <label class="check"><input id="smooth" type="checkbox"> Smooth away small color specks, so there is less to print</label>
+          <button type="submit" id="print-preview" class="primary">Preview print colors</button>
+          <section id="comparison" hidden>
+            <h3>Print preview</h3>
+            <div id="comparison-views"></div>
+            <ol id="selected"></ol>
+            <p id="print-errors" class="small"></p>
+          </section>
+        </section>
+      </div>
+      <section id="downloads" hidden>
+        <h2>Downloads</h2>
+        <div class="offer">
+          <button type="button" id="fit" class="row"><b>Hinged fit test</b><span>Plates for one filament, to check how the pieces fit and turn.</span></button>
+          <button type="button" id="see-fit" class="quiet" aria-label="Preview the hinged fit test" aria-haspopup="dialog">Preview</button>
+        </div>
+        <div class="offer">
+          <button type="button" id="multi" class="row"><b>Two-picture square tiles</b><span>Plates for two or more filaments, in your spool colors.</span></button>
+          <button type="button" id="see-multi" class="quiet" aria-label="Preview the two-picture square tiles" aria-haspopup="dialog">Preview</button>
+        </div>
+        <div class="offer">
+          <a id="glb" class="button row" download="twisting-squares.glb"><b>3D model</b><span>A textured GLB file to view on a screen. No printer needed.</span></a>
+          <button type="button" id="see-glb" class="quiet" aria-label="Preview the 3D model" aria-haspopup="dialog">Preview</button>
+        </div>
+      </section>
+      <section>
+        <h2>View a downloaded model</h2>
+        <p>Open a ZIP, 3MF or GLB from this page to see it in 3D. It stays on your device.</p>
+        <div>
+          <label for="open-model" class="button">Choose a file</label>
+          <input id="open-model" type="file" class="file-input">
+        </div>
+      </section>
+      <p id="print-status" class="notice" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+  <dialog id="model-window" class="model-dialog" closedby="any" aria-labelledby="model-title">
+    <h2 id="model-title"></h2>
+    <div class="model-stage">
+      <canvas id="plate-view" role="img" aria-label="3D model. Drag to turn it, and pinch or scroll to zoom."></canvas>
+      <p id="plate-note" class="loading" role="status"></p>
+    </div>
+    <div class="model-controls">
+      <label class="field">Plate <select id="plate"></select></label>
+      <p id="plate-size" class="small"></p>
+      <div class="model-actions">
+        <button type="button" id="plate-home">Reset view</button>
+        <button type="button" id="plate-download">Download</button>
+      </div>
+    </div>
+    <form method="dialog"><button type="submit" aria-label="Close model">Close</button></form>
+  </dialog>
+  <button id="quit" class="quiet" hidden>Quit Twisting Squares</button>
+</main>
+<script type="module" src="/src/release.js"></script>
+</body>
+</html>

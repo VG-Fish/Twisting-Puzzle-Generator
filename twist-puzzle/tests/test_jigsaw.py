@@ -91,7 +91,7 @@ def test_cura_download_keeps_complete_tiles_as_closed_solids_on_the_bed():
         assert set(bundle.namelist()) == {"tiles-1.3mf", "pins.3mf", "print-notes.txt"}
         for filename, count in (("tiles-1.3mf", 4), ("pins.3mf", 6)):
             scene = trimesh.load_scene(BytesIO(bundle.read(filename)), file_type="3mf")
-            meshes = scene.dump()
+            meshes = [mesh for mesh in scene.dump() if isinstance(mesh, trimesh.Trimesh)]
             assert len(meshes) == count
             assert all(mesh.is_volume and len(mesh.split()) == 1 for mesh in meshes)
             assert all(mesh.bounds[0, 2] == pytest.approx(0) for mesh in meshes)

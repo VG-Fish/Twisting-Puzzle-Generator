@@ -1,0 +1,205 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/check.yml
+
+  desktop:
+    needs: check
+    strategy:
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.12.22'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+        working-directory: twist-puzzle/web
+      - run: npm run build -- --mode release
+        working-directory: twist-puzzle/web
+      - run: uv sync --locked --python 3.13 --no-dev --group package
+        working-directory: twist-puzzle
+      - name: Import Apple signing identities
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATES: ${{ secrets.APPLE_CERTIFICATES }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$APPLE_CERTIFICATES"
+          keychain="$RUNNER_TEMP/twisting-sign.keychain-db"
+          password="$(openssl rand -hex 24)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$APPLE_CERTIFICATES" | base64 -D > "$RUNNER_TEMP/twisting-sign.p12"
+          security import "$RUNNER_TEMP/twisting-sign.p12" -k "$keychain" -P "$APPLE_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productsign
+          security list-keychains -d user -s "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          rm "$RUNNER_TEMP/twisting-sign.p12"
+      - name: Bundle the application
+        run: uv run --directory twist-puzzle --locked --no-dev --group package python ../release/desktop.py --out ../release-build
+        env:
+          APPLE_APPLICATION_ID: ${{ vars.APPLE_APPLICATION_ID }}
+      - name: Verify the native bundle
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            exe="release-build/dist/Twisting Squares.app/Contents/MacOS/Twisting Squares"
+          else
+            exe="release-build/dist/Twisting Squares/Twisting Squares.exe"
+          fi
+          uv run --directory twist-puzzle --locked --no-dev --group package python ../release/smoke.py "../$exe"
+      - name: Sign and notarize the macOS installer
+        if: runner.os == 'macOS'
+        env:
+          APPLE_APPLICATION_ID: ${{ vars.APPLE_APPLICATION_ID }}
+          APPLE_INSTALLER_ID: ${{ vars.APPLE_INSTALLER_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$APPLE_APPLICATION_ID"
+          app="release-build/dist/Twisting Squares.app"
+          codesign --verify --deep --strict "$app"
+          mkdir -p installers
+          installer=installers/Twisting-Squares-macOS-arm64.pkg
+          version="${GITHUB_REF_NAME#v}"
+          pkgbuild --component "$app" --install-location /Applications --identifier com.vgfish.twistingsquares.pkg \
+            --version "${version%%[-+]*}" --sign "$APPLE_INSTALLER_ID" "$installer"
+          xcrun notarytool submit "$installer" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_NOTARY_PASSWORD" --wait
+          xcrun stapler staple "$installer"
+          pkgutil --check-signature "$installer"
+      - name: Sign the Windows launcher and installer
+        if: runner.os == 'Windows'
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (-not $env:WINDOWS_CERTIFICATE) { throw "Configure the Windows signing certificate." }
+          $file = Join-Path $env:RUNNER_TEMP "twisting-sign.pfx"
+          [IO.File]::WriteAllBytes($file, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $password = ConvertTo-SecureString $env:WINDOWS_CERT_PASSWORD -AsPlainText -Force
+          $cert = Import-PfxCertificate -FilePath $file -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          Remove-Item $file
+          $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          & $tool.FullName sign /sha1 $cert.Thumbprint /fd SHA256 /tr https://timestamp.digicert.com /td SHA256 "release-build\dist\Twisting Squares\Twisting Squares.exe"
+          if ($LASTEXITCODE) { throw "Launcher signing failed." }
+          choco install innosetup --version=6.4.3 --yes --no-progress
+          if ($LASTEXITCODE) { throw "Inno Setup installation failed." }
+          $setup = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          $bundle = (Resolve-Path "release-build\dist\Twisting Squares").Path
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          & $setup "/DBundle=$bundle" "/DReleaseVersion=$version" "/O$pwd\installers" "release\installer.iss"
+          if ($LASTEXITCODE) { throw "Installer build failed." }
+          $installer = "installers\Twisting-Squares-Windows-x64.exe"
+          & $tool.FullName sign /sha1 $cert.Thumbprint /fd SHA256 /tr https://timestamp.digicert.com /td SHA256 $installer
+          if ($LASTEXITCODE) { throw "Installer signing failed." }
+          & $tool.FullName verify /pa $installer
+          if ($LASTEXITCODE) { throw "Installer signature verification failed." }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ runner.os }}
+          path: installers/*
+          if-no-files-found: error
+
+  space:
+    needs: check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and check the container for self-hosting
+        run: |
+          python3 release/stage_space.py container
+          docker build -t twisting-squares:release container
+      - run: |
+          set -euo pipefail
+          container=$(docker run --rm --network none -d twisting-squares:release)
+          trap 'docker stop "$container"' EXIT
+          for attempt in $(seq 1 15); do
+            if docker exec "$container" /app/.venv/bin/python -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:7860/")'; then break; fi
+            sleep 1
+          done
+          docker exec -i "$container" /app/.venv/bin/python - < release/smoke_space.py
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.12.22'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Stage the Gradio Space
+        run: |
+          uv run --directory twist-puzzle --locked --no-dev --python 3.13 python ../release/stage_zerogpu.py ../space
+          printf '%s\n' "$GITHUB_REF_NAME" > space/RELEASE-TAG
+      - name: Check the Gradio Space
+        env:
+          GRADIO_ANALYTICS_ENABLED: 'False'
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          gradio=$(sed -n 's/^sdk_version: *//p' space/README.md)
+          uv venv --python 3.12 "$RUNNER_TEMP/gradio"
+          uv pip install --python "$RUNNER_TEMP/gradio" -r space/requirements.txt "gradio==$gradio" spaces
+          (cd space && exec "$RUNNER_TEMP/gradio/bin/python" app.py) &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail --output /dev/null http://127.0.0.1:7860/; then break; fi
+            sleep 1
+          done
+          "$RUNNER_TEMP/gradio/bin/python" release/smoke_space.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: space-source
+          path: space/
+          include-hidden-files: true
+
+  publish:
+    needs: [desktop, space]
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          merge-multiple: true
+          path: installers
+      - uses: actions/download-artifact@v4
+        with:
+          name: space-source
+          path: space
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.12.22'
+      - name: Publish the tagged source to the Space
+        env:
+          HF_SPACE: ${{ vars.HF_SPACE }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$HF_SPACE" && test -n "$HF_TOKEN"
+          uv run --directory twist-puzzle --locked --no-dev --group publish python ../release/publish_space.py ../space "$GITHUB_REF_NAME"
+      - name: Publish signed desktop installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" installers/* --verify-tag --prerelease --generate-notes

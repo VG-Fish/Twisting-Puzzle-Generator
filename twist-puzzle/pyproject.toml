@@ -1,7 +1,8 @@
 [project]
 name = "twist-puzzle"
 version = "0.1.0"
-description = "Turns two character prompts into a printable twisting tile puzzle"
+description = "Create, play, and print a two-picture twisting puzzle"
+license = "MIT"
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "fastapi==0.168.1",
@@ -11,6 +12,7 @@ dependencies = [
     "networkx",
     "numpy",
     "pillow>=13.0.0",
+    "pydantic==2.14.4",
     "reportlab==5.1.3",
     "scipy>=1.18.1",
     "trimesh==5.2.5",
@@ -21,7 +23,9 @@ dependencies = [
 dev = [
     "httpx>=0.29.0",
     "pypdfium2==5.15.2",
-    "pytest",
+    "pytest==9.0.3",
+    "ruff==0.9.3",
+    "ty==0.0.32",
 ]
 generate = [
     "accelerate>=1.16.0",
@@ -31,6 +35,13 @@ generate = [
     "safetensors>=0.8.0",
     "torch==2.15.0",
     "transformers==5.27.1",
+]
+package = [
+    "pyinstaller==6.17.0",
+]
+
+publish = [
+    "huggingface-hub==2.7.0",
 ]
 
 [tool.pytest.ini_options]

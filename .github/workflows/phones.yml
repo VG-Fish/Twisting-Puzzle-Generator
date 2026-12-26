@@ -1,0 +1,80 @@
+name: Phones
+# The whole app in Chrome on an Android emulator and Safari in the iPhone simulator.
+on:
+  pull_request:
+    paths: ['twist-puzzle/web/**', 'twist-puzzle/server/release.py', '.github/workflows/phones.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: phones-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  phone:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { phone: android, os: ubuntu-24.04 }
+          - { phone: iphone, os: macos-15 }
+    name: ${{ matrix.phone }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: twist-puzzle
+    env:
+      PHONE: ${{ matrix.phone }}
+      ADDRESS: http://localhost:8000/
+      PHOTO: /tmp/photo.jpg
+      OUT: /tmp/phone-pictures
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.12.22'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci && npm run build
+        working-directory: twist-puzzle/web
+      - name: Start the app
+        run: |
+          uv run --locked --python 3.13 python -c "from pathlib import Path; from tests.test_phone import photo; photo(Path('/tmp/photo.jpg'), (3000, 4000))"
+          nohup .venv/bin/python -m server.release --hosted --port 8000 --data /tmp/data > /tmp/server.log 2>&1 &
+          curl --retry 60 --retry-delay 1 --retry-all-errors -sf -o /dev/null http://localhost:8000/
+      - if: matrix.phone == 'iphone'
+        run: |
+          sudo safaridriver --enable
+          IPHONE=$(xcrun simctl list devices available | grep -m1 -E '^ +iPhone [0-9]+ \(' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl bootstatus "$IPHONE" -b
+          for TRY in 1 2 3 4 5; do # a simulator that has just started can be too busy to answer
+            xcrun simctl openurl "$IPHONE" "$ADDRESS" && break
+            [ "$TRY" -lt 5 ] && sleep 15
+          done
+          sleep 20
+          export IPHONE
+          node web/tests/device.phone.js
+      - if: matrix.phone == 'android'
+        name: Allow the emulator to use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - if: matrix.phone == 'android'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          working-directory: twist-puzzle
+          script: node web/tests/device.phone.js
+      - if: always()
+        run: tail -30 /tmp/server.log
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.phone }}-pictures
+          path: /tmp/phone-pictures

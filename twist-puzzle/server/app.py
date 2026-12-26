@@ -92,7 +92,17 @@ def create_app(project, page=PAGE):
     # Stops a website that points its own name at this Mac. Other sites are already stopped by the
     # browser, because every change here needs JSON or PUT and the server never grants cross-site access.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
-    app.include_router(experiment_routes(project / "research"))
+    package = Path(__file__).resolve().parents[1]
+    workspace = package.parent
+    research = (project / "research").resolve()
+    try:
+        relative = research.relative_to(package)
+        documents = workspace / "private-markdown" / "twist-puzzle" / relative
+    except ValueError:
+        documents = research
+    if not documents.is_dir():
+        documents = research
+    app.include_router(experiment_routes(research, documents))
     building, saving, starting = threading.Lock(), threading.Lock(), threading.Lock()
 
     def current():
@@ -147,7 +157,7 @@ def create_app(project, page=PAGE):
                 then, names = None, []
             made = min((f.stat().st_mtime for f in files if f.exists()), default=folder.stat().st_mtime)
             if then is None or before != (seed - 1, then):
-                runs.append({"first": seed, "made": made, "config": then and asdict(then), "kind": kind(then and then.picture)})
+                runs.append({"first": seed, "made": made, "config": asdict(then) if then is not None else None, "kind": kind(then.picture if then is not None else None)})
             runs[-1]["made"] = min(made, runs[-1]["made"])
             entry: Candidate = {
                 "seed": seed, "finished": finished, "score": score,

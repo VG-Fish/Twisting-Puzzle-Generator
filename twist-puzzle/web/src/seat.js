@@ -35,13 +35,14 @@ export class Seats {
     const { renderer, camera } = this, across = Math.ceil(Math.sqrt(2 * seats.length)), up = Math.ceil((2 * seats.length) / across);
     const target = new THREE.WebGLRenderTarget(across * CELL, up * CELL, { generateMipmaps: false });
     target.scissorTest = true;
-    const corner = (n) => [(n % across) * CELL, Math.floor(n / across) * CELL];
+    const corner = (n) => new THREE.Vector2(n % across, Math.floor(n / across)).multiplyScalar(CELL);
     seats.forEach(({ down, aside }, n) => {
       camera.position.copy(direction(down, aside)).multiplyScalar(this.away).add(this.middle);
       camera.lookAt(this.middle);
       camera.rotateZ(0.35); // tip the head, so that no row of dots runs along a ridge and miscounts it
       this.views.forEach((view, which) => {
-        target.viewport.set(...corner(2 * n + which), CELL, CELL);
+        const { x, y } = corner(2 * n + which);
+        target.viewport.set(x, y, CELL, CELL);
         target.scissor.copy(target.viewport);
         renderer.setRenderTarget(target);
         renderer.render(view, camera);
@@ -52,7 +53,7 @@ export class Seats {
     renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, dots);
     target.dispose();
     const share = (n, wrong) => { // of one drawing, where `wrong` is the place of the colour that shouldn't show
-      const [left, low] = corner(n), count = [0, 0, 0];
+      const { x: left, y: low } = corner(n), count = [0, 0, 0];
       for (let y = low; y < low + CELL; y += 1) {
         for (let at = 4 * (y * target.width + left), end = at + 4 * CELL; at < end; at += 4) {
           if (dots[at] > 127) count[0] += 1;
@@ -77,7 +78,7 @@ export class Seats {
   }
 
   discard() {
-    for (const view of this.views) view.children[0].geometry.dispose();
+    for (const view of this.views) for (const { geometry } of /** @type {THREE.Mesh[]} */ (view.children)) geometry.dispose();
     this.material.dispose();
   }
 }

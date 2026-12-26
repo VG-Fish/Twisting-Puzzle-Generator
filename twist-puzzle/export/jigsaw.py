@@ -21,10 +21,10 @@ from trimesh.visual.texture import TextureVisuals
 from core import filament
 from core.config import load
 from core.jigsaw import footprints, matching_bases, twist_contacts
-from core.ridges import AWAY, SEAT, build_vridges, shape, top
+from core.ridges import AWAY, SEAT, build_vridges, on_b, seen_at, shape, top
 from core.twist import pose
 from export.filament import EDGE, SPACING, mesh_of, ridge_colours, write_3mf
-from export.glb import BODY, _pick, _shift
+from export.glb import BODY, _finer, _in_place, _pick, _shift
 from export.jigsaw_cura import DEFAULT_BED, cura_files
 from export.print3d import to_mesh
 from generate.files import write
@@ -62,7 +62,14 @@ def _ridged_sheet(layout):
 
 
 @lru_cache(maxsize=2)
-def model_glb(config, seed, a, b):
+def model_glb(config, seed, a, b, *, full_color=False):
+    if full_color:
+        layout = _layout(config)
+        paints = []
+        for data in (a, b):
+            with Image.open(BytesIO(data)) as image:
+                paints.append(PBRMaterial(baseColorTexture=image.convert("RGB"), metallicFactor=0.0, roughnessFactor=1.0))
+        return _glb(config.puzzle, layout, seed, paints, _ridged_sheet(layout), full_color=True)
     layout, done = _sheet(config, a, b)
     return _glb(config.puzzle, layout, seed, done, _ridged_sheet(layout))
 
@@ -78,12 +85,13 @@ def matching_bases_glb(config, seed):
     return export_glb(scene, include_normals=False)
 
 
-def _glb(p, layout, seed, done, sheet):
+def _glb(p, layout, seed, done, sheet, *, full_color=False):
     scene = trimesh.Scene()
     cuts = footprints(p, seed)
     scene.metadata.update(puzzle=asdict(p), ridges={"seat": SEAT, "away": AWAY, "top": top(layout)}, outlines=[],
                           twist_contacts=twist_contacts(p, cuts))
-    paint = PBRMaterial(name="ridged picture", baseColorTexture=done.picture(), metallicFactor=0.0, roughnessFactor=1.0)
+    paint = None if full_color else PBRMaterial(name="ridged picture", baseColorTexture=done.picture(),
+                                               metallicFactor=0.0, roughnessFactor=1.0)
     for (r, c), cut, section in zip(np.ndindex(p.rows, p.cols), _piece_cuts(layout, cuts), cuts, strict=True):
         name = f"tile_{r}_{c}"
         x, y, _ = pose(r, c, 0, p)
@@ -92,10 +100,21 @@ def _glb(p, layout, seed, done, sheet):
         scene.graph.update(frame_to=name, matrix=_shift(x, y, 0))
         outline = section.to_polygons()[0]
         scene.metadata["outlines"].append((outline - [x, y]).round(4).tolist())
-        for label, faces in (("body", ~upper), ("face", upper)):
+        b_side = on_b(mesh.face_normals, 0, 0, "v") if full_color else np.zeros(len(upper), dtype=bool)
+        for label, faces in (("body", ~upper), ("face", upper & ~b_side), ("b_face", upper & b_side)):
+            if not faces.any():
+                continue
             part = _pick(mesh, faces)
-            uv = part.vertices[:, :2] / layout.tile + 0.5 if label == "face" else None
-            part.visual = TextureVisuals(uv=uv, material=paint if label == "face" else BODY)
+            material, uv = BODY, None
+            if full_color and label != "body":
+                second = label == "b_face"
+                part = _finer(part)
+                uv = seen_at(_in_place(part, 0, 0, 90 if second else 0, layout), layout)
+                material = done[int(second)]
+            elif label == "face":
+                uv = part.vertices[:, :2] / layout.tile + 0.5
+                material = paint
+            part.visual = TextureVisuals(uv=uv, material=material)
             part.apply_translation([-x, -y, 0])
             node = f"{name}_{label}"
             scene.add_geometry(part, node_name=node, geom_name=node, parent_node_name=name)

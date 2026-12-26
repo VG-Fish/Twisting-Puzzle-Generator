@@ -95,7 +95,7 @@ def ridge_parts(r, c, strips, count, p, laid):
     the colours meet in walls inside the ridge and the face shows each strip's colour. The last colour is what the others
     leave, so between them the parts fill the ridges exactly. The bottom layer of strips reaches one layer down into the
     face plate, where it joins the ridges beside it: above the plate they only touch along the bottoms of the valleys."""
-    base, ridges = _ridged(r % 2, c % 2, replace(p, rows=2, cols=2))
+    base, ridges = _ridged(r % 2, c % 2, replace(p, rows=2, cols=2), laid.layer_height + laid.offset)
     return base, ridge_colours(ridges, strips, count, p, laid, -45 * sign(r, c))
 
 
@@ -107,8 +107,8 @@ def ridge_colours(ridges, strips, count, p, laid, turn):
         for layer in range(laid.layers):
             shape = _strips_in(strips[:, :, layer] == k, laid, layer)
             if shape is not None:
-                low = p.plate + (layer - 1 if layer == 0 else layer) * filament.LAYER
-                high = p.plate + (layer + 1) * filament.LAYER if layer < laid.layers - 1 else p.plate + ridge_top(p) + 1  # past the tips
+                low = p.plate + (layer - 1 if layer == 0 else layer) * laid.layer_height - laid.offset
+                high = p.plate + (layer + 1) * laid.layer_height - laid.offset if layer < laid.layers - 1 else p.plate + ridge_top(p) + 1  # past the tips
                 slabs.append(Manifold.extrude(shape.rotate(turn), high - low).translate([0, 0, low]))
         part = Manifold.batch_boolean(slabs, OpType.Add) ^ ridges if slabs else None
         parts.append(None if part is None or part.is_empty() else part)
@@ -117,10 +117,10 @@ def ridge_colours(ridges, strips, count, p, laid, turn):
 
 
 @lru_cache(maxsize=8)
-def _ridged(r, c, p):
+def _ridged(r, c, p, layer_height=filament.LAYER):
     """The tile below the coloured parts, and the part they fill: the ridges and the top layer of the face plate. Every
     tile is one of four kinds, by whether its row and column are odd."""
-    cut = p.plate - filament.LAYER
+    cut = p.plate - layer_height
     return build_tile(r, c, p).split_by_plane([0, 0, 1], cut)[1], build_tile(r, c, p, "v").split_by_plane([0, 0, 1], cut)[0]
 
 

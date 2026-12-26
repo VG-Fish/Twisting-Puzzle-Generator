@@ -42,12 +42,15 @@ def saved_model(folder, config, seed, a, b):
     return None
 
 
-@lru_cache(maxsize=2)
 def adjusted_pieces(config, seed):
     """The certified outlines and the complete ridged solids in tile coordinates."""
     if config.picture.ridges != "v":
         raise ValueError("Choose a finished diagonal V-ridge candidate in the editor.")
-    p = config.puzzle
+    return _adjusted_geometry(config.puzzle, seed)
+
+
+@lru_cache(maxsize=2)
+def _adjusted_geometry(p, seed):
     cuts, clearance = clearance_design(p, seed)
     carriers = list(matching_bases(p, seed, cuts=cuts))
     local = list(_local_footprints(p, cuts))

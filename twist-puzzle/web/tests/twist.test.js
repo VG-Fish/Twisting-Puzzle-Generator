@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { pose, sizes } from "../src/twist.js";
 
-const cases = JSON.parse(readFileSync(new URL("./poses.json", import.meta.url)));
+const cases = JSON.parse(readFileSync(new URL("./poses.json", import.meta.url), "utf8"));
 
 for (const { rows, cols, tile, angles } of cases) {
   test(`every tile of ${rows} x ${cols} is where core/twist.py puts it`, () => {

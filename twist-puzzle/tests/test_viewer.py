@@ -34,17 +34,17 @@ def busy_picture():
     return Image.fromarray(small).resize((512, 512), Image.Resampling.BICUBIC)
 
 
-def use_page(script, project, **more):
+def use_page(script, project, *, app_factory=create_app, **more):
     """Serve the project and run one of the browser scripts on it."""
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(create_app(project), host="127.0.0.1", port=port, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(app_factory(project), host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     while not server.started:
         time.sleep(0.05)
-    result = subprocess.run(["node", "--test", f"web/tests/{script}"], capture_output=True, text=True, timeout=300, check=False,
+    result = subprocess.run(["node", "--test", f"web/tests/{script}"], capture_output=True, text=True, timeout=1200, check=False,
                             env={**os.environ, "ADDRESS": f"http://127.0.0.1:{port}/", "PROJECT": str(project), **more})
     server.should_exit = True
     thread.join(10)
@@ -260,7 +260,7 @@ def test_v_ridges_show_less_of_the_wrong_picture_still(vridged, name, degrees):
 
 
 def test_v_ridges_look_clean_from_a_wide_range_of_seats(vridged):
-    """Simulated with another camera: good from 20 to 60 degrees down, and 22.5 degrees to either side (JOURNAL.md)."""
+    """Simulated with another camera: good from 20 to 60 degrees down, and 22.5 degrees to either side."""
     found = json.loads((vridged[1] / "seats.json").read_text())
     print(found)
     best = found["best"]

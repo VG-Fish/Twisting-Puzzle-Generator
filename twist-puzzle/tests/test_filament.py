@@ -1,4 +1,5 @@
 """Filament colours: few colours, patches wide enough to print, each face on its own, and the twist kept."""
+from dataclasses import replace
 from itertools import combinations
 
 import numpy as np
@@ -356,3 +357,30 @@ def test_the_best_common_filaments_for_v_ridges_suit_both_pictures():
     a, b = (Image.new("RGB", (200, 200), named[name]) for name in ("Black", "Yellow"))
     assert filament.best_common(a, p, 2, walls=b) == [("Black", "#000000"), ("Yellow", "#f4ee2a")]
     assert ("Black", "#000000") in filament.best_common(a, p, 2) and ("Yellow", "#f4ee2a") not in filament.best_common(a, p, 2)
+
+
+def test_specks_go_and_larger_patches_stay_where_they_are():
+    labels = np.zeros((100, 100), np.uint8)
+    labels[20:60, 20:60] = 1       # 20 x 20 mm
+    labels[80:84, 80:84] = 2       # 2 x 2 mm, on the background
+    labels[38:42, 38:42] = 2       # and on the large patch
+    out = filament.without_specks(labels, 3, .5)
+    assert not (out == 2).any()
+    assert (out[24:56, 24:56] == 1).all() and (out[70:, 70:] == 0).all()
+    assert (out != labels).mean() < .01
+    only = np.indices((8, 8)).sum(axis=0) % 2
+    assert (filament.without_specks(only, 2, .5) == only).all()  # nothing but specks: left alone
+
+
+def test_smoothing_leaves_fewer_pieces_to_print_in_the_same_colours():
+    p = replace(SMALL, tile=50., ridge_width=10., ridge_tip=.8)
+    rng = np.random.default_rng(5)
+    a, b = (Image.fromarray(np.where(rng.random((128, 192, 1)) < .05, 255, np.asarray(blocks(p))).astype(np.uint8)) for _ in range(2))
+    codes = ("#14285a", "#dcbe78", "#aa2828", "#f0f0eb")
+    rough, tidy = (filament.reduce_ridged(a, b, p, 4, codes, .4, .2, on_printer=True, smooth=on) for on in (False, True))
+
+    def pieces(done):
+        return int((np.diff(done.strips.astype(int), axis=-1) != 0).sum())
+
+    assert pieces(tidy) < pieces(rough) / 2
+    assert (tidy.palette == rough.palette).all()

@@ -1,11 +1,13 @@
 """Continuous clearance checks for the pinned carriers."""
 
+from collections.abc import Iterable
 from itertools import combinations
 from math import cos, hypot, pi, radians, sin, sqrt
 from typing import NamedTuple
 
 from manifold3d import Manifold
 
+from core.params import Puzzle
 from core.tiles import build_pin, hinges, place_tile
 from core.twist import sign
 
@@ -40,7 +42,7 @@ def _fixed_gap(a, b, axis):
     return max(a[axis] - b[axis + 3], b[axis] - a[axis + 3])
 
 
-def verify_hardware(p, carriers):
+def verify_hardware(p: Puzzle, carriers: Iterable[tuple[int, int, Manifold]]) -> dict[str, int | float]:
     """Certify positive nominal clearance from 0° to 90° for the bases and pins.
 
     ``carriers`` yields (row, column, local solid). A gripping pin and its own
@@ -93,7 +95,8 @@ def verify_hardware(p, carriers):
         def at(index):
             if index not in posed:
                 part = parts[index]
-                solid = place_tile(part.solid, *part.carrier, middle, p)
+                r, c = part.carrier
+                solid = place_tile(part.solid, r, c, middle, p)
                 posed[index] = solid, solid.bounding_box()
             return posed[index]
 

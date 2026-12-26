@@ -34,24 +34,38 @@ TOPICS = {
 OTHER = "Other reports"
 
 
-def topic_of(root, path):
-    return TOPICS.get(path.relative_to(root).parts[0], OTHER)
+def topic_of(root, path, assets=None):
+    try:
+        relative = path.relative_to(root)
+    except ValueError:
+        relative = path.relative_to(assets)
+    return TOPICS.get(relative.parts[0], OTHER)
 
 
-def research_file(root, path):
-    """Accept public research files inside this project, including after resolving symlinks."""
+def research_file(root, path, assets=None):
+    """Accept Markdown and attachments under the private reports or local assets roots."""
     try:
         resolved = path.resolve()
-        relative = resolved.relative_to(root)
-        if (resolved.suffix.lower() in FILES.keys() | {".md"}
-                and not any(part.startswith(".") for part in relative.parts) and resolved.is_file()):
-            return resolved
+        roots = (root,) if assets is None or assets == root else (root, assets)
+        for allowed_root in roots:
+            try:
+                relative = resolved.relative_to(allowed_root)
+            except ValueError:
+                continue
+            if (resolved.suffix.lower() in FILES.keys() | {".md"}
+                    and not any(part.startswith(".") for part in relative.parts) and resolved.is_file()):
+                return resolved
     except (OSError, ValueError, RuntimeError):
-        return None
+        pass
+    return None
 
 
-def report_url(root, path):
-    return "/experiments/" + quote(path.relative_to(root).as_posix())
+def report_url(root, path, assets=None):
+    try:
+        relative = path.relative_to(root)
+    except ValueError:
+        relative = path.relative_to(assets)
+    return "/experiments/" + quote(relative.as_posix())
 
 
 def title_of(text, path):
@@ -59,19 +73,23 @@ def title_of(text, path):
     return heading[1].strip() if heading else path.stem.replace("-", " ")
 
 
-def recent_reports(root):
+def recent_reports(root, assets=None):
+    paths = list(root.rglob("*.md"))
+    if assets is not None and assets != root:
+        paths.extend(assets.rglob("README.md"))
     reports = []
-    for path in root.rglob("*.md"):
-        if research_file(root, path) != path:
+    for path in paths:
+        if research_file(root, path, assets) != path.resolve():
             continue
         try:
-            reports.append((path.stat().st_mtime_ns, path, path.read_text(encoding="utf-8")))
+            resolved = path.resolve()
+            reports.append((resolved.stat().st_mtime_ns, resolved, resolved.read_text(encoding="utf-8")))
         except (OSError, UnicodeError):
             continue
     return sorted(reports, reverse=True)
 
 
-def link_target(root, report, value, image=False):
+def link_target(root, report, value, image=False, assets=None):
     try:
         url = urlsplit(value)
     except ValueError:
@@ -81,14 +99,21 @@ def link_target(root, report, value, image=False):
     anchor = f"#{url.fragment}" if url.fragment else ""
     if not url.path:
         return (anchor or None, False) if not image else (None, False)
-    path = research_file(root, report.parent / unquote(url.path))
+    try:
+        parent = report.relative_to(root).parent
+    except ValueError:
+        parent = report.relative_to(assets).parent
+    relative_target = parent / unquote(url.path)
+    path = research_file(root, root / relative_target, assets)
+    if path is None and assets is not None:
+        path = research_file(root, assets / relative_target, assets)
     is_image = path is not None and path.suffix.lower() in IMAGES
     if path is None or (image and not is_image):
         return None, False
-    return report_url(root, path) + anchor, is_image
+    return report_url(root, path, assets) + anchor, is_image
 
 
-def render_report(root, report, text):
+def render_report(root, report, text, assets=None):
     tokens, body, previews, headings = MARKDOWN.parse(text), [], {}, set()
     for idx, token in enumerate(tokens):
         if token.type == "heading_open":
@@ -106,7 +131,7 @@ def render_report(root, report, text):
                     continue
                 image = child.type == "image"
                 attr = "src" if image else "href"
-                url, local_image = link_target(root, report, child.attrGet(attr), image)
+                url, local_image = link_target(root, report, child.attrGet(attr), image, assets)
                 if url:
                     child.attrSet(attr, url)
                 else:
@@ -138,9 +163,10 @@ def next_link_label(tokens):
     return "".join(label).strip() or "Open comparison image"
 
 
-def experiment_routes(research):
+def experiment_routes(research, documents=None):
     router = APIRouter()
-    root = research.parent.resolve() / research.name
+    assets = research.resolve()
+    root = (documents or research).resolve()
 
     @router.get("/experiments.css")
     def stylesheet():
@@ -149,24 +175,28 @@ def experiment_routes(research):
     @router.get("/experiments", response_class=HTMLResponse)
     @router.get("/experiments/{name:path}", response_class=HTMLResponse)
     def experiments(name: str = ""):
-        selected = research_file(root, root / name) if name else None
+        selected = None
+        if name:
+            selected = research_file(root, root / name, assets)
+            if selected is None and assets != root:
+                selected = research_file(root, assets / name, assets)
         if name and selected is None:
             raise HTTPException(404, "There is no such experiment report or attachment.")
         if selected and selected.suffix.lower() in FILES:
             return FileResponse(selected, media_type=FILES[selected.suffix.lower()], headers=HEADERS)
 
-        reports = recent_reports(root)
+        reports = recent_reports(root, assets)
         if not name and reports:
             selected = reports[0][1]
         topics, title, content = {}, "Experiments", "<h1>Experiments</h1><p>No experiment reports yet.</p>"
         for _, path, text in reports:  # newest first, so the topic worked on last comes first
             heading = title_of(text, path)
             current = ' aria-current="page"' if path == selected else ""
-            topics.setdefault(topic_of(root, path), []).append(
-                f'<li><a href="{escape(report_url(root, path))}"{current}>{escape(heading)}</a></li>')
+            topics.setdefault(topic_of(root, path, assets), []).append(
+                f'<li><a href="{escape(report_url(root, path, assets))}"{current}>{escape(heading)}</a></li>')
             if current:
                 title = heading
-                content = render_report(root, path, text)
+                content = render_report(root, path, text, assets)
         if name and not any(path == selected for _, path, _ in reports):
             raise HTTPException(404, "There is no such experiment report.")
         entries = [f'<h3>{escape(topic)}</h3><ul>{"".join(items)}</ul>' for topic, items in topics.items()]

@@ -21,7 +21,7 @@ def cap(p, width, cut, split):
     count, pitch, high, under = shape(p)
     left = -count * pitch / 2
     if cut or not width:
-        # Slice the existing model horizontally, exactly as in fabrication.md.
+        # Slice the existing model horizontally, exactly as in the local fabrication report.
         solid = build_ridges(0, 0, p).translate([0, 0, -p.plate])
         if width:
             high -= p.ridge_height * width

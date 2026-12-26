@@ -1,5 +1,11 @@
 # Example pictures
 
+| Summer | Winter | Girl with a Pearl Earring | Study of a Young Woman |
+| --- | --- | --- | --- |
+| <img src="https://raw.githubusercontent.com/VG-Fish/Twisting-Puzzle-Generator/main/twist-puzzle/examples/summer.jpg" width="180" alt="Summer"> | <img src="https://raw.githubusercontent.com/VG-Fish/Twisting-Puzzle-Generator/main/twist-puzzle/examples/winter.jpg" width="180" alt="Winter"> | <img src="https://raw.githubusercontent.com/VG-Fish/Twisting-Puzzle-Generator/main/twist-puzzle/examples/girl-with-a-pearl-earring.jpg" width="180" alt="Girl with a Pearl Earring"> | <img src="https://raw.githubusercontent.com/VG-Fish/Twisting-Puzzle-Generator/main/twist-puzzle/examples/study-of-a-young-woman.jpg" width="180" alt="Study of a Young Woman"> |
+
+The release bundles *Summer* and *Winter* as its built-in example.
+
 Two pairs of public-domain paintings to try in the app. Each pair has a similar pose and a plain dark background.
 For **One large, one small**, try 8 rows, 8 columns and a tile size of 25 mm. A lid, saw-blade tiles or diagonal V-ridges
 can show both paintings whole. For saw-blades or V-ridges, try 4 rows, 4 columns and 50 mm tiles.

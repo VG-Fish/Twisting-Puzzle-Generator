@@ -65,7 +65,7 @@ def _open_as_mac(data):
             subprocess.run(["sips", "-s", "format", "png", str(source), "--out", str(made)], capture_output=True, timeout=60, check=True)
             return _open(made.read_bytes())
         except (OSError, SyntaxError, ValueError, subprocess.SubprocessError, Image.DecompressionBombError):
-            raise ValueError("That file isn't a picture this Mac can read. Try a PNG or JPEG.") from None
+            raise ValueError("That file isn't a picture this app can read. Try a PNG or JPEG.") from None
 
 
 def add(project, data):

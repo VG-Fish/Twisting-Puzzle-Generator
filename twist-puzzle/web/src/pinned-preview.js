@@ -23,6 +23,8 @@ export function pinnedPreview($, request) {
       const [{ Viewer }, bytes] = await Promise.all([import("./viewer.js"), request()]);
       const preview = new Viewer($("pinned-board"));
       await preview.show(bytes);
+      preview.room.back.set("#f1f3f2"); // the page's --surface, in place of the editor's green mat
+      preview.room.lines.set("#78837f");
       viewer = preview;
       twist(45);
       viewer.fromBehind();

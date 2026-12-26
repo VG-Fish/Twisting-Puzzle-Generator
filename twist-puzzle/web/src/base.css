@@ -1,0 +1,135 @@
+/* The look shared by Create, Play and Print: white paper, ink, and one plum taken from the fruit in Summer.
+   Plum marks only what turns or is chosen. Space separates things, so there are no cards or shadows. */
+:root {
+  color-scheme: light;
+  --ground: #ffffff;
+  --surface: #f1f3f2;
+  --line: #d5dad8;
+  --ink: #15191a;
+  --muted: #59625f;
+  --plum: #74265c;
+  --wrong: #a8321f;
+  --radius: 6px;
+  --gutter: clamp(16px, 4vw, 40px);
+  --page: 1120px;
+  font: 400 1rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--ground);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+*, ::before, ::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100dvh; }
+h1, h2, h3, p, figure { margin: 0; }
+h1 { font-size: clamp(2rem, 1.4rem + 2.6vw, 3.25rem); font-weight: 650; line-height: 1.05; letter-spacing: -.035em; text-wrap: balance; }
+h2 { font-size: 1.25rem; font-weight: 650; line-height: 1.25; letter-spacing: -.015em; }
+h3 { font-size: 1rem; font-weight: 650; }
+p { max-width: 60ch; text-wrap: pretty; }
+a { color: inherit; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+a:hover { text-decoration-color: currentColor; }
+img, canvas { display: block; max-width: 100%; }
+button, a, label, input { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid var(--plum); outline-offset: 3px; }
+
+/* A press that lasts too long must not select a button's words: Safari then ignores the press. */
+button, .button, summary, nav a { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* 44px is a comfortable finger target. 16px text stops iPhones zooming in when a field is tapped. */
+button, .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: .5rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--ink);
+  background: var(--ground);
+  font: inherit;
+  font-weight: 550;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:disabled { color: var(--muted); background: var(--surface); border-color: transparent; cursor: default; }
+.primary:not(:disabled) { color: var(--ground); background: var(--ink); border-color: var(--ink); }
+@media (hover: hover) {
+  button:enabled:hover, .button:hover { border-color: var(--ink); }
+  .primary:not(:disabled):hover { background: #363d3e; border-color: #363d3e; }
+}
+input, select { font: inherit; font-size: 1rem; color: inherit; }
+/* Drawn here so that every browser shows the same one, with a handle big enough for a finger. */
+input[type="range"] { --handle: 24px; appearance: none; min-width: 0; height: 44px; margin: 0; background: none; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: #8d9895; }
+input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: #8d9895; }
+input[type="range"]::-webkit-slider-thumb { appearance: none; width: var(--handle); height: var(--handle); margin-top: -10px; border: 0; border-radius: 50%; background: var(--plum); }
+input[type="range"]::-moz-range-thumb { width: var(--handle); height: var(--handle); border: 0; border-radius: 50%; background: var(--plum); }
+input[type="range"]:disabled { opacity: .35; cursor: default; }
+input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var(--plum); }
+
+main { width: min(100%, var(--page)); margin-inline: auto; padding: clamp(20px, 5vw, 56px) var(--gutter) max(48px, env(safe-area-inset-bottom)); }
+
+/* The header is the same three links on every page. */
+.mast { display: flex; align-items: center; gap: 4px 20px; width: min(100%, var(--page)); min-height: 60px; margin-inline: auto; padding-inline: var(--gutter); }
+.brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin-right: auto; font-weight: 650; letter-spacing: -.015em; text-decoration: none; white-space: nowrap; }
+.mark { display: grid; grid-template-columns: repeat(2, 8px); gap: 3px; }
+.mark i { aspect-ratio: 1; background: var(--ink); }
+.mark i:nth-child(2) { background: var(--plum); transform: rotate(30deg); }
+.mast nav { display: flex; }
+.mast nav a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 12px; color: var(--muted); text-decoration: none; }
+.mast nav a:last-child { margin-right: -12px; }
+.mast nav a:hover { color: var(--ink); }
+.mast nav a[aria-current] { color: var(--ink); font-weight: 650; }
+@media (max-width: 420px) {
+  .mast { gap: 4px; }
+  .mast nav a { padding-inline: 9px; }
+  .mast nav a:last-child { margin-right: -9px; }
+}
+@media (max-width: 360px) {
+  .brand { min-width: 44px; font-size: 0; } /* only the mark fits in every font; the name is still read out */
+}
+/* On a phone a dialog is a whole screen with Close under the thumb. Its canvas never scrolls, so it can't trap a swipe. */
+html:has(dialog[open]) { overflow: hidden; }
+dialog {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 16px var(--gutter) max(16px, env(safe-area-inset-bottom));
+  border: 0;
+  color: inherit;
+  background: var(--ground);
+}
+dialog[open] { display: grid; grid-template: "title" auto "show" minmax(0, 1fr) "controls" auto "close" auto / minmax(0, 1fr); gap: 14px; }
+dialog::backdrop { background: rgb(21 25 26 / .5); }
+dialog h2 { grid-area: title; }
+dialog form { grid-area: close; }
+dialog form button { width: 100%; }
+dialog > img { grid-area: show; width: 100%; height: 100%; object-fit: contain; }
+.model-stage { grid-area: show; position: relative; min-height: 0; margin-inline: calc(-1 * var(--gutter)); background: var(--surface); }
+.model-stage canvas { width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.model-stage canvas:active { cursor: grabbing; }
+.model-controls { --contact: var(--wrong); grid-area: controls; display: grid; gap: 10px; max-height: 50dvh; overflow: auto; overscroll-behavior: contain; }
+.motion { display: grid; grid-template-columns: auto minmax(0, 1fr) 5ch; align-items: center; column-gap: 12px; }
+.motion input { width: 100%; }
+.motion output { font-variant-numeric: tabular-nums; text-align: right; }
+.model-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.model-actions button { flex: 1 0 auto; padding-inline: 12px; }
+.model-actions button[aria-pressed="true"] { color: var(--plum); border-color: var(--plum); }
+.loading { position: absolute; inset: 0; display: grid; place-content: center; padding: 20px; text-align: center; }
+@media (min-width: 600px) {
+  dialog { width: min(92vw, 800px); height: min(92dvh, 760px); margin: auto; padding: 20px 24px 24px; border-radius: var(--radius); }
+  dialog[open] { grid-template: "title close" auto "show show" minmax(0, 1fr) "controls controls" auto / minmax(0, 1fr) auto; align-items: center; }
+  dialog > img, .model-stage { align-self: stretch; }
+  .model-stage { margin-inline: 0; }
+}
+@media (min-width: 600px) and (max-height: 500px) {
+  dialog { width: 100%; height: 100dvh; padding-block: 8px; border-radius: 0; }
+  .model-dialog[open] { grid-template: "show title close" auto "show controls controls" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .model-controls { align-self: start; max-height: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { transition-duration: .01ms !important; animation-duration: .01ms !important; scroll-behavior: auto !important; }
+}

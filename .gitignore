@@ -2,3 +2,6 @@
 print-files/
 .ruff_cache/
 .claude/
+.DS_Store
+__pycache__/
+private-markdown/

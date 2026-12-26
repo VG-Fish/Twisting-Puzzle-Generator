@@ -2,3 +2,7 @@
 extra-paths = ["twist-puzzle"]
 python = "twist-puzzle/.venv"
 python-version = "3.12"
+
+[src]
+# The Gradio launcher runs with the dependencies provided by its own Space.
+exclude = ["release/zerogpu/**"]

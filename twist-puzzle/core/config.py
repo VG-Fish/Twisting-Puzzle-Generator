@@ -6,7 +6,7 @@ import re
 from dataclasses import asdict, dataclass, field, fields
 from operator import attrgetter
 from pathlib import Path
-from typing import cast
+from typing import TypeVar, cast
 
 from core import filament
 from core.params import Puzzle
@@ -221,7 +221,7 @@ SHARP = 1536  # pixels along the puzzle when no image model is used; as much as 
 OWN_ONLY = ("evenness", "contrast", "strength_own", "own", "smaller", "inset_size", "centred", "yellow", "lid", "apart", "touch_up")  # count only with own pictures
 
 
-def changed(then, now):
+def changed(then: Config, now: Config) -> list[str]:
     """The settings that make a picture outdated: the grid, and everything about the picture."""
     names = ["puzzle.rows", "puzzle.cols"] + [f"picture.{f.name}" for f in fields(Picture)]
     if not any((c.picture.image_a, c.picture.image_b) != ("", "") for c in (then, now)):
@@ -229,7 +229,7 @@ def changed(then, now):
     return [name for name in names if attrgetter(name)(then) != attrgetter(name)(now)]
 
 
-def save(config, path):
+def save(config: Config, path: Path | str) -> None:
     """Write beside the file, then swap it in, so a failed save can't damage the old one."""
     data = (json.dumps(asdict(config), indent=2, ensure_ascii=False) + "\n").encode()
     path = Path(path)
@@ -238,7 +238,7 @@ def save(config, path):
     os.replace(part, path)
 
 
-def load(path):
+def load(path: Path | str) -> Config:
     """Settings left out of the file keep their defaults."""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -247,7 +247,7 @@ def load(path):
     return read(data)
 
 
-def read(data):
+def read(data: object) -> Config:
     """Settings from plain data, such as a JSON file or a web request."""
     if not isinstance(data, dict):
         raise ValueError(f"The settings need to be in groups: {', '.join(GROUPS)}.")
@@ -256,10 +256,15 @@ def read(data):
             raise ValueError(f"There is no group of settings called {name!r}. Use: {', '.join(GROUPS)}.")
         if not isinstance(values, dict):
             raise ValueError(f"{name} needs to be a group of settings, not {values!r}.")
-    return Config(**{name: _fill(kind, data.get(name, {})) for name, kind in GROUPS.items()})
+    groups = cast(dict[str, dict[str, object]], data)
+    return Config(puzzle=_fill(Puzzle, groups.get("puzzle", {})), picture=_fill(Picture, groups.get("picture", {})),
+                  making=_fill(Making, groups.get("making", {})), filament=_fill(Filament, groups.get("filament", {})))
 
 
-def _fill(kind, values):
+Settings = TypeVar("Settings", Puzzle, Picture, Making, Filament)
+
+
+def _fill(kind: type[Settings], values: dict[str, object]) -> Settings:
     # Dataclasses also support string annotations, but these settings declare their types directly.
     kinds = {f.name: cast(type[float] | type[int] | type[str], f.type) for f in fields(kind)}
     accepted: dict[type, tuple[type | tuple[type, ...], str]] = {
@@ -276,12 +281,12 @@ def _fill(kind, values):
         if not isinstance(value, allowed) or isinstance(value, bool):
             raise ValueError(f"{name} needs {wanted}, not {value!r}.")
         try:
-            converted = field_type(value)
+            converted = field_type(cast(str | int | float, value))
         except OverflowError:
             raise ValueError(f"{name} is too big.") from None
         if isinstance(converted, float) and not math.isfinite(converted):
             raise ValueError(f"{name} needs an ordinary number, not {value!r}.")
-        if field_type is str and any("\ud800" <= letter <= "\udfff" for letter in value):
+        if isinstance(value, str) and any("\ud800" <= letter <= "\udfff" for letter in value):
             raise ValueError(f"{name} has a character that can't be saved.")
         out[name] = converted
     return kind(**out)

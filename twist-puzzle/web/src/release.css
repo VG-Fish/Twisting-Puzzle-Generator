@@ -1,0 +1,131 @@
+/* Create and Print. The phone layout comes first, and the puzzle moves beside the words when there is room. */
+.small { color: var(--muted); font-size: .875rem; }
+.step, #print h1 { font-size: clamp(1.5rem, 1.3rem + 1vw, 2rem); letter-spacing: -.025em; }
+.step { scroll-margin-top: 16px; }
+.step:focus { outline: none; } /* it only holds the place of the button that was pressed */
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.split > button { flex: none; }
+.split { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.quiet { padding-inline: 0; border: 0; color: var(--ink); background: none; font-weight: 400; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+.quiet:enabled:hover, .button.quiet:hover { text-decoration-color: currentColor; }
+.actions .quiet { padding-inline: 4px; }
+
+/* Messages stay in sight while the page scrolls. On Create, progress lies over the bottom edge, so nothing moves under a finger. */
+.notice { position: sticky; z-index: 1; max-width: none; padding-block: 10px; background: var(--ground); }
+.notice:empty, #model-status:empty, #printer-count:empty, #owned:empty { display: none; }
+.notice.unseen { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.notice.wrong { color: var(--wrong); font-weight: 550; }
+#status { top: 0; }
+#print-status { bottom: 0; }
+#status:not(.wrong, .unseen) { position: fixed; inset: auto 0 0; border-top: 1px solid var(--line); text-align: center; }
+#status:not(.wrong, .unseen), #print-status { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+
+.file-input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+.button:has(+ .file-input:focus-visible) { outline: 2px solid var(--plum); outline-offset: 3px; }
+.button:has(+ .file-input:disabled) { color: var(--muted); cursor: default; }
+
+/* Create */
+.beside { display: grid; gap: 12px clamp(24px, 5vw, 72px); }
+.intro { display: grid; align-content: start; justify-items: start; gap: 12px; }
+#start .actions { margin-top: 4px; }
+#files { margin-top: -8px; }
+#preview:not([hidden]) + #start { margin-top: 40px; }
+
+/* One slider with a name at each end. */
+.twist { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.twist input { grid-column: 1 / -1; width: 100%; touch-action: pan-y; }
+.twist > :nth-child(2) { justify-self: start; }
+.twist > :last-child { justify-self: end; }
+.twist label { display: inline-flex; align-items: baseline; gap: .3em; font-weight: 550; }
+.twist output { min-width: 2.2em; font-variant-numeric: tabular-nums; }
+
+.preview-stage { position: relative; width: min(100%, (100dvh - 110px) * 1.2); margin-inline: auto; aspect-ratio: 6 / 5; overflow: hidden; }
+#hero .preview-stage { width: min(100%, (100dvh - 150px) * 1.2); margin-block: -5% -2%; } /* so that the slider is in view as well */
+#hero .twist > :not(input) { margin-top: -12px; } /* and the names below it */
+.preview-stage img { position: absolute; inset: 8%; width: 84%; height: 84%; object-fit: contain; }
+.model-room { position: absolute; inset: -52px 0; } /* the viewer keeps this much clear above and below for other pages' controls */
+.model-room canvas { width: 100%; height: 100%; cursor: grab; }
+.model-room canvas:active { cursor: grabbing; }
+.preview-controls { display: grid; gap: 12px; align-content: start; }
+.preview-controls > button { justify-self: start; }
+
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px clamp(12px, 3vw, 32px); }
+#crop-editor { display: grid; gap: 20px; }
+#crop-pair { max-width: max(560px, (100dvh - 430px) * 2); }
+.crop-pic { display: grid; gap: 8px; align-content: start; }
+.crop-pic canvas { width: 100%; aspect-ratio: 1; background: var(--surface); touch-action: pan-y pinch-zoom; }
+.crop-pic canvas.loaded { cursor: grab; }
+.crop-pic canvas.loaded:active { cursor: grabbing; }
+.crop-pic .button { padding-inline: 4px; }
+.crop-pic .slide { display: grid; line-height: 1.25; }
+.crop-pic .slide input { width: 100%; height: 36px; touch-action: pan-y; }
+
+/* Print */
+#print { max-width: 720px; }
+#print-form, #printer-fields { display: grid; gap: 40px; }
+#print-form { margin-top: 32px; }
+#print-form section { display: grid; gap: 12px; min-width: 0; }
+#print-form section > button:not(.row) { justify-self: start; }
+.field { display: grid; gap: 4px; max-width: 420px; }
+.field input, .field select { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid #7d8784; border-radius: var(--radius); background: var(--ground); }
+.field input::placeholder { color: var(--muted); opacity: 1; }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 12px; padding-block: 8px 12px; }
+.check { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.check input { flex: none; }
+.add { display: flex; align-items: end; gap: 8px; max-width: 420px; }
+.add .field { flex: 1; min-width: 0; }
+.add button { flex: none; }
+#capacity { max-width: 120px; }
+summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
+details[open] { padding-bottom: 8px; }
+details > .add + .field { margin-top: 12px; }
+
+/* Lists are plain rows with a line between them. */
+#printer-options, #downloads { gap: 0; }
+#printer-options button, .row { display: grid; justify-items: start; align-content: center; grid-template-columns: 1fr; width: 100%; padding: 10px 0; border-width: 1px 0 0; border-color: var(--line); border-radius: 0; font-weight: 400; text-align: left; }
+#printer-options button[aria-current] { color: var(--plum); font-weight: 650; }
+#downloads h2 { margin-bottom: 12px; }
+.row { padding-block: 12px; }
+.row b { font-weight: 550; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+.row span { color: var(--muted); }
+.row:disabled { background: none; }
+.offer { display: flex; align-items: center; gap: 16px; border-top: 1px solid var(--line); }
+#plate:focus-visible { outline-offset: -2px; } /* the box around it would cut off a wider one */
+.offer .row { flex: 1; min-width: 0; border: 0; }
+@media (hover: hover) {
+  #printer-options button:hover, .row:enabled:hover, a.row:hover { border-color: var(--line); background: var(--surface); }
+}
+#owned, #selected { margin: 0; padding: 0; list-style: none; }
+#owned li { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); }
+#owned li button { padding-inline: 8px; }
+#owned li button:last-child { padding-right: 0; }
+#owned li button[aria-pressed="true"] { color: var(--plum); font-weight: 650; }
+#owned .name { margin-right: auto; }
+#selected { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+#selected li { display: flex; align-items: center; gap: 8px; }
+.swatch { flex: none; width: 20px; height: 20px; border: 1px solid #7d8784; border-radius: 3px; }
+#comparison { margin-top: 12px; scroll-margin-top: 16px; }
+#comparison-views { display: grid; gap: 20px; }
+#comparison-views .pair { gap: 8px; }
+#comparison-views img { width: 100%; aspect-ratio: 1; background: var(--surface); }
+#comparison-views figcaption { font-size: .875rem; }
+#comparison-views > figure > figcaption { margin-bottom: 4px; font-size: 1rem; font-weight: 550; }
+#quit { margin-top: 48px; }
+
+@media (min-width: 560px) {
+  .crop-pic .slide { grid-template-columns: 6em 1fr; align-items: center; }
+  .crop-pic .slide input { height: 44px; }
+  #comparison-views { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 720px) {
+  .beside { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); align-items: center; }
+  .intro { gap: 20px; }
+  #files { margin-top: -12px; }
+  #preview { grid-template-rows: 2fr 3fr; }
+  #preview .step { align-self: end; }
+  .preview-controls, #privacy { align-self: start; }
+  #start .intro { align-self: end; }
+  #hero { grid-column: 2; grid-row: 1 / span 2; }
+  .preview-stage { grid-column: 2; grid-row: 1 / span 2; }
+}
+@media (min-width: 720px) and (max-height: 480px) { #hero { align-self: start; } } /* a phone on its side */

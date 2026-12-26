@@ -6,10 +6,11 @@ import { join } from "node:path";
 
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-export async function openChrome(address, width = 1280, height = 860) {
+export async function openChrome(address, width = 1280, height = 860, options = {}) {
   const profile = mkdtempSync(join(tmpdir(), "twist-chrome-"));
-  const chrome = spawn(CHROME, ["--headless=new", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run",
-    "--no-default-browser-check", "--disable-background-networking", "--hide-scrollbars", `--window-size=${width},${height}`, "about:blank"],
+  const graphics = process.platform === "linux" ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [];
+  const chrome = spawn(CHROME, ["--headless=new", ...graphics, `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run",
+    "--no-default-browser-check", "--disable-background-networking", ...(options.flags ?? []), "--hide-scrollbars", `--window-size=${width},${height}`, "about:blank"],
     { stdio: ["ignore", "ignore", "pipe"] });
   const port = await new Promise((done, fail) => {
     let text = "";
@@ -59,7 +60,7 @@ export async function openChrome(address, width = 1280, height = 860) {
         if (await page.run(`Boolean(${code})`)) return;
         await pause(50);
       }
-      throw new Error(`Gave up waiting for: ${what}. Notice: ${await page.run("document.getElementById('notice').textContent")}`);
+      throw new Error(`Gave up waiting for: ${what}. Notice: ${await page.run("(document.getElementById('notice') ?? document.getElementById('status'))?.textContent")}`);
     },
     // Type into a box the way a person would, so the page hears about it.
     type: (id, value) => page.run(`(() => { const box = document.getElementById(${JSON.stringify(id)});
@@ -69,6 +70,13 @@ export async function openChrome(address, width = 1280, height = 860) {
     async file(id, path) {
       const { result } = await send("Runtime.evaluate", { expression: `document.getElementById(${JSON.stringify(id)})` });
       await send("DOM.setFileInputFiles", { files: [path], objectId: result.objectId });
+    },
+    async key(key) {
+      const code = key === "Enter" ? "Enter" : "Key" + key.toUpperCase();
+      const windowsVirtualKeyCode = key === "Enter" ? 13 : key.toUpperCase().charCodeAt(0);
+      const text = key === "Enter" ? "\r" : key;
+      await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode, text, unmodifiedText: text });
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode });
     },
     click: (pick) => page.run(`document.querySelector(${JSON.stringify(pick)}).click()`),
     async picture(file) {
@@ -93,12 +101,17 @@ export async function openChrome(address, width = 1280, height = 860) {
       rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     },
   };
-  await send("Runtime.enable");
-  await send("Page.enable");
-  await send("Network.enable");
-  await page.size(width, height);
-  await send("Page.navigate", { url: address });
-  await page.until("window.viewer?.puzzle && document.getElementById('notice').textContent === ''", "the first model");
+  try {
+    await send("Runtime.enable");
+    await send("Page.enable");
+    await send("Network.enable");
+    await page.size(width, height);
+    await send("Page.navigate", { url: address });
+    await page.until(options.ready ?? "window.viewer?.puzzle && document.getElementById('notice').textContent === ''", "the page to load");
+  } catch (error) {
+    await page.close(); // or this Chrome would keep running, and the test with it
+    throw error;
+  }
   return page;
 }
 
