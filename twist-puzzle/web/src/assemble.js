@@ -158,6 +158,15 @@ function connectDragging() {
     if (!source || !tileAt(source) || !event.isPrimary || event.button !== 0) return;
     drag = { game, source, pointer: event.pointerId, x: event.clientX, y: event.clientY };
   });
+  // Holding a piece picks it up. Android would open its menu for pictures instead, and end the drag.
+  workspace.addEventListener("contextmenu", (event) => {
+    if (!drag) return;
+    event.preventDefault();
+    if (drag.image || solved) return;
+    selected = drag.source;
+    skipClick = true;
+    update();
+  });
   document.addEventListener("pointermove", (event) => {
     if (drag?.pointer !== event.pointerId) return;
     if (drag.game !== game) return;

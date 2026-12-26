@@ -61,6 +61,7 @@ The owner couldn't open the Space on a phone and plans to post it on Reddit.
 - **Crowd.** Opening the page used up one of 128 workspaces for a day. There is now room for 1,000, and empty ones make way first.
 - **Tests.** `web/tests/phone.browser.js` goes through the whole app by touch at four screen sizes with cookies blocked. `web/tests/session.browser.js` does it inside a frame on another site. GitHub's checks had failed because Chrome couldn't start there; they also took half an hour and now run as six jobs.
 - **Safari.** The app ran through in WebKit, Safari's engine, on this Mac at 390 x 664 without errors. Its sliders were gray with a small handle, so the sliders are now drawn by the page and look the same everywhere.
+- **Holding a piece.** Phones treat a finger held on a picture as a request for a menu, which would end the drag. Holding a piece now picks it up. Only simulated so far.
 - **GitHub.** With other fonts, the header was 27 px too wide at 320 px, so the narrowest phones show only the mark.
 - **Still open:** a real iPhone and Android phone, and everything listed below.
 

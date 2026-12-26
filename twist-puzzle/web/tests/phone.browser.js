@@ -26,8 +26,13 @@ async function openPhone(width, height, ready = READY, path = "/") {
       await touch("touchEnd");
       await pause(100);
     },
-    async swipe([x, y], [toX, toY]) {
+    async swipe([x, y], [toX, toY], hold = 0) {
       await touch("touchStart", x, y);
+      if (hold) { // Chrome on a Mac never sends what a phone does when a picture is held
+        await pause(hold);
+        const opens = await page.run(`document.elementFromPoint(${x}, ${y}).dispatchEvent(new PointerEvent("contextmenu", { bubbles: true, cancelable: true }))`);
+        assert.equal(opens, false, "holding a piece opens no menu");
+      }
       for (let n = 1; n <= 12; n += 1) {
         await touch("touchMove", x + (toX - x) * n / 12, y + (toY - y) * n / 12);
         await pause(16);
@@ -101,10 +106,18 @@ for (const [width, height] of [[320, 568], [390, 664], [844, 390], [768, 1024]])
       assert.ok(await page.run("document.querySelectorAll('.board-slot')[6].classList.contains('occupied')"), "the piece lands where it was seen");
       assert.equal(await page.run("scrollY"), top, "dragging a piece doesn't scroll the page");
       await page.tap(".tray-slot", 8);
+      await page.until("document.querySelectorAll('.tray-slot')[8].ariaPressed === 'true'", "the tapped piece to be selected");
       await page.tap("#rotate");
-      assert.match(await page.text("status"), /turned/);
+      await page.until("/turned/.test(document.getElementById('status').textContent)", "the piece to turn");
       await page.tap(".board-slot", 2);
-      assert.equal(await page.text("progress"), "2 / 16 placed");
+      await page.until("document.getElementById('progress').textContent === '2 / 16 placed'", "the second piece");
+
+      // Android opens a menu when a picture is held, which would end the drag.
+      const held = await page.middle(".tray-slot", 10), free = await page.middle(".board-slot", 9);
+      await page.swipe(held, held, 900);
+      await page.until("document.querySelectorAll('.tray-slot')[10].ariaPressed === 'true'", "the held piece to be selected");
+      await page.swipe(held, [free[0], free[1] + LIFT], 900);
+      await page.until("document.getElementById('progress').textContent === '3 / 16 placed'", "the piece dragged after holding it");
 
       await page.tap("#reference");
       await page.until("document.getElementById('guide-image').naturalWidth", "the guide picture");
