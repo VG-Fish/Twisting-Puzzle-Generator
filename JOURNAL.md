@@ -12,7 +12,7 @@ printing and assembly are still untested.
 | --- | --- |
 | Hinges and hinge test file | Built, not printed |
 | 3D viewer, picture generator, batches, paper proof | Built |
-| Release app: Create, Play and Print | Built. Runs from source, as an unsigned Mac app, and as a private Hugging Face Space. Printing is a beta and nothing has been printed. |
+| Release app: Create, Play and Print | Built. Runs from source, as an unsigned Mac app, and as a public Hugging Face Space. Printing is a beta and nothing has been printed. |
 | Playable jigsaw | Built. Shuffle, drag or select and place, rotate, check placements, auto solve, and turn the loose board to picture B. |
 | Adjusted hinged jigsaw | Built. Matching ridge caps and bases twist together. The chosen 4 × 4 model clears the continuous 0–90° sweep, including the pins and allowing for their intended press fits. |
 | Cura plates for the adjusted jigsaw | Four single-filament tile plates and one pin plate. Cura 5.13 read and sliced all five. Physical fit is untested. |
@@ -54,8 +54,8 @@ rotation before printing the full set. The two-colour picture print on the adjus
 
 The owner couldn't open the Space on a phone and plans to post it on Reddit.
 
-- **Why it didn't open.** The Space is private, so a browser that isn't signed in gets a 404. A second problem was waiting behind it: the app kept each visitor's workspace in a cookie, and browsers can drop cookies inside the frame on huggingface.co. Every request after the first then failed. The page now notices and carries the same token itself.
-- **New look.** Create, Play and Print share one plain style (`web/src/base.css`): white, ink, and one plum for what turns or is chosen. Create opens with sixteen squares that turn Summer into Winter. On a phone the board and all the pieces fit on one screen, and a dragged piece floats above the finger.
+- **Why it didn't open.** The Space was private, so a browser that isn't signed in gets a 404. A second problem was waiting behind it: the app kept each visitor's workspace in a cookie, and browsers can drop cookies inside the frame on huggingface.co. Every request after the first then failed. The page now notices and carries the same token itself.
+- **New look.** Create, Play and Print share one plain style (`web/src/base.css`): white, ink, and one plum for what turns or is chosen. Create opens with the example puzzle in 3D, from the seat where both pictures are clearest, and turns it once from Summer to Winter. On a phone the board and all the pieces fit on one screen, and a dragged piece floats above the finger.
 - **Phone photos.** The Space couldn't read HEIC and refused files over 12 MB. The page now shrinks photos before sending them. A browser that can't open HEIC itself, such as Chrome, still can't use one on the Space.
 - **Speed.** The shape of a puzzle doesn't depend on its pictures, so each 3D model is built once and the pictures are put in afterwards as JPEGs (`export/release_models.py`). With 40 visitors at once on this Mac, the slowest model went from about 15 s, with some refused, to 0.15 s. A picture went from 2.2 MB to 0.5 MB. On the Space itself, 15 visitors at once then waited 5 to 8 s for Create, so the example's pictures are now remembered (134 ms became 32 ms here) and up to four puzzles are made at a time. Print files have their own queue. A visitor's pictures leave memory when their workspace is deleted.
 - **Crowd.** Opening the page used up one of 128 workspaces for a day. There is now room for 1,000, and empty ones make way first.
@@ -66,6 +66,7 @@ The owner couldn't open the Space on a phone and plans to post it on Reddit.
 - **Look at a model before or after downloading it.** Each download on Print has a **Preview**, and **View a downloaded model** opens a ZIP, 3MF or GLB again without sending it anywhere. Plates lie on the chosen printer's bed with a line every 10 mm. One plate in four colors held 115 MB of text, more than a phone could load at once, so `web/src/model-file.js` reads it in pieces (1.7 s on this Mac).
 - **On simulated phones.** GitHub now runs the whole app in Chrome on an Android emulator and in Safari in the iPhone simulator, with touches that come from the phone's own system (`web/tests/device.phone.js`). It found two faults, both fixed: a slow press on an iPhone selected a button's words and ignored the press, and the page jumped while a photo was being read.
 - **Types.** The page's JavaScript is now checked for type errors (`npm run types`, part of `check.py`). There were 131 messages and there are none now.
+- **Public.** The owner made the Space public that night. The touch tests then passed on it without signing in.
 - **Still open:** a physical iPhone and Android phone, and everything listed below.
 
 ## 25 December, later: the release app (Built, Space private)

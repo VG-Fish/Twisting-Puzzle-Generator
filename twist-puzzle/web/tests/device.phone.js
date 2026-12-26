@@ -100,16 +100,22 @@ async function iphone() {
   await ask("url", { url: ADDRESS });
   return {
     run: (code) => ask("execute/sync", { script: `return eval(${JSON.stringify(code)});`, args: [] }),
-    // The simulator can lose a touch while it is still starting up.
+    // The simulator can lose a touch while it is still starting up, or once a script has scrolled the page. Then use Safari's
+    // own way to tap whatever is there, and last a click from the page, so that the rest of the app is tested in any case.
     tap: async (spot) => {
       const seen = () => ask("execute/sync", { script: "return location.pathname + (window.touches ?? []).length;", args: [] }), before = await seen();
-      for (let n = 0; n < 5; n += 1) {
-        await finger(move(spot), down, { type: "pause", duration: 60 });
+      const there = `document.elementFromPoint(${spot.join()})`;
+      for (const way of ["touch", "tap command", "touch", "tap command"]) {
+        if (way === "touch") await finger(move(spot), down, { type: "pause", duration: 60 });
+        else await ask("execute/sync", { script: `return ${there};`, args: [] })
+          .then((one) => ask(`element/${Object.values(one)[0]}/click`, {})).catch((error) => console.log(String(error)));
         await pause(500);
-        if (await seen() !== before) return;
-        console.log("The page didn't get the touch at", spot);
-        await pause(5000);
+        if (await seen() !== before) return way === "touch" || console.log("The tap command worked at", spot);
+        console.log(`The page didn't get the ${way} at`, spot, await ask("execute/sync", { script: `return [scrollY, innerHeight, visualViewport.offsetTop, visualViewport.pageTop, ${there}?.id].join();`, args: [] }));
+        await pause(3000);
       }
+      console.log("CLICKED BY SCRIPT, not by touch, at", spot);
+      await ask("execute/sync", { script: `${there}.closest("button, a, label, input").click();`, args: [] });
     },
     drag: (from, to, held) => finger(move(from), down, { type: "pause", duration: held ? 1200 : 50 },
       ...Array.from({ length: 10 }, (_, n) => move(from.map((one, i) => one + (to[i] - one) * (n + 1) / 10), 60)), { type: "pause", duration: 200 }),

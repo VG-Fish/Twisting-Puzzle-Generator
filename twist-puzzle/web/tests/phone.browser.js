@@ -69,17 +69,19 @@ async function assertFits(page, where) {
 
 const inView = (page, pick) => page.run(`(() => { const r = document.querySelector(${JSON.stringify(pick)}).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`);
 
-test("the front page opens on squares part of the way round, shows Winter once and comes back", async () => {
+test("the front page opens on Summer in 3D, turns once to Winter, and turns by touch", async () => {
   const page = await openPhone(390, 664);
   try {
     await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.turns = []; const look = () => {
       if (document.getElementById("hero")?.checkVisibility()) window.turns.push(Number(document.getElementById("hero-angle").value));
       requestAnimationFrame(look); }; look();` });
     await page.send("Page.reload");
-    await page.until("window.turns?.includes(90)", "Winter", 30);
-    await page.until("window.turns.at(-1) === 22", "the way back");
-    await pause(500);
-    assert.deepEqual(await page.run("[window.turns[0], window.turns.at(-1)]"), [22, 22]);
+    await page.until("window.turns?.at(-1) === 90", "Winter", 30);
+    assert.equal(await page.run("window.turns[0]"), 0);
+    await assertFits(page, "front page with the puzzle");
+    const [x, y] = await page.middle("#hero-puzzle");
+    await page.swipe([x + 60, y], [x - 60, y]);
+    assert.ok(await page.run("window.turns.at(-1)") < 70, "a sideways swipe turns the squares back");
     assert.deepEqual(page.errors, []);
   } finally { await page.close(); }
 });
@@ -175,7 +177,7 @@ test("a huge sideways phone photo becomes a puzzle", async () => {
 });
 
 test("Play without a puzzle explains itself and leaves a way on", async () => {
-  const page = await openPhone(390, 664, "!document.getElementById('create-first').hidden", "/play/");
+  const page = await openPhone(390, 664, "document.getElementById('create-first')?.hidden === false", "/play/");
   try {
     assert.match(await page.text("loading"), /no puzzle here yet/);
     await assertFits(page, "no puzzle");

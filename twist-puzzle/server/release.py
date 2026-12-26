@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import base64
+import gzip
 import logging
 import os
 import re
@@ -89,6 +90,12 @@ def shown(picture: Path) -> bytes:
     return jpeg(picture.read_bytes())
 
 
+@lru_cache(maxsize=1)
+def example_model() -> bytes:
+    """The example puzzle for the front page. Everybody gets the same one, so it is compressed once."""
+    return gzip.compress(model("preview", USUAL, 1, *(jpeg(picture, 768) for picture in project.example())))
+
+
 def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=None, ttl: float = TTL,
                warm: bool = False) -> FastAPI:
     """`warm` builds the usual shapes at startup. Turn it on only where the clearance proof is quick."""
@@ -120,6 +127,8 @@ def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=
         return True
 
     async def build_usual():
+        with suppress(HTTPException):
+            await compute(shaping, example_model)
         for kind in KINDS:
             with suppress(HTTPException):  # The first visitor builds it instead.
                 await compute(shaping, model, kind, USUAL, 1, b"-", b"-")
@@ -309,6 +318,11 @@ def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=
         if view not in "ab" or len(view) != 1:
             raise HTTPException(404)
         return FileResponse(project.EXAMPLES / project.ART["ab".index(view)], media_type="image/jpeg")
+
+    @app.get("/api/example.glb")
+    async def example_puzzle():
+        data = await compute(None if example_model.cache_info().currsize else shaping, example_model)
+        return Response(data, media_type="model/gltf-binary", headers={"Content-Encoding": "gzip"})
 
     @app.put("/api/release/input")
     async def upload(request: Request):

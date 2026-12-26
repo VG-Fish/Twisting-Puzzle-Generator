@@ -2,6 +2,8 @@
 
 Turn two pictures into one jigsaw. Put the first picture together, twist the puzzle, and every tile turns 90° to show the second.
 
+**[Try it in your browser](https://vg-fishy-twisting-squares.hf.space)**, on a phone or a computer. There is nothing to install and no account to make.
+
 <p align="center">
   <img src="docs/images/twist.webp" width="653" alt="A 4 by 4 puzzle showing Arcimboldo's Summer. Its hinged tiles turn, the sheet opens up, and it closes again showing Winter.">
 </p>
@@ -40,7 +42,7 @@ The preview shows how each picture will look in the colors you own. This one use
 
 ## Run it
 
-There are no installers yet, so run it from source. You need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/).
+The [online version](https://vg-fishy-twisting-squares.hf.space) needs no setup, but processes your pictures on its server and deletes them after a day without use. To keep them on your own computer, run it from source. There are no installers yet. You need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/).
 
 ```sh
 git clone https://github.com/VG-Fish/Twisting-Puzzle-Generator.git

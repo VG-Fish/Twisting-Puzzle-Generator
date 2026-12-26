@@ -2,7 +2,6 @@ import { ask, url } from "./api.js";
 import { $, all, find, target } from "./dom.js";
 import { showModel } from "./model-window.js";
 import { shrink } from "./photo.js";
-import { pose } from "./twist.js";
 
 function el(tag, properties = {}, ...children) {
   const node = Object.assign(document.createElement(tag), properties);
@@ -63,84 +62,52 @@ function step(name, focus = true) {
   $(title).scrollIntoView({ block: "nearest" });
 }
 
-// The first thing to see: sixteen squares that turn the example's Summer into its Winter. They move as the puzzle does,
-// but the second picture is only painted in here, in stripes, instead of standing on ridges.
+// The first thing to see: the example as a printed puzzle, from the seat where both of its pictures are clearest.
+// Dragging it turns the squares, never the view, so it always stays at its best.
 const hero = (() => {
-  const canvas = $("hero-puzzle"), slider = $("hero-angle"), N = 4, STRIPES = 7;
-  // Part of the way round, where the squares are plainly turning and Summer can still be recognised.
-  const BEST = Number(slider.defaultValue);
-  let pictures, loading, glide = 0, turned = false;
-
-  function draw() {
-    const side = canvas.clientWidth;
-    if (!pictures || !side) return;
-    const size = Math.round(side * Math.min(devicePixelRatio, 2)), degrees = Number(slider.value), angle = degrees * Math.PI / 180;
-    // The turning squares need up to 1.41 times the room. Step back a little as they do, so that they are big when closed.
-    const tile = size / N / Math.sqrt(Math.SQRT2 * (Math.cos(angle) + Math.sin(angle)));
-    if (canvas.width !== size) canvas.width = canvas.height = size;
-    const ctx = canvas.getContext("2d");
-    ctx.clearRect(0, 0, size, size);
-    const shown = tile - Math.max(1.5, tile * .015); // a thin gap, so that they look like separate squares
-    const part = (degrees / 90) ** 2 * (3 - degrees / 45);
-    for (let n = 0; n < N * N; n += 1) {
-      const row = Math.floor(n / N), col = n % N;
-      const [x, y, turn] = pose(row, col, degrees, { rows: N, cols: N, tile });
-      const paint = (image) => {
-        const cut = Math.min(image.naturalWidth, image.naturalHeight) / N;
-        ctx.drawImage(image, (image.naturalWidth - cut * N) / 2 + col * cut, (image.naturalHeight - cut * N) / 2 + row * cut, cut, cut,
-          -shown / 2, -shown / 2, shown, shown);
-      };
-      ctx.save();
-      ctx.translate(size / 2 + x, size / 2 - y);
-      ctx.rotate(-turn * Math.PI / 180);
-      if (part < 1) paint(pictures[0]);
-      if (part > 0) {
-        ctx.beginPath();
-        for (let i = 0; i < STRIPES; i += 1) ctx.rect(-tile / 2, (i / STRIPES - .5) * tile, tile, tile / STRIPES * part);
-        ctx.clip();
-        ctx.rotate(Math.sign(turn) * Math.PI / 2); // so that it is upright once the tile has turned
-        paint(pictures[1]);
-      }
-      ctx.restore();
-    }
-  }
+  const canvas = $("hero-puzzle"), slider = $("hero-angle");
+  let model, request, glide = 0;
 
   function turn(degrees) {
     slider.value = degrees;
     slider.ariaValueText = degrees < 1 ? "Summer" : degrees > 89 ? "Winter" : `Turned ${Math.round(degrees)} degrees`;
-    draw();
+    // The turning squares need up to 1.41 times the room. Step back a little as they do, so that they are big when closed.
+    const angle = degrees * Math.PI / 180;
+    model.camera.zoom = (Math.SQRT2 / (Math.cos(angle) + Math.sin(angle))) ** .7;
+    model.camera.updateProjectionMatrix();
+    model.set({ twist: degrees });
   }
-  const stop = () => cancelAnimationFrame(glide);
+  const stop = () => { cancelAnimationFrame(glide); request?.abort(); };
 
-  // Turn once to Winter and back, to show that it can.
+  // Turn once, to show that it can.
   function play() {
-    const start = performance.now() + 1400, OUT = 2200, WAIT = 1100;
+    const start = performance.now() + 900;
     const frame = (now) => {
-      const past = Math.max(0, now - start), back = past - OUT - WAIT;
-      const part = Math.min(1, Math.max(0, back > 0 ? 1 - back / OUT : past / OUT));
-      turn(BEST + (90 - BEST) * part * part * (3 - 2 * part));
-      if (back < OUT) glide = requestAnimationFrame(frame);
+      const part = Math.min(1, Math.max(0, (now - start) / 2600));
+      turn(90 * part * part * (3 - 2 * part));
+      if (part < 1) glide = requestAnimationFrame(frame);
     };
     glide = requestAnimationFrame(frame);
   }
 
   async function show() {
-    if (pictures) return draw();
+    if (model) return;
+    request?.abort();
+    const { signal } = request = new AbortController();
     try {
-      loading ??= Promise.all(["a", "b"].map(async (view) => {
-        const image = new Image();
-        image.src = url(`example/${view}`);
-        await image.decode();
-        return image;
-      }));
-      pictures = await loading;
-    } catch { return; } // the page works without it
-    if ($("start").hidden || !$("preview").hidden) return;
-    $("hero").hidden = false;
-    if (turned) return draw();
-    turn(BEST); // a browser may bring back the slider's place from the last visit
-    if (!calm.matches) play();
-    turned = true;
+      const [{ Viewer }, bytes] = await Promise.all([import("./viewer.js"), ask("GET", "example.glb", undefined, signal)]);
+      if (signal.aborted) return;
+      $("hero").hidden = false; // first, because the viewer measures its room
+      const one = quietViewer(new Viewer(canvas));
+      one.controls.enabled = false;
+      await one.show(bytes);
+      model = one;
+    } catch { // the page works without it
+      $("hero").hidden = true;
+      return;
+    }
+    turn(0);
+    if (!signal.aborted && !calm.matches) play();
   }
 
   slider.addEventListener("input", () => { stop(); turn(Number(slider.value)); });
@@ -155,8 +122,7 @@ const hero = (() => {
   });
   canvas.addEventListener("pointerup", () => { from = null; });
   canvas.addEventListener("pointercancel", () => { if (from) turn(from.angle); from = null; }); // the page scrolls instead
-  new ResizeObserver(draw).observe(canvas);
-  return { show, stop, get ready() { return Boolean(pictures); } };
+  return { show, stop, get ready() { return Boolean(model); } };
 })();
 
 function cropCard(view) {

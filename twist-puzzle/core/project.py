@@ -82,6 +82,11 @@ def _example_art() -> tuple[bytes, ...]:
     return tuple((EXAMPLES / name).read_bytes() for name in ART)
 
 
+def example() -> tuple[bytes, ...]:
+    """The example's two pictures as a puzzle keeps them, uncropped."""
+    return tuple(_example_square(data, (0.5, 0.5, 1.0)) for data in _example_art())
+
+
 def create(project: Path, pictures: tuple[bytes, bytes],
            crops: tuple[tuple[float, float, float], tuple[float, float, float]]) -> Path:
     first, second = ((_example_square if data in _example_art() else _square)(data, crop)

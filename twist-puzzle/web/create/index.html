@@ -63,9 +63,11 @@
         </div>
       </div>
       <div id="hero" hidden>
-        <canvas id="hero-puzzle" role="img" aria-label="Sixteen squares showing a painting of Summer. Turning them shows Winter."></canvas>
+        <div class="preview-stage"><div class="model-room">
+          <canvas id="hero-puzzle" role="img" aria-label="Sixteen hinged squares showing a painting of Summer. Turning them shows Winter."></canvas>
+        </div></div>
         <div class="twist">
-          <input id="hero-angle" type="range" min="0" max="90" value="22" aria-valuetext="Turned 22 degrees">
+          <input id="hero-angle" type="range" min="0" max="90" value="0" aria-valuetext="Summer">
           <span aria-hidden="true">Summer</span>
           <label for="hero-angle">Twist</label>
           <span aria-hidden="true">Winter</span>

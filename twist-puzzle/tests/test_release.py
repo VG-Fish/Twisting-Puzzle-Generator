@@ -303,6 +303,9 @@ def test_compression_and_caching(tmp_path):
             assert answer.headers["content-encoding"] == "gzip"
         for path in ("/api/candidates/1/a.png", "/api/release/project.zip", "/api/example/a"):
             assert "content-encoding" not in client.get(path).headers
+        front = client.get("/api/example.glb")
+        assert front.content.startswith(b"glTF") and front.headers["content-encoding"] == "gzip"  # by the app itself, once
+        assert int(front.headers["content-length"]) < 1.3e6
 
 
 def test_creation_crops_portrait_and_landscape_and_keeps_good_revision(tmp_path):

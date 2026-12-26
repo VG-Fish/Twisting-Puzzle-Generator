@@ -21,11 +21,14 @@ QUALITY = 90
 KINDS = ("preview", "loose", "clearance", "bases")
 
 
-def jpeg(data: bytes) -> bytes:
-    """A picture for showing on a screen. Full-resolution colour keeps the edges of the ridges clean."""
+def jpeg(data: bytes, side: int | None = None) -> bytes:
+    """A picture for showing on a screen, made `side` pixels wide and high if asked. Full-resolution colour keeps the edges of the ridges clean."""
     out = BytesIO()
     with Image.open(BytesIO(data)) as image:
-        image.convert("RGB").save(out, "JPEG", quality=QUALITY, subsampling=0, optimize=True)
+        picture = image.convert("RGB")
+        if side:
+            picture = picture.resize((side, side), Image.Resampling.LANCZOS)
+        picture.save(out, "JPEG", quality=QUALITY, subsampling=0, optimize=True)
     return out.getvalue()
 
 
