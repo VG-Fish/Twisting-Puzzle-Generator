@@ -153,7 +153,7 @@ def test_notes_masks_and_a_preview_come_with_it(made):
     assert (folder / "preview.png").exists()
 
 
-def test_the_command_writes_files_for_a_candidate(tmp_path, capsys):
+def test_the_command_writes_files_for_a_candidate(tmp_path):
     from core.config import Config, Filament, save
     project = tmp_path / "project"
     folder = project / "candidates" / "5"

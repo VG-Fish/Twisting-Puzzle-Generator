@@ -4,7 +4,7 @@ const mm = { unit: "mm", step: 0.1 };
 const whole = { step: 1, whole: true };
 const words = { text: true };
 
-export const GROUPS = [
+const GROUPS = [
   { title: "Characters", place: "characters", fields: {
     "picture.prompt_a": { label: "Character A, at 0°", ...words },
     "picture.image_a": { label: "Picture of A", picture: true },
@@ -100,7 +100,7 @@ export function put(config, path, value) {
 export const same = (one, two) => JSON.stringify(one) === JSON.stringify(two);
 
 const find = (path) => GROUPS.map((group) => group.fields[path]).find(Boolean);
-export const label = (path) => find(path)?.label ?? path.split(".")[1].replaceAll("_", " ");
+const label = (path) => find(path)?.label ?? path.split(".")[1].replaceAll("_", " ");
 export const spoken = (path) => find(path)?.spoken ?? label(path)[0].toLowerCase() + label(path).slice(1);
 
 // The groups to show, with any setting this page doesn't know about added at the end.
