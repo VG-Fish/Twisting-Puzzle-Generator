@@ -138,14 +138,16 @@ for (const [width, height] of [[320, 568], [390, 664], [844, 390], [768, 1024]])
 test("a huge sideways phone photo becomes a puzzle", async () => {
   const page = await openPhone(390, 664);
   try {
+    await page.run(`document.getElementById('crop-editor').hidden = false; window.tops = new Set();
+      new MutationObserver(() => tops.add(document.getElementById("make").getBoundingClientRect().top + scrollY)).observe(document.getElementById("status"), { childList: true, attributes: true })`);
     for (const view of ["a", "b"]) {
-      if (view === "a") await page.run("document.getElementById('crop-editor').hidden = false");
       await page.file(`upload-${view}`, process.env.PHOTO);
       await page.until(`(() => { const canvas = document.querySelectorAll('#crop-pair canvas')[${view === "a" ? 0 : 1}];
         const at = (y) => canvas.getContext("2d").getImageData(canvas.width / 2, canvas.height * y, 1, 1).data;
         return at(.1)[0] > 150 && at(.1)[2] < 100 && at(.9)[2] > 150 && at(.9)[0] < 100; })()`, `picture ${view}, red above blue`, 30);
     }
     await page.until("!document.getElementById('make').disabled", "both pictures");
+    assert.equal(await page.run("tops.size"), 1, "the page stays put while a photo is read");
     await page.tap("#make");
     await page.until("!document.getElementById('angle').disabled && !document.getElementById('preview').hidden", "the preview", 60);
     assert.deepEqual(page.errors, []);

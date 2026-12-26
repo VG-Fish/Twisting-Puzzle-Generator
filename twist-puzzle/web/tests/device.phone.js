@@ -54,13 +54,14 @@ async function android() {
     const [scale, page] = await run("[devicePixelRatio, location.pathname + innerHeight]");
     if (page !== measured) origin = await (async () => {
       const [sideways, down] = String(adb("shell", "wm", "size")).match(/(\d+)x(\d+)/).slice(1).map(Number);
-      await run("window.touched = null; addEventListener('pointerdown', (e) => { window.touched = [e.clientX, e.clientY]; }, { capture: true, once: true }); 0");
+      await run("window.touched = null; { const quiet = (e) => { e.preventDefault(); e.stopImmediatePropagation(); }, note = (e) => { quiet(e); window.touched = [e.clientX, e.clientY]; }; addEventListener('pointerdown', note, true); addEventListener('click', quiet, true); window.measured = () => { removeEventListener('pointerdown', note, true); removeEventListener('click', quiet, true); }; } 0");
       const spot = [Math.round(sideways * .92), Math.round(down * .55)];
       for (let n = 0; n < 50 && !await run("Boolean(window.touched)"); n += 1) {
         if (n % 20 === 0) input("tap", ...spot);
         await pause(100);
       }
-      const [pageX, pageY] = await run("window.touched");
+      await pause(600); // for the click that follows the touch
+      const [pageX, pageY] = await run("window.measured(), window.touched");
       return [spot[0] - pageX * scale, spot[1] - pageY * scale];
     })();
     measured = page;
@@ -95,9 +96,19 @@ async function iphone() {
   await ask("url", { url: ADDRESS });
   return {
     run: (code) => ask("execute/sync", { script: `return eval(${JSON.stringify(code)});`, args: [] }),
-    tap: (spot) => finger(move(spot), down, { type: "pause", duration: 60 }, up),
+    // The simulator can lose a touch while it is still starting up.
+    tap: async (spot) => {
+      const seen = () => ask("execute/sync", { script: "return location.pathname + (window.touches ?? []).length;", args: [] }), before = await seen();
+      for (let n = 0; n < 5; n += 1) {
+        await finger(move(spot), down, { type: "pause", duration: 60 }, up);
+        await pause(500);
+        if (await seen() !== before) return;
+        console.log("The page didn't get the touch at", spot);
+        await pause(5000);
+      }
+    },
     drag: (from, to, held) => finger(move(from), down, { type: "pause", duration: held ? 1200 : 50 }, move(to, 500), { type: "pause", duration: 100 }, up),
-    picture: async () => Buffer.from(await ask("screenshot"), "base64"),
+    picture: () => execFileSync("xcrun", ["simctl", "io", process.env.IPHONE, "screenshot", "--type=png", "-"], { maxBuffer: 1 << 28 }),
     close: async () => { await json(`${root}/${sessionId}`, "DELETE").catch(() => {}); driver.kill(); },
   };
 }

@@ -10,13 +10,15 @@
 .quiet:enabled:hover, .button.quiet:hover { text-decoration-color: currentColor; }
 .actions .quiet { padding-inline: 4px; }
 
-/* Messages stay in sight while the page scrolls: at the top on Create, at the bottom on Print. */
+/* Messages stay in sight while the page scrolls. On Create, progress lies over the bottom edge, so nothing moves under a finger. */
 .notice { position: sticky; z-index: 1; max-width: none; padding-block: 10px; background: var(--ground); }
 .notice:empty, #model-status:empty, #printer-count:empty, #owned:empty { display: none; }
 .notice.unseen { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .notice.wrong { color: var(--wrong); font-weight: 550; }
 #status { top: 0; }
-#print-status { bottom: 0; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+#print-status { bottom: 0; }
+#status:not(.wrong, .unseen) { position: fixed; inset: auto 0 0; border-top: 1px solid var(--line); text-align: center; }
+#status:not(.wrong, .unseen), #print-status { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 
 .file-input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 .button:has(+ .file-input:focus-visible) { outline: 2px solid var(--plum); outline-offset: 3px; }
