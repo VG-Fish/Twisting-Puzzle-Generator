@@ -16,7 +16,7 @@ import trimesh
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from core import project
+from core import filament, project
 from core.config import load
 from core.printer import PROFILES, PrintSettings
 from export.release_print import palette, plates
@@ -409,3 +409,31 @@ def test_release_in_browser(tmp_path):
 def test_hosted_sessions_in_a_frame(tmp_path):
     result = use_page("session.browser.js", tmp_path, app_factory=partial(release.create_app, hosted=True))
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_colors_found_for_the_preview_are_used_for_the_plates(tmp_path, monkeypatch):
+    tried = []
+    real = filament.reduce_ridged
+
+    def reduce_ridged(*args, **kwargs):
+        tried.append(args[4])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(filament, "reduce_ridged", reduce_ridged)
+    monkeypatch.setattr(release, "plates", lambda config, seed, setup, colors: {"slots.txt": ",".join(colors.slots).encode()})
+    owned = ["#000000", "#ffffff", "#c04040", "#4040c0", "#00ae42", "#ffcc00"]
+    setup = {"owned": owned, "capacity": 4}
+    with hosted_client(release.create_app(tmp_path, hosted=True)) as client:
+        client.get("/api/release")
+        client.post("/api/release/create", json=EXAMPLE)
+
+        def plates(changes):
+            tried.clear()
+            made = client.post("/api/release/print/multicolor", json=setup | {"confirmed": True} | changes)
+            assert made.status_code == 200
+            return ZipFile(BytesIO(made.content)).read("slots.txt").decode().split(",")
+
+        slots = client.post("/api/release/print/preview", json=setup).json()["slots"]
+        assert len(tried) == 8 and len(slots) == 4  # the best 8 of 15 sets
+        assert plates({}) == slots and len(tried) == 1
+        assert len(plates({"capacity": 2})) == 2 and len(tried) > 1  # other settings, so the search starts again

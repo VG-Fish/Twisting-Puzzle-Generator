@@ -1,5 +1,6 @@
 """Resolved palette preview and beta plate downloads."""
 import math
+from collections.abc import Sequence
 from itertools import combinations
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -23,7 +24,8 @@ class Palette(NamedTuple):
     reduced: filament.OnRidges
 
 
-def palette(config: Config, a: Image.Image, b: Image.Image, setup: PrintSettings) -> Palette:
+def palette(config: Config, a: Image.Image, b: Image.Image, setup: PrintSettings, known: Sequence[str] = ()) -> Palette:
+    """The spools that show both pictures best. `known` are the ones already found for these settings, to save the search."""
     inventory = setup.inventory
     if not inventory:
         raise ValueError("Add spool colors or try the sample palette.")
@@ -39,18 +41,18 @@ def palette(config: Config, a: Image.Image, b: Image.Image, setup: PrintSettings
         return Palette(codes, filament.reduce_ridged(views[0], views[1], p, len(codes), codes, setup.nozzle, dot,
                                                       layer_height=setup.layer, on_printer=True, smooth=setup.smooth))
 
-    if setup.override:
-        return evaluate(tuple(dict.fromkeys(code.lower() for code in setup.override)))
+    if known or setup.override:
+        return evaluate(tuple(dict.fromkeys(code.lower() for code in known or setup.override)))
+    # Judge the sets by how close their colors are to the pictures. Then work out the best few as they would be printed.
+    pixels = np.concatenate([np.asarray(view)[::4, ::4].reshape(-1, 3) for view in views])
+    points, weights = filament.gather(pixels, filament.lab(pixels / 255))
+    choices = filament.lab(filament.from_hex(inventory) / 255)
+    distance = np.linalg.norm(points[:, None] - choices[None], axis=-1)
+    fixed = [inventory.index(code) for code in locked]
+    available = [inventory.index(code) for code in other]
     if math.comb(len(other), count) <= 24:
-        options = (locked + subset for subset in combinations(other, count))
+        sets = {(*fixed, *subset) for subset in combinations(available, count)}
     else:
-        # Start with the existing CIELAB search, then score its result and nearby swaps after strip cleanup.
-        pixels = np.concatenate([np.asarray(view)[::4, ::4].reshape(-1, 3) for view in views])
-        points, weights = filament.gather(pixels, filament.lab(pixels / 255))
-        choices = filament.lab(filament.from_hex(inventory) / 255)
-        distance = np.linalg.norm(points[:, None] - choices[None], axis=-1)
-        fixed = [inventory.index(code) for code in locked]
-        available = [inventory.index(code) for code in other]
         if fixed:
             selected = fixed.copy()
             for _ in range(count):
@@ -58,18 +60,17 @@ def palette(config: Config, a: Image.Image, b: Image.Image, setup: PrintSettings
                                     key=lambda i: weights @ distance[:, [*selected, i]].min(axis=1)))
         else:
             selected = filament.pick(points, weights, choices, count)
-        nearby = {tuple(sorted(selected))}
+        sets = {tuple(sorted(selected))}
         for i in selected:
             if i not in fixed:
-                nearby.update(tuple(sorted((set(selected) - {i}) | {j})) for j in available if j not in selected)
-        ranked = sorted(nearby, key=lambda ids: (weights @ distance[:, list(ids)].min(axis=1), ids))[:8]
-        options = (tuple(inventory[i] for i in ids) for ids in ranked)
+                sets.update(tuple(sorted((set(selected) - {i}) | {j})) for j in available if j not in selected)
+    ranked = sorted(sets, key=lambda ids: (weights @ distance[:, list(ids)].min(axis=1), ids))[:8]
 
     def rank(result: Palette) -> tuple[float, float]:
         errors = result.reduced.view_errors
         return max(errors), sum(errors) / 2
 
-    return min(map(evaluate, options), key=rank)
+    return min((evaluate(tuple(inventory[i] for i in ids)) for ids in ranked), key=rank)
 
 
 def plates(config: Config, seed: int, setup: PrintSettings, colors: Palette | None) -> dict[str, bytes]:

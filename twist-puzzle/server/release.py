@@ -406,8 +406,9 @@ def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=
             config, seed = info(path)
             a, b = (Image.open(BytesIO(data)).convert("RGB") for data in pictures(path))
             slots: list[str] | None = None
+            known = project.known_slots(path, setup)
             if action == "preview":
-                colors = palette(config, a, b, setup) if setup.inventory else None
+                colors = palette(config, a, b, setup, known) if setup.inventory else None
                 views, slots = [], []
                 if colors:
                     slots = list(colors.slots)
@@ -417,7 +418,7 @@ def create_app(root: Path, *, hosted: bool = False, page: Path = PAGE, quit_app=
             elif action in ("fit", "multicolor"):
                 if setup.sample and action == "multicolor":
                     raise ValueError("Add your real spools before exporting multiple filaments.")
-                colors = palette(config, a, b, setup) if action == "multicolor" else None
+                colors = palette(config, a, b, setup, known) if action == "multicolor" else None
                 if colors:
                     slots = list(colors.slots)
                 out = BytesIO()

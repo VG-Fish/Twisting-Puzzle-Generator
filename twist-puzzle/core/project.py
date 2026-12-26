@@ -162,6 +162,13 @@ def print_snapshot(revision: Path) -> dict | None:
         return None
 
 
+def known_slots(revision: Path, setup: PrintSettings) -> list[str]:
+    """The spools chosen the last time, if only the confirmation of the bed has changed since."""
+    saved = print_snapshot(revision)
+    same = saved and saved["settings"] == {**setup.model_dump(), "confirmed": saved["settings"]["confirmed"]}
+    return saved["slots"] if saved and same else []
+
+
 def save_print(revision: Path, setup: PrintSettings, slots: list[str] | None) -> None:
     settings = setup.model_dump()
     previous = print_snapshot(revision)
