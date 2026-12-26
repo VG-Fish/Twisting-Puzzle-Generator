@@ -46,6 +46,11 @@ jobs:
       - if: matrix.phone == 'iphone'
         run: |
           sudo safaridriver --enable
+          IPHONE=$(xcrun simctl list devices available | grep -m1 -E '^ +iPhone [0-9]+ \(' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl bootstatus "$IPHONE" -b
+          xcrun simctl openurl "$IPHONE" "$ADDRESS"
+          sleep 20
+          export IPHONE
           node web/tests/device.phone.js
       - if: matrix.phone == 'android'
         name: Allow the emulator to use the processor directly

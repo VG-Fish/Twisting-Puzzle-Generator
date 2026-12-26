@@ -45,11 +45,11 @@ async function android() {
     if (error || result.exceptionDetails) throw new Error(JSON.stringify(error ?? result.exceptionDetails));
     return result.result.value;
   };
-  // Where the page starts on the screen, found by touching it.
-  let origin;
+  // Where the page starts on the screen, found by touching it. Chrome's own bars come and go, and move it.
+  let origin, measured;
   const at = async ([x, y]) => {
-    const scale = await run("devicePixelRatio");
-    origin ??= await (async () => {
+    const [scale, page] = await run("[devicePixelRatio, location.pathname + innerHeight]");
+    if (page !== measured) origin = await (async () => {
       const [sideways, down] = String(adb("shell", "wm", "size")).match(/(\d+)x(\d+)/).slice(1).map(Number);
       await run("window.touched = null; addEventListener('pointerdown', (e) => { window.touched = [e.clientX, e.clientY]; }, { capture: true, once: true }); 0");
       const spot = [Math.round(sideways * .97), Math.round(down * .55)];
@@ -58,19 +58,14 @@ async function android() {
       const [pageX, pageY] = await run("window.touched");
       return [spot[0] - pageX * scale, spot[1] - pageY * scale];
     })();
+    measured = page;
     return [Math.round(origin[0] + x * scale), Math.round(origin[1] + y * scale)];
   };
   return {
     run,
     tap: async (spot) => { input("tap", ...await at(spot)); },
-    // A finger that rests for `hold` ms, then moves to the other spot and lifts.
-    drag: async (from, to, hold) => {
-      const [a, b] = [await at(from), await at(to)];
-      input("motionevent", "DOWN", ...a);
-      await pause(hold);
-      for (let n = 1; n <= 8; n += 1) input("motionevent", "MOVE", ...a.map((one, i) => Math.round(one + (b[i] - one) * n / 8)));
-      input("motionevent", "UP", ...b);
-    },
+    // `held` rests the finger until Android calls it a long press, and then moves it.
+    drag: async (from, to, held) => { input(held ? "draganddrop" : "swipe", ...await at(from), ...await at(to), 800); },
     picture: () => adb("exec-out", "screencap", "-p"),
     close: () => socket.close(),
   };
@@ -79,8 +74,14 @@ async function android() {
 async function iphone() {
   const driver = spawn("safaridriver", ["-p", "4723"], { stdio: "inherit" }), root = "http://127.0.0.1:4723/session";
   await pause(2000);
-  const { value: { sessionId, capabilities } } = await json(root, "POST", { capabilities: { alwaysMatch: {
-    browserName: "Safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceType": "iPhone" } } });
+  const want = { browserName: "Safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": process.env.IPHONE };
+  let made;
+  for (let n = 1; !made; n += 1) made = await json(root, "POST", { capabilities: { alwaysMatch: want } }).catch(async (error) => {
+    if (n === 5) { driver.kill(); throw error; }
+    console.log(String(error));
+    await pause(10000);
+  });
+  const { value: { sessionId, capabilities } } = made;
   console.log("Safari", capabilities.browserVersion, "on iOS", capabilities["safari:platformVersion"]);
   const ask = async (path, body) => (await json(`${root}/${sessionId}/${path}`, body ? "POST" : "GET", body)).value;
   const finger = (...actions) => ask("actions", { actions: [{ type: "pointer", id: "finger", parameters: { pointerType: "touch" }, actions }] });
@@ -90,7 +91,7 @@ async function iphone() {
   return {
     run: (code) => ask("execute/sync", { script: `return eval(${JSON.stringify(code)});`, args: [] }),
     tap: (spot) => finger(move(spot), down, { type: "pause", duration: 60 }, up),
-    drag: (from, to, hold) => finger(move(from), down, { type: "pause", duration: hold }, move(to, 500), { type: "pause", duration: 100 }, up),
+    drag: (from, to, held) => finger(move(from), down, { type: "pause", duration: held ? 1200 : 50 }, move(to, 500), { type: "pause", duration: 100 }, up),
     picture: async () => Buffer.from(await ask("screenshot"), "base64"),
     close: async () => { await json(`${root}/${sessionId}`, "DELETE").catch(() => {}); driver.kill(); },
   };
@@ -103,14 +104,14 @@ let taken = 0;
 const shot = async (name) => writeFileSync(join(OUT, `${PHONE}-${taken += 1}-${name}.png`), await phone.picture());
 const until = async (code, what, seconds = 90) => {
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await pause(200)) if (await phone.run(`Boolean(${code})`).catch(() => false)) return;
-  throw new Error(`Gave up waiting for: ${what}. ${await phone.run("location.href + ' ' + document.body.innerText.slice(0, 500)")}`);
+  throw new Error(`Gave up waiting for: ${what}. ${await phone.run("[location.href, document.body.innerText.slice(0, 500), ...(window.touches ?? []).slice(-40)].join('\\n')")}`);
 };
 const middle = (pick, n = 0) => phone.run(`(() => { const one = document.querySelectorAll(${JSON.stringify(pick)})[${n}]; let r = one.getBoundingClientRect();
   if (r.top < 0 || r.bottom > innerHeight) { one.scrollIntoView({ block: "center", behavior: "instant" }); r = one.getBoundingClientRect(); }
   return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
 const tap = async (pick, n) => { await middle(pick, n); await pause(400); await phone.tap(await middle(pick, n)); await pause(400); };
 const text = (id) => phone.run(`document.getElementById("${id}").textContent`);
-const listen = () => phone.run("window.problems ??= (addEventListener('error', (e) => problems.push(String(e.message))), addEventListener('unhandledrejection', (e) => problems.push(String(e.reason))), []); 0");
+const listen = () => phone.run("window.touches ??= (['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'contextmenu'].forEach((name) => addEventListener(name, (e) => touches.push([name, Math.round(e.clientX), Math.round(e.clientY), Math.round(e.timeStamp), e.target.className].join(' ')), true)), []); window.problems ??= (addEventListener('error', (e) => problems.push(String(e.message))), addEventListener('unhandledrejection', (e) => problems.push(String(e.reason))), []); 0");
 const check = async (where) => {
   await shot(where);
   const wide = await phone.run("document.documentElement.scrollWidth - document.documentElement.clientWidth");
@@ -147,7 +148,7 @@ try {
 
   const aim = async (slot) => { const [x, y] = await middle(".board-slot", slot); return [x, y + LIFT]; };
   const scrolled = await phone.run("scrollY");
-  await phone.drag(await middle(".tray-slot", 3), await aim(6), 50);
+  await phone.drag(await middle(".tray-slot", 3), await aim(6), false);
   await until("document.getElementById('progress').textContent === '1 / 16 placed'", "a dragged piece", 20);
   assert.ok(await phone.run("document.querySelectorAll('.board-slot')[6].classList.contains('occupied')"), "the piece lands where it was seen");
   assert.equal(await phone.run("scrollY"), scrolled, "dragging a piece doesn't scroll the page");
@@ -159,7 +160,7 @@ try {
   await tap(".board-slot", 2);
   await until("document.getElementById('progress').textContent === '2 / 16 placed'", "a tapped piece", 20);
 
-  await phone.drag(await middle(".tray-slot", 10), await aim(9), 1200);
+  await phone.drag(await middle(".tray-slot", 10), await aim(9), true);
   await until("document.getElementById('progress').textContent === '3 / 16 placed'", "a piece dragged after holding it", 20);
   await check("pieces");
 
