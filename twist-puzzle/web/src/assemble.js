@@ -306,15 +306,12 @@ async function start() {
     $("workspace").setAttribute("aria-busy", "false");
     $("model-download").href = url(model);
     $("model-download").hidden = Boolean(release);
-    controls.shuffle.disabled = controls.solve.disabled = controls.reference.disabled = controls["show-pins"].disabled = controls["show-layers"].disabled = false;
+    controls.shuffle.disabled = controls.solve.disabled = controls.reference.disabled = false;
     const showPins = pinnedPreview($, () => release
       ? ask("GET", `${model}${suffix}&clearance=true`)
       : ask("POST", "model", { candidate: chosen, config: run.config }));
-    if (release) {
-      controls["show-layers"].hidden = true;
-      controls["show-pins"].textContent = $("pinned-title").textContent = "Hinged model";
-      controls["show-pins"].hidden = true;
-    }
+    if (release) controls["show-pins"].textContent = $("pinned-title").textContent = "Hinged model"; // shown once it's solved
+    else controls["show-pins"].hidden = controls["show-layers"].hidden = false;
     $("layers-download").href = url(`${model}?clearance=true`);
     $("layers-cura").href = url(`jigsaw/${chosen}/cura.zip`);
     const showLayers = release ? showPins : layeredPreview($, boardView, () => Promise.all([
