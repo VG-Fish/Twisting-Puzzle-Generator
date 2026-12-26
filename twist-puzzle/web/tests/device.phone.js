@@ -90,9 +90,13 @@ async function iphone() {
   const { value: { sessionId, capabilities } } = made;
   console.log("Safari", capabilities.browserVersion, "on iOS", capabilities["safari:platformVersion"]);
   const ask = async (path, body) => (await json(`${root}/${sessionId}/${path}`, body ? "POST" : "GET", body)).value;
-  const finger = (...actions) => ask("actions", { actions: [{ type: "pointer", id: "finger", parameters: { pointerType: "touch" }, actions }] });
+  // Safari 18.5 leaves the finger down after a pointerUp, and only lifts it when the actions are released.
+  const finger = async (...actions) => {
+    await ask("actions", { actions: [{ type: "pointer", id: "finger", parameters: { pointerType: "touch" }, actions: [...actions, { type: "pointerUp", button: 0 }] }] });
+    await json(`${root}/${sessionId}/actions`, "DELETE");
+  };
   const move = ([x, y], duration = 0) => ({ type: "pointerMove", duration, x: Math.round(x), y: Math.round(y), origin: "viewport" });
-  const down = { type: "pointerDown", button: 0 }, up = { type: "pointerUp", button: 0 };
+  const down = { type: "pointerDown", button: 0 };
   await ask("url", { url: ADDRESS });
   return {
     run: (code) => ask("execute/sync", { script: `return eval(${JSON.stringify(code)});`, args: [] }),
@@ -100,14 +104,15 @@ async function iphone() {
     tap: async (spot) => {
       const seen = () => ask("execute/sync", { script: "return location.pathname + (window.touches ?? []).length;", args: [] }), before = await seen();
       for (let n = 0; n < 5; n += 1) {
-        await finger(move(spot), down, { type: "pause", duration: 60 }, up);
+        await finger(move(spot), down, { type: "pause", duration: 60 });
         await pause(500);
         if (await seen() !== before) return;
         console.log("The page didn't get the touch at", spot);
         await pause(5000);
       }
     },
-    drag: (from, to, held) => finger(move(from), down, { type: "pause", duration: held ? 1200 : 50 }, move(to, 500), { type: "pause", duration: 100 }, up),
+    drag: (from, to, held) => finger(move(from), down, { type: "pause", duration: held ? 1200 : 50 },
+      ...Array.from({ length: 10 }, (_, n) => move(from.map((one, i) => one + (to[i] - one) * (n + 1) / 10), 60)), { type: "pause", duration: 200 }),
     picture: () => execFileSync("xcrun", ["simctl", "io", process.env.IPHONE, "screenshot", "--type=png", "-"], { maxBuffer: 1 << 28 }),
     close: async () => { await json(`${root}/${sessionId}`, "DELETE").catch(() => {}); driver.kill(); },
   };
