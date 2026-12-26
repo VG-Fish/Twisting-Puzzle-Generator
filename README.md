@@ -67,9 +67,6 @@ If you see `No module named …`, start the command with `uv run`. Plain `python
 | --- | --- |
 | [Prototype and experiments](twist-puzzle/README.md) | The original editor, making pictures from prompts, other tile shapes, and how the twist works |
 | [Release guide](release/README.md) | Checks, packaging, the Hugging Face Space, self-hosting and the printer list |
-| [Release plan](RELEASE-PLAN.md) | What the first release includes |
-| [Development journal](JOURNAL.md) | Results and decisions, each marked as built, simulated or read about |
-| [Related papers](PAPERS.md) | Research on pictures with two views |
 
 ## Credits and license
 

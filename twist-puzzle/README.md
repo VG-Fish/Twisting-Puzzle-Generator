@@ -14,7 +14,6 @@ the adjusted outlines, and single-filament Cura plates for testing the fit.
 
 The chosen 4 × 4 adjusted jigsaw passed digital clearance checks over the full twist. Cura 5.13 read and sliced its
 four tile plates and one pin plate. Physical fit and the two-picture print on the adjusted pieces remain untested.
-See the [journal](../JOURNAL.md) for results and decisions.
 
 ```sh
 uv run python -m export.print3d hinge-test                      # writes projects/default/exports/
@@ -126,7 +125,7 @@ runs), and at the end `a.png` and `b.png`. The base model is a 4.3 GB download, 
 
 The first picture chosen was candidate 7, a diver that becomes an owl, and the default settings are the ones that made
 it, with `--seed 7`. The puzzle chosen to print is now candidate 944000: two of the owner's own black-and-white comic
-pictures on V-ridges, in black and white filament (see `../JOURNAL.md`, 24 December). `projects/` is not in git, so
+pictures on V-ridges, in black and white filament. `projects/` is not in git, so
 pictures, candidates and print files are only on this Mac. Copyrighted pictures must stay out of git.
 
 The **score** comes from CLIP, a separate model that compares pictures with words. Each view is scored on how much
@@ -219,7 +218,7 @@ both ridge styles. The hinge test is the same for both.
   and up to 22.5° to either side. From straight above, the two are mixed. Above about 60° the faces turned away start to show.
 - Everything else is as for saw-blades: the same width and height settings (the lean is for saw-blades only), the same crops,
   no generator and no paper proof. Print files are made only in filament colours. **The tips are sharp.** Rounding them to 0.8 mm, as a print would, shows
-  3.5% of the wrong picture in simulation (`projects/default/research/shapes/tile-shapes.md`).
+  3.5% of the wrong picture in simulation.
 
 **Both whole, in two inks with a blue lamp** (`"own": "inks"`):
 
