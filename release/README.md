@@ -18,7 +18,7 @@ uv run --locked --no-dev python -m core.project projects/my-release-project --pi
 uv run --locked --no-dev python -m server.release --open-prototype projects/default
 ```
 
-The CLI uses centered crops. To open a prototype candidate, select a finished V-ridge candidate before starting the release copy. The original project remains in its existing directory. By default, the desktop app stores the active project and its revisions in Application Support on macOS or Local AppData on Windows. **Download project** saves a portable archive with the exact geometry settings, both cropped views, the jigsaw seed, and any saved print setup. **Open project** reads that archive on desktop and hosted builds.
+The CLI uses centered crops. To open a prototype candidate, select a finished V-ridge candidate before starting the release copy. The original project remains in its existing directory. By default, the desktop app stores the active project and its revisions in Application Support on macOS or Local AppData on Windows. **Download project** saves a portable archive with the exact geometry settings, both cropped views, the jigsaw seed, and any saved print setup. **Open project** reads that archive on desktop and hosted builds. On Print, **Preview** shows a download in 3D first, and **View a downloaded model** opens a saved ZIP, 3MF or GLB in the browser without uploading it.
 
 ## Prototype entry points and saved files
 

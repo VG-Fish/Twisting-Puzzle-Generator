@@ -44,7 +44,7 @@ def use_page(script, project, *, app_factory=create_app, **more):
     thread.start()
     while not server.started:
         time.sleep(0.05)
-    result = subprocess.run(["node", "--test", f"web/tests/{script}"], capture_output=True, text=True, timeout=600, check=False,
+    result = subprocess.run(["node", "--test", f"web/tests/{script}"], capture_output=True, text=True, timeout=1200, check=False,
                             env={**os.environ, "ADDRESS": f"http://127.0.0.1:{port}/", "PROJECT": str(project), **more})
     server.should_exit = True
     thread.join(10)

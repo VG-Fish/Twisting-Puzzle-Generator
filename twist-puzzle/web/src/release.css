@@ -89,6 +89,9 @@ details > .add + .field { margin-top: 12px; }
 .row b { font-weight: 550; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
 .row span { color: var(--muted); }
 .row:disabled { background: none; }
+.offer { display: flex; align-items: center; gap: 16px; border-top: 1px solid var(--line); }
+#plate:focus-visible { outline-offset: -2px; } /* the box around it would cut off a wider one */
+.offer .row { flex: 1; min-width: 0; border: 0; }
 @media (hover: hover) {
   #printer-options button:hover, .row:enabled:hover, a.row:hover { border-color: var(--line); background: var(--surface); }
 }

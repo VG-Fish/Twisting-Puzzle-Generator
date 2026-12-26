@@ -1,5 +1,8 @@
 // The whole app on phone screens, by touch, in a browser that drops cookies like the ones Hugging Face's frame meets on iPhones.
 import assert from "node:assert/strict";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { openChrome, pause } from "./chrome.js";
 
@@ -167,3 +170,105 @@ test("Play without a puzzle explains itself and leaves a way on", async () => {
     await page.close();
   }
 });
+
+// How much of the model's picture is covered, and how many clearly different colours it has.
+const seen = (page) => page.run(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+  const from = document.getElementById("plate-view"), small = Object.assign(document.createElement("canvas"), { width: 100, height: 100 }), ctx = small.getContext("2d");
+  document.getElementById("plate-home").click(); // draws on the next frame, and the picture can be copied in that same frame
+  requestAnimationFrame(() => {
+    ctx.drawImage(from, 0, 0, 100, 100);
+    const data = ctx.getImageData(0, 0, 100, 100).data, colours = new Set();
+    let covered = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200) { covered += 1; colours.add([data[i] >> 6, data[i + 1] >> 6, data[i + 2] >> 6].join()); }
+    done({ covered: covered / 1e4, colours: colours.size });
+  });
+})))`);
+
+for (const [width, height] of [[320, 568], [390, 664], [844, 390], [768, 1024]]) {
+  test(`look at the models before and after downloading them at ${width} x ${height}`, async () => {
+    const page = await openPhone(width, height), folder = mkdtempSync(join(tmpdir(), "twist-models-"));
+    const picture = (name) => process.env.PICTURES && page.picture(join(process.env.PICTURES, `${width}-${name}.png`));
+    const opened = (what) => page.until("document.getElementById('model-window').open && document.getElementById('plate-size').textContent", what, 400); // GitHub's machines are slow
+    try {
+      await page.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: folder });
+      await page.tap("#example");
+      await page.until("!document.getElementById('make').disabled", "both pictures");
+      await page.tap("#make");
+      await page.until("!document.getElementById('angle').disabled && !document.getElementById('preview').hidden", "the preview", 60);
+      await page.tap("#print-link");
+      await page.tap("#see-multi");
+      assert.match(await page.text("print-status"), /Choose a printer/);
+      await page.tap("#printer-options button", 1);
+      for (const color of ["#101010", "#f4f4f4", "#a8442b"]) {
+        await page.type("hex", color);
+        await page.click("#add-hex");
+      }
+      await page.type("capacity", 3);
+      await page.click("#confirmed");
+      await assertFits(page, "print with downloads");
+      await page.middle("#see-glb");
+      await picture("downloads");
+
+      await page.tap("#see-multi");
+      await opened("the square tiles");
+      await assertFits(page, "the model window");
+      await picture("tiles");
+      const tiles = await seen(page);
+      assert.ok(tiles.covered > .1 && tiles.colours >= 3, `the tiles show in their colours: ${JSON.stringify(tiles)}`);
+      assert.match(await page.text("plate-size"), /^\d+ × \d+ × \d+(\.\d)? mm$/);
+      const plates = await page.run("[...document.getElementById('plate').options].map((one) => one.textContent)");
+      assert.equal(plates[0], "Tiles, plate 1");
+      assert.equal(plates.at(-1), "Pins");
+      const size = await page.text("plate-size");
+      await page.run(`(() => { const box = document.getElementById("plate"); box.value = "Pins"; box.dispatchEvent(new Event("change")); })()`);
+      await page.until(`document.getElementById('plate-size').textContent && document.getElementById('plate-size').textContent !== ${JSON.stringify(size)}`, "the pins");
+      await picture("pins");
+      const middle = await page.middle(".model-stage"), top = await page.run("scrollY");
+      await page.swipe(middle, [middle[0] + 60, middle[1] - 80]);
+      assert.equal(await page.run("scrollY"), top, "turning the model doesn't scroll the page");
+
+      const before = page.requests.length;
+      await page.tap("#plate-download");
+      const zip = join(folder, "twisting-squares-multicolor.zip");
+      for (let n = 0; n < 100 && !readdirSync(folder).includes("twisting-squares-multicolor.zip"); n += 1) await pause(100);
+      assert.equal(readFileSync(zip).subarray(0, 2).toString(), "PK");
+      assert.equal(page.requests.slice(before).filter((one) => one.startsWith("http")).length, 0, "it isn't built a second time");
+      await page.tap("#model-window form button");
+      assert.equal(await page.run("document.getElementById('model-window').open"), false);
+
+      const quiet = page.requests.length;
+      await page.file("open-model", zip);
+      await opened("the downloaded ZIP");
+      assert.equal(await page.text("model-title"), "twisting-squares-multicolor.zip");
+      assert.equal(await page.run("document.getElementById('plate').options.length"), plates.length);
+      assert.ok((await seen(page)).covered > .1);
+      assert.equal(await page.run("document.getElementById('plate-download').hidden"), true, "a file that is already downloaded isn't offered again");
+      assert.equal(page.requests.slice(quiet).filter((one) => one.startsWith("http")).length, 0, "the file stays on the device");
+      await page.tap("#model-window form button");
+
+      const junk = join(folder, "holiday.txt");
+      writeFileSync(junk, "not a model");
+      await page.file("open-model", junk);
+      await page.until("/isn't a model from this page/.test(document.getElementById('print-status').textContent)", "an explanation");
+      assert.equal(await page.run("document.getElementById('model-window').open"), false);
+
+      if (width === 390) {
+        await page.tap("#see-glb");
+        await opened("the 3D model");
+        assert.equal(await page.run("document.getElementById('plate').closest('label').hidden"), true);
+        await picture("glb");
+        const glb = await seen(page);
+        assert.ok(glb.covered > .1 && glb.colours > 6, `the GLB shows its pictures: ${JSON.stringify(glb)}`);
+        await page.tap("#model-window form button");
+        await page.tap("#see-fit");
+        await opened("the hinged fit test");
+        await picture("fit");
+        assert.ok((await seen(page)).covered > .1);
+      }
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await page.close();
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+}

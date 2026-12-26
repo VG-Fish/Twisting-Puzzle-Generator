@@ -129,13 +129,46 @@
       </div>
       <section id="downloads" hidden>
         <h2>Downloads</h2>
-        <button type="button" id="fit" class="row"><b>Hinged fit test</b><span>Plates for one filament, to check how the pieces fit and turn.</span></button>
-        <button type="button" id="multi" class="row"><b>Two-picture square tiles</b><span>Plates for two or more filaments, in your spool colors.</span></button>
-        <a id="glb" class="button row" download="twisting-squares.glb"><b>3D model</b><span>A textured GLB file to view on a screen. No printer needed.</span></a>
+        <div class="offer">
+          <button type="button" id="fit" class="row"><b>Hinged fit test</b><span>Plates for one filament, to check how the pieces fit and turn.</span></button>
+          <button type="button" id="see-fit" class="quiet" aria-label="Preview the hinged fit test" aria-haspopup="dialog">Preview</button>
+        </div>
+        <div class="offer">
+          <button type="button" id="multi" class="row"><b>Two-picture square tiles</b><span>Plates for two or more filaments, in your spool colors.</span></button>
+          <button type="button" id="see-multi" class="quiet" aria-label="Preview the two-picture square tiles" aria-haspopup="dialog">Preview</button>
+        </div>
+        <div class="offer">
+          <a id="glb" class="button row" download="twisting-squares.glb"><b>3D model</b><span>A textured GLB file to view on a screen. No printer needed.</span></a>
+          <button type="button" id="see-glb" class="quiet" aria-label="Preview the 3D model" aria-haspopup="dialog">Preview</button>
+        </div>
+      </section>
+      <section>
+        <h2>View a downloaded model</h2>
+        <p>Open a ZIP, 3MF or GLB from this page to see it in 3D. It stays on your device.</p>
+        <div>
+          <label for="open-model" class="button">Choose a file</label>
+          <input id="open-model" type="file" class="file-input">
+        </div>
       </section>
       <p id="print-status" class="notice" role="status" aria-live="polite"></p>
     </form>
   </section>
+  <dialog id="model-window" class="model-dialog" closedby="any" aria-labelledby="model-title">
+    <h2 id="model-title"></h2>
+    <div class="model-stage">
+      <canvas id="plate-view" role="img" aria-label="3D model. Drag to turn it, and pinch or scroll to zoom."></canvas>
+      <p id="plate-note" class="loading" role="status"></p>
+    </div>
+    <div class="model-controls">
+      <label class="field">Plate <select id="plate"></select></label>
+      <p id="plate-size" class="small"></p>
+      <div class="model-actions">
+        <button type="button" id="plate-home">Reset view</button>
+        <button type="button" id="plate-download">Download</button>
+      </div>
+    </div>
+    <form method="dialog"><button type="submit" aria-label="Close model">Close</button></form>
+  </dialog>
   <button id="quit" class="quiet" hidden>Quit Twisting Squares</button>
 </main>
 <script type="module" src="/src/release.js"></script>

@@ -1,5 +1,6 @@
 import { ask, url } from "./api.js";
 import { $, all, find, target } from "./dom.js";
+import { showModel } from "./model-window.js";
 import { shrink } from "./photo.js";
 import { pose } from "./twist.js";
 
@@ -28,6 +29,7 @@ const locked = new Set();
 const SHOWN = 8; // printers listed at once
 const numeric = ["width", "depth", "height", "nozzle", "layer", "capacity"];
 const booleans = ["changer", "confirmed", "sample"];
+const builders = ["fit", "see-fit", "multi", "see-multi", "print-preview"]; // the buttons that make the server work on a print
 
 function nav() {
   const print = location.hash === "#print";
@@ -282,7 +284,7 @@ async function setProject(next, focus = true) {
   $("project-download").hidden = $("downloads").hidden = !active;
   $("print-empty").hidden = !!active;
   $("play-link").href = active ? "/play/" : "#create";
-  for (const id of ["fit", "multi", "print-preview"]) $(id).disabled = !active;
+  for (const id of builders) $(id).disabled = !active;
   $("comparison").hidden = true;
   if (!active) return;
   $("project-download").href = url(`release/project.zip?r=${active.revision}`);
@@ -541,23 +543,50 @@ function showPrint(result) {
   $("comparison").scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" });
 }
 
-function download(bytes, name, type) {
-  const url = URL.createObjectURL(new Blob([bytes], { type }));
-  el("a", { href: url, download: name }).click();
+function download(file) {
+  const url = URL.createObjectURL(file);
+  el("a", { href: url, download: file.name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-$("glb").addEventListener("click", async (event) => {
-  event.preventDefault();
+// The last model built, so that looking at it and then downloading it builds it once.
+let built = { key: "", file: null };
+async function build(key, name, type, request) {
+  if (built.key !== key) built = { key, file: new File([await request()], name, { type }) };
+  return built.file;
+}
+
+async function takeModel(see) {
   if (!active || $("glb").ariaBusy === "true") return;
   $("glb").ariaBusy = "true";
+  $("see-glb").disabled = true;
   say("print-status", "Building the 3D model…");
   try {
-    const bytes = await ask("GET", `jigsaw/${active.seed}.glb?clearance=true&r=${active.revision}`);
-    download(bytes, "twisting-squares.glb", "model/gltf-binary");
-    done("print-status", "3D model downloaded");
+    const path = `jigsaw/${active.seed}.glb?clearance=true&r=${active.revision}`;
+    const file = await build(path, "twisting-squares.glb", "model/gltf-binary", () => ask("GET", path));
+    if (see) {
+      say("print-status", "");
+      await showModel(file, "3D model", { download: () => download(file) });
+    } else {
+      download(file);
+      done("print-status", "3D model downloaded");
+    }
   } catch (error) { say("print-status", error.message, true); }
-  finally { $("glb").ariaBusy = "false"; }
+  finally {
+    $("glb").ariaBusy = "false";
+    $("see-glb").disabled = false;
+  }
+}
+$("glb").addEventListener("click", (event) => { event.preventDefault(); void takeModel(false); });
+$("see-glb").addEventListener("click", () => takeModel(true));
+
+$("open-model").addEventListener("change", async () => {
+  const [file] = $("open-model").files;
+  if (!file) return;
+  say("print-status", "");
+  try { await showModel(file, file.name); }
+  catch (error) { say("print-status", error.message, true); }
+  finally { $("open-model").value = ""; }
 });
 
 // Point at a field that needs attention, opening whatever hides it. Browsers say nothing about a hidden one.
@@ -579,7 +608,7 @@ function onlyOne() {
   return true;
 }
 
-async function printAction(action) {
+async function printAction(action, see = false) {
   if (!active) return;
   if (!selectedProfile) return point($("search"), "Choose a printer first.");
   picking(false);
@@ -591,17 +620,25 @@ async function printAction(action) {
     $("bed").open = true;
     return point($("confirmed"), "Confirm the usable bed dimensions and build height first.");
   }
-  const buttons = ["fit", "multi", "print-preview"].map($);
+  const buttons = builders.map($);
   for (const button of buttons) button.disabled = true;
   say("print-status", action === "preview" ? "Evaluating printable colors…" : "Building the plates…");
   try {
-    const result = await ask("POST", `release/print/${action}?r=${active.revision}`, settings());
+    const path = `release/print/${action}?r=${active.revision}`, setup = settings(), send = () => ask("POST", path, setup);
     if (action === "preview") {
+      const result = await send();
       showPrint(result);
       say("print-status", result.views.length ? "" : "Add spool colors or try the sample palette.", !result.views.length);
     } else {
-      download(result, `twisting-squares-${action}.zip`, "application/zip");
-      done("print-status", "Plates downloaded");
+      const file = await build(path + JSON.stringify(setup), `twisting-squares-${action}.zip`, "application/zip", send);
+      if (see) {
+        say("print-status", "");
+        await showModel(file, action === "fit" ? "Hinged fit test" : "Two-picture square tiles", {
+          bed: { width: $("width").valueAsNumber, depth: $("depth").valueAsNumber }, download: () => download(file) });
+      } else {
+        download(file);
+        done("print-status", "Plates downloaded");
+      }
     }
     remember();
   } catch (error) {
@@ -611,8 +648,10 @@ async function printAction(action) {
   finally { for (const button of buttons) button.disabled = false; }
 }
 $("print-form").addEventListener("submit", (event) => { event.preventDefault(); void printAction("preview"); });
-$("fit").addEventListener("click", () => printAction("fit"));
-$("multi").addEventListener("click", () => printAction("multicolor"));
+for (const [id, action] of [["fit", "fit"], ["multi", "multicolor"]]) {
+  $(id).addEventListener("click", () => printAction(action));
+  $(`see-${id}`).addEventListener("click", () => printAction(action, true));
+}
 $("quit").addEventListener("click", async () => {
   try {
     await ask("POST", "release/quit", {});

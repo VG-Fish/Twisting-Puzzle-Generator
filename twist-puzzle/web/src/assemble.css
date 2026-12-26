@@ -10,7 +10,6 @@
 .stage { grid-area: stage; position: relative; isolation: isolate; height: clamp(180px, 100svh - 294px - 25vw, 72vw); margin-inline: calc(-1 * var(--gutter)); background: var(--surface); }
 .stage[data-flat] { height: clamp(180px, 100svh - 354px - 25vw, 100vw); }
 #board, .slots { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.loading { position: absolute; inset: 0; display: grid; place-content: center; padding: 20px; text-align: center; }
 
 .board-slot {
   --edge: #78837f;
@@ -69,46 +68,11 @@
 .more button:enabled:hover { border-color: transparent; text-decoration-color: currentColor; }
 .download { display: inline-flex; align-items: center; min-height: 44px; }
 
-/* On a phone a dialog is a whole screen with Close under the thumb. Its canvas never scrolls, so it can't trap a swipe. */
-html:has(dialog[open]) { overflow: hidden; }
-dialog {
-  width: 100%;
-  max-width: none;
-  height: 100dvh;
-  max-height: none;
-  margin: 0;
-  padding: 16px var(--gutter) max(16px, env(safe-area-inset-bottom));
-  border: 0;
-  color: inherit;
-  background: var(--ground);
-}
-dialog[open] { display: grid; grid-template: "title" auto "show" minmax(0, 1fr) "controls" auto "close" auto / minmax(0, 1fr); gap: 14px; }
-dialog::backdrop { background: rgb(21 25 26 / .5); }
-dialog h2 { grid-area: title; }
-dialog form { grid-area: close; }
-dialog form button { width: 100%; }
-dialog > img { grid-area: show; width: 100%; height: 100%; object-fit: contain; }
-.model-stage { grid-area: show; position: relative; min-height: 0; margin-inline: calc(-1 * var(--gutter)); background: var(--surface); }
-.model-stage canvas { width: 100%; height: 100%; cursor: grab; touch-action: none; }
-.model-stage canvas:active { cursor: grabbing; }
-.model-controls { --contact: var(--wrong); grid-area: controls; display: grid; gap: 10px; max-height: 50dvh; overflow: auto; overscroll-behavior: contain; }
-.motion { display: grid; grid-template-columns: auto minmax(0, 1fr) 5ch; align-items: center; column-gap: 12px; }
-.motion input { width: 100%; }
-.motion output { font-variant-numeric: tabular-nums; text-align: right; }
-.model-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.model-actions button { flex: 1 0 auto; padding-inline: 12px; }
-.model-actions button[aria-pressed="true"] { color: var(--plum); border-color: var(--plum); }
 #layers-caption { min-height: 3em; }
 #layers-caption[data-blocked="true"] { color: var(--wrong); }
 #layers-bands { grid-column: 2; height: 4px; margin-inline: 12px; }
 .note { color: var(--muted); }
 
-@media (min-width: 600px) {
-  dialog { width: min(92vw, 800px); height: min(92dvh, 760px); margin: auto; padding: 20px 24px 24px; border-radius: var(--radius); }
-  dialog[open] { grid-template: "title close" auto "show show" minmax(0, 1fr) "controls controls" auto / minmax(0, 1fr) auto; align-items: center; }
-  dialog > img, .model-stage { align-self: stretch; }
-  .model-stage { margin-inline: 0; }
-}
 @media (min-width: 900px) {
   .play { grid-template: "head head" auto "stage side" auto / minmax(0, 1fr) 304px; gap: 20px 32px; padding-top: 20px; }
   .play h1 { font-size: 2.25rem; }
@@ -126,7 +90,4 @@ dialog > img { grid-area: show; width: 100%; height: 100%; object-fit: contain; 
   .counter { grid-area: auto; }
   .stage, .stage[data-flat] { height: max(220px, 100svh - 56px); margin-right: 0; }
   .tray { grid-template-columns: repeat(8, minmax(0, 1fr)); margin-inline: 0; }
-  dialog { width: 100%; height: 100dvh; padding-block: 8px; border-radius: 0; }
-  .model-dialog[open] { grid-template: "show title close" auto "show controls controls" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr) auto; }
-  .model-controls { align-self: start; max-height: 100%; }
 }

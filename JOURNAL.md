@@ -63,7 +63,10 @@ The owner couldn't open the Space on a phone and plans to post it on Reddit.
 - **Safari.** The app ran through in WebKit, Safari's engine, on this Mac at 390 x 664 without errors. Its sliders were gray with a small handle, so the sliders are now drawn by the page and look the same everywhere.
 - **Holding a piece.** Phones treat a finger held on a picture as a request for a menu, which would end the drag. Holding a piece now picks it up. Only simulated so far.
 - **GitHub.** With other fonts, the header was 27 px too wide at 320 px, so the narrowest phones show only the mark.
-- **Still open:** a real iPhone and Android phone, and everything listed below.
+- **Look at a model before or after downloading it.** Each download on Print has a **Preview**, and **View a downloaded model** opens a ZIP, 3MF or GLB again without sending it anywhere. Plates lie on the chosen printer's bed with a line every 10 mm. One plate in four colors held 115 MB of text, more than a phone could load at once, so `web/src/model-file.js` reads it in pieces (1.7 s on this Mac).
+- **On simulated phones.** GitHub now runs the whole app in Chrome on an Android emulator and in Safari in the iPhone simulator, with touches that come from the phone's own system (`web/tests/device.phone.js`). It found two faults, both fixed: a slow press on an iPhone selected a button's words and ignored the press, and the page jumped while a photo was being read.
+- **Types.** The page's JavaScript is now checked for type errors (`npm run types`, part of `check.py`). There were 131 messages and there are none now.
+- **Still open:** a physical iPhone and Android phone, and everything listed below.
 
 ## 25 December, later: the release app (Built, Space private)
 

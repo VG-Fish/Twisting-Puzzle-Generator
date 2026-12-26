@@ -162,6 +162,15 @@ try {
   await tap("#print-link");
   await until("location.hash === '#print'", "the print page");
   await check("print");
+  await tap("#printer-options button", 1);
+  await phone.run(`(() => { for (const color of ["#101010", "#f4f4f4", "#a8442b"]) { document.getElementById("hex").value = color; document.getElementById("add-hex").click(); }
+    document.getElementById("capacity").value = 3; document.getElementById("confirmed").checked = true; return 0; })()`);
+  await tap("#see-multi");
+  await until("document.getElementById('model-window').open && document.getElementById('plate-size').textContent", "the print plates", 240);
+  await pause(1000);
+  await check("plates");
+  await tap("#model-window form button");
+  await until("!document.getElementById('model-window').open", "the plates to close", 20);
   await tap("#play-link");
   await until("document.querySelectorAll('.tray-slot').length === 16 && !document.getElementById('solve').disabled", "the pieces", 180);
   await listen();

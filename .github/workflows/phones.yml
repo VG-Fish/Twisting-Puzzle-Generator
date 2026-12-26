@@ -41,7 +41,7 @@ jobs:
       - name: Start the app
         run: |
           uv run --locked --python 3.13 python -c "from pathlib import Path; from tests.test_phone import photo; photo(Path('/tmp/photo.jpg'), (3000, 4000))"
-          nohup uv run --locked --python 3.13 python -m server.release --hosted --port 8000 --data /tmp/data > /tmp/server.log 2>&1 &
+          nohup .venv/bin/python -m server.release --hosted --port 8000 --data /tmp/data > /tmp/server.log 2>&1 &
           curl --retry 60 --retry-delay 1 --retry-all-errors -sf -o /dev/null http://localhost:8000/
       - if: matrix.phone == 'iphone'
         run: |
