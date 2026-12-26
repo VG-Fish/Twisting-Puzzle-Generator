@@ -67,13 +67,15 @@ function step(name, focus = true) {
 // but the second picture is only painted in here, in stripes, instead of standing on ridges.
 const hero = (() => {
   const canvas = $("hero-puzzle"), slider = $("hero-angle"), N = 4, STRIPES = 7;
+  // Part of the way round, where the squares are plainly turning and Summer can still be recognised.
+  const BEST = Number(slider.defaultValue);
   let pictures, loading, glide = 0, turned = false;
 
   function draw() {
     const side = canvas.clientWidth;
     if (!pictures || !side) return;
     const size = Math.round(side * Math.min(devicePixelRatio, 2)), degrees = Number(slider.value), angle = degrees * Math.PI / 180;
-    // The turning squares need up to 1.41 times the room. Step back a little as they do, so that they are big at rest.
+    // The turning squares need up to 1.41 times the room. Step back a little as they do, so that they are big when closed.
     const tile = size / N / Math.sqrt(Math.SQRT2 * (Math.cos(angle) + Math.sin(angle)));
     if (canvas.width !== size) canvas.width = canvas.height = size;
     const ctx = canvas.getContext("2d");
@@ -110,13 +112,14 @@ const hero = (() => {
   }
   const stop = () => cancelAnimationFrame(glide);
 
-  // Turn once, to show that it can.
+  // Turn once to Winter and back, to show that it can.
   function play() {
-    const start = performance.now() + 900;
+    const start = performance.now() + 1400, OUT = 2200, WAIT = 1100;
     const frame = (now) => {
-      const part = Math.min(1, Math.max(0, (now - start) / 2600));
-      turn(90 * part * part * (3 - 2 * part));
-      if (part < 1) glide = requestAnimationFrame(frame);
+      const past = Math.max(0, now - start), back = past - OUT - WAIT;
+      const part = Math.min(1, Math.max(0, back > 0 ? 1 - back / OUT : past / OUT));
+      turn(BEST + (90 - BEST) * part * part * (3 - 2 * part));
+      if (back < OUT) glide = requestAnimationFrame(frame);
     };
     glide = requestAnimationFrame(frame);
   }
@@ -134,8 +137,9 @@ const hero = (() => {
     } catch { return; } // the page works without it
     if ($("start").hidden || !$("preview").hidden) return;
     $("hero").hidden = false;
-    draw();
-    if (!turned && !calm.matches) play();
+    if (turned) return draw();
+    turn(BEST); // a browser may bring back the slider's place from the last visit
+    if (!calm.matches) play();
     turned = true;
   }
 

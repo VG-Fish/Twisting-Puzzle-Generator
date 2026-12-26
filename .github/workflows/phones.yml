@@ -48,7 +48,10 @@ jobs:
           sudo safaridriver --enable
           IPHONE=$(xcrun simctl list devices available | grep -m1 -E '^ +iPhone [0-9]+ \(' | grep -oE '[0-9A-F-]{36}')
           xcrun simctl bootstatus "$IPHONE" -b
-          xcrun simctl openurl "$IPHONE" "$ADDRESS"
+          for TRY in 1 2 3 4 5; do # a simulator that has just started can be too busy to answer
+            xcrun simctl openurl "$IPHONE" "$ADDRESS" && break
+            [ "$TRY" -lt 5 ] && sleep 15
+          done
           sleep 20
           export IPHONE
           node web/tests/device.phone.js
