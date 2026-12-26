@@ -47,7 +47,7 @@
 .tray-slot img { width: 100%; height: 100%; pointer-events: none; }
 .tray-slot.lifted img { opacity: .25; }
 /* Only a piece takes over the finger. A swipe that starts anywhere else scrolls the page. */
-.occupied { cursor: grab; touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.occupied { cursor: grab; touch-action: none; }
 .drag-ghost { position: fixed; z-index: 3; width: 96px; pointer-events: none; transform: translate(-50%, -50%); }
 @media (hover: hover) {
   .board-slot:not(.occupied, .over, [aria-pressed="true"]):hover { --edge: var(--ink); }

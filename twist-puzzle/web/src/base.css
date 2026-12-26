@@ -32,6 +32,8 @@ img, canvas { display: block; max-width: 100%; }
 button, a, label, input { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--plum); outline-offset: 3px; }
 
+/* A press that lasts too long must not select a button's words: Safari then ignores the press. */
+button, .button, summary, nav a { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* 44px is a comfortable finger target. 16px text stops iPhones zooming in when a field is tapped. */
 button, .button {
   display: inline-flex;

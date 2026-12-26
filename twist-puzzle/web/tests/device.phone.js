@@ -23,6 +23,9 @@ async function android() {
   const port = new URL(ADDRESS).port;
   adb("reverse", `tcp:${port}`, `tcp:${port}`);
   adb("shell", "echo 'chrome --disable-fre --no-first-run --no-default-browser-check --remote-allow-origins=*' > /data/local/tmp/chrome-command-line");
+  // The emulator's own pop-ups would cover the page: "isn't responding" boxes and Chrome's offer of notifications.
+  adb("shell", "settings", "put", "global", "hide_error_dialogs", "1");
+  adb("shell", "pm", "grant", "com.android.chrome", "android.permission.POST_NOTIFICATIONS");
   adb("shell", "am", "set-debug-app", "--persistent", "com.android.chrome");
   adb("shell", "am", "start", "-W", "-n", "com.android.chrome/com.google.android.apps.chrome.Main", "-d", ADDRESS);
   adb("forward", "tcp:9222", "localabstract:chrome_devtools_remote");
@@ -52,9 +55,11 @@ async function android() {
     if (page !== measured) origin = await (async () => {
       const [sideways, down] = String(adb("shell", "wm", "size")).match(/(\d+)x(\d+)/).slice(1).map(Number);
       await run("window.touched = null; addEventListener('pointerdown', (e) => { window.touched = [e.clientX, e.clientY]; }, { capture: true, once: true }); 0");
-      const spot = [Math.round(sideways * .97), Math.round(down * .55)];
-      input("tap", ...spot);
-      for (let n = 0; n < 50 && !await run("Boolean(window.touched)"); n += 1) await pause(100);
+      const spot = [Math.round(sideways * .92), Math.round(down * .55)];
+      for (let n = 0; n < 50 && !await run("Boolean(window.touched)"); n += 1) {
+        if (n % 20 === 0) input("tap", ...spot);
+        await pause(100);
+      }
       const [pageX, pageY] = await run("window.touched");
       return [spot[0] - pageX * scale, spot[1] - pageY * scale];
     })();

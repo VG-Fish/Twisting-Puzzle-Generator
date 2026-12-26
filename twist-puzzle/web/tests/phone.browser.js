@@ -53,6 +53,7 @@ async function assertFits(page, where) {
       if (!r.width || !r.height || !one.checkVisibility({ visibilityProperty: true }) || one.closest(".file-input")) continue;
       if (r.left < -1 || r.right > innerWidth + 1) problems.push(name + " is cut off at " + Math.round(r.left) + " to " + Math.round(r.right));
       if (one.matches("input:not([type=range], [type=checkbox]), select") && parseFloat(getComputedStyle(one).fontSize) < 16) problems.push(name + " makes an iPhone zoom in");
+      if (one.matches("button, .button, summary, nav a") && getComputedStyle(one).userSelect !== "none") problems.push(name + " can have its words selected by a slow press");
       const inText = one.matches("p a, li a"), least = one.matches(".tray-slot, .board-slot") ? 24 : one.matches("[type=range]") ? 36 : 44;
       const target = one.matches("[type=checkbox]") ? one.closest("label").getBoundingClientRect() : r;
       if (one.matches("a, button, input, select, summary, label.button") && !inText && (target.height < least || target.width < Math.min(least, 40)))
