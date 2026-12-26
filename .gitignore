@@ -4,3 +4,4 @@ print-files/
 .claude/
 .DS_Store
 __pycache__/
+private-markdown/
