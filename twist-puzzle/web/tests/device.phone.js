@@ -171,11 +171,14 @@ try {
   await until("document.querySelectorAll('#printer-options button').length > 0 && !document.getElementById('example').disabled", "the start");
   await listen();
   await check("start");
-  await until("document.getElementById('hero-angle').value === '90'", "the front page's puzzle to turn");
+  const angle = "document.getElementById('hero-angle').value"; // it stays at 0 on a phone that asks for less motion, as the emulator does
+  await until(`!document.getElementById('hero').hidden && ${angle} === (matchMedia('(prefers-reduced-motion: reduce)').matches ? '0' : '90')`, "the front page's puzzle");
+  await pause(1000);
+  const turned = await phone.run(angle);
   const [x, y] = await middle("#hero .preview-stage");
   await phone.drag([x + 70, y], [x - 70, y], false);
   await check("looked-around");
-  assert.equal(await phone.run("document.getElementById('hero-angle').value"), "90", "looking around doesn't turn the squares");
+  assert.equal(await phone.run(angle), turned, "looking around doesn't turn the squares");
   await tap("#example");
   await until("!document.getElementById('make').disabled", "the example's pictures");
   if (PHOTO) { // given by script, since a test can't work the system's own photo picker
