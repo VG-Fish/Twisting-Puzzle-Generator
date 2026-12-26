@@ -37,7 +37,7 @@ def palette(config: Config, a: Image.Image, b: Image.Image, setup: PrintSettings
 
     def evaluate(codes: tuple[str, ...]) -> Palette:
         return Palette(codes, filament.reduce_ridged(views[0], views[1], p, len(codes), codes, setup.nozzle, dot,
-                                                      layer_height=setup.layer, on_printer=True))
+                                                      layer_height=setup.layer, on_printer=True, smooth=setup.smooth))
 
     if setup.override:
         return evaluate(tuple(dict.fromkeys(code.lower() for code in setup.override)))
@@ -104,6 +104,8 @@ def plates(config: Config, seed: int, setup: PrintSettings, colors: Palette | No
         notes.extend(["Assign the parts to the specified slots. Use a prime tower and verify the sliced layers.",
                       "Import as one object with multiple parts in Bambu Studio, OrcaSlicer or PrusaSlicer.",
                       "The base and pins use slot 1."])
+        if setup.smooth:
+            notes.append("Small color specks were smoothed away.")
         notes.extend(f"Slot {i + 1}  {code}" for i, code in enumerate(colors.slots))
     else:
         notes.append("Open each plate as models in Cura. These adjusted hinged pieces use one filament for the fit test.")

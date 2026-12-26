@@ -27,7 +27,7 @@ const owned = new Map();
 const locked = new Set();
 const SHOWN = 8; // printers listed at once
 const numeric = ["width", "depth", "height", "nozzle", "layer", "capacity"];
-const booleans = ["changer", "confirmed", "sample"];
+const booleans = ["changer", "confirmed", "sample", "smooth"];
 const builders = ["fit", "see-fit", "multi", "see-multi", "print-preview"]; // the buttons that make the server work on a print
 
 function nav() {
@@ -63,28 +63,35 @@ function step(name, focus = true) {
 }
 
 // The first thing to see: the example as a printed puzzle, from the seat where both of its pictures are clearest.
-// Dragging it turns the squares, never the view, so it always stays at its best.
+// Dragging looks around it, the slider turns its squares, and the name of a picture goes back to the best view of it.
 const hero = (() => {
   const canvas = $("hero-puzzle"), slider = $("hero-angle");
-  let model, request, glide = 0;
+  let model, best, request, glide = 0;
+
+  // The turning squares need up to 1.41 times the room, and so does the puzzle seen from the side. Step back a little
+  // for either, so that it is big when closed and seen from its best side.
+  function fit() {
+    const angle = Number(slider.value) * Math.PI / 180;
+    const closed = (Math.SQRT2 / (Math.cos(angle) + Math.sin(angle))) ** .7;
+    const aside = Math.min(1, model.camera.position.angleTo(best)); // in radians
+    model.camera.zoom = closed + (.8 - closed) * aside * aside * (3 - 2 * aside);
+    model.camera.updateProjectionMatrix();
+  }
 
   function turn(degrees) {
     slider.value = degrees;
     slider.ariaValueText = degrees < 1 ? "Summer" : degrees > 89 ? "Winter" : `Turned ${Math.round(degrees)} degrees`;
-    // The turning squares need up to 1.41 times the room. Step back a little as they do, so that they are big when closed.
-    const angle = degrees * Math.PI / 180;
-    model.camera.zoom = (Math.SQRT2 / (Math.cos(angle) + Math.sin(angle))) ** .7;
-    model.camera.updateProjectionMatrix();
+    fit();
     model.set({ twist: degrees });
   }
   const stop = () => { cancelAnimationFrame(glide); request?.abort(); };
 
-  // Turn once, to show that it can.
-  function play() {
-    const start = performance.now() + 900;
+  function play(to, seconds, wait = 0) {
+    if (calm.matches) return turn(to);
+    const from = Number(slider.value), start = performance.now() + wait * 1000;
     const frame = (now) => {
-      const part = Math.min(1, Math.max(0, (now - start) / 2600));
-      turn(90 * part * part * (3 - 2 * part));
+      const part = Math.min(1, Math.max(0, (now - start) / 1000 / seconds));
+      turn(from + (to - from) * part * part * (3 - 2 * part));
       if (part < 1) glide = requestAnimationFrame(frame);
     };
     glide = requestAnimationFrame(frame);
@@ -99,29 +106,25 @@ const hero = (() => {
       if (signal.aborted) return;
       $("hero").hidden = false; // first, because the viewer measures its room
       const one = quietViewer(new Viewer(canvas));
-      one.controls.enabled = false;
       await one.show(bytes);
+      best = one.camera.position.clone();
       model = one;
+      model.controls.addEventListener("change", fit);
     } catch { // the page works without it
       $("hero").hidden = true;
       return;
     }
     turn(0);
-    if (!signal.aborted && !calm.matches) play();
+    if (!signal.aborted && !calm.matches) play(90, 2.6, .9); // once, to show that it turns
   }
 
   slider.addEventListener("input", () => { stop(); turn(Number(slider.value)); });
-  for (const kind of ["pointerdown", "keydown"]) $("hero").addEventListener(kind, stop);
-  let from;
-  canvas.addEventListener("pointerdown", (event) => {
-    from = { x: event.clientX, angle: Number(slider.value) };
-    canvas.setPointerCapture(event.pointerId);
+  for (const kind of ["pointerdown", "keydown"]) slider.addEventListener(kind, stop);
+  for (const [id, to] of /** @type {const} */ ([["summer", 0], ["winter", 90]])) $(id).addEventListener("click", () => {
+    stop();
+    model.front();
+    play(to, .6);
   });
-  canvas.addEventListener("pointermove", (event) => {
-    if (from) turn(Math.min(90, Math.max(0, from.angle + (event.clientX - from.x) / canvas.clientWidth * 130)));
-  });
-  canvas.addEventListener("pointerup", () => { from = null; });
-  canvas.addEventListener("pointercancel", () => { if (from) turn(from.angle); from = null; }); // the page scrolls instead
   return { show, stop, get ready() { return Boolean(model); } };
 })();
 
@@ -286,6 +289,12 @@ function quietViewer(one) {
   one.mat.visible = one.controls.enableZoom = one.controls.enablePan = false;
   one.controls.rotateSpeed = .5; // so that one swipe doesn't end up behind it
   one.canvas.style.touchAction = "pan-y pinch-zoom";
+  let before;
+  one.canvas.addEventListener("pointerdown", () => { before = one.camera.position.clone(); });
+  one.canvas.addEventListener("pointercancel", () => { // the page scrolls after all, so undo the little that moved
+    one.camera.position.copy(before);
+    one.controls.update();
+  });
   return one;
 }
 
@@ -411,7 +420,7 @@ function choose(printer, saved) {
   selectedProfile = printer;
   raised = false;
   const defaults = { width: printer.width, depth: printer.depth, height: printer.height, nozzle: .4, layer: .2,
-    capacity: 1, changer: false, confirmed: false, sample: false };
+    capacity: 1, changer: false, confirmed: false, sample: false, smooth: false };
   for (const id of numeric) $(id).value = saved?.[id] ?? defaults[id];
   for (const id of booleans) $(id).checked = saved?.[id] ?? defaults[id];
   picking(false);
@@ -479,6 +488,7 @@ $("hex").addEventListener("keydown", (event) => {
   addColor($("hex").value);
 });
 $("print-form").addEventListener("change", (event) => {
+  if (target(event).id === "smooth" && !$("comparison").hidden) return void printAction("preview"); // to see what it does at once
   if (["width", "depth", "height"].includes(target(event).id)) $("confirmed").checked = false;
   if (selectedProfile && target(event).id === "changer") {
     if ($("changer").checked && $("capacity").valueAsNumber === 1) $("capacity").value = selectedProfile.changer;
@@ -590,7 +600,7 @@ async function printAction(action, see = false) {
     $("bed").open = true;
     return point($("confirmed"), "Confirm the usable bed dimensions and build height first.");
   }
-  const buttons = builders.map($);
+  const buttons = [...builders, "smooth"].map($);
   for (const button of buttons) button.disabled = true;
   say("print-status", action === "preview" ? "Evaluating printable colors…" : "Building the plates…");
   try {

@@ -64,13 +64,13 @@
       </div>
       <div id="hero" hidden>
         <div class="preview-stage"><div class="model-room">
-          <canvas id="hero-puzzle" role="img" aria-label="Sixteen hinged squares showing a painting of Summer. Turning them shows Winter."></canvas>
+          <canvas id="hero-puzzle" role="img" aria-label="Sixteen hinged squares showing a painting of Summer. Turning them shows Winter. Drag to look around."></canvas>
         </div></div>
         <div class="twist">
           <input id="hero-angle" type="range" min="0" max="90" value="0" aria-valuetext="Summer">
-          <span aria-hidden="true">Summer</span>
+          <button id="summer" class="quiet">Summer</button>
           <label for="hero-angle">Twist</label>
-          <span aria-hidden="true">Winter</span>
+          <button id="winter" class="quiet">Winter</button>
         </div>
       </div>
       <p id="privacy" class="small" hidden>The Space processes uploaded pictures on its server. Your private workspace is deleted after 24 hours without use, or after 30 minutes when the Space is full. It may also disappear on restart. Download your project to keep a copy.</p>
@@ -120,6 +120,7 @@
             <label class="field">Slots, in order<input id="override" placeholder="#202020, #faf7e8" pattern="[\s,]*(#[0-9a-fA-F]{6}([\s,]+|$))*" title="Hex colors with commas between them." autocapitalize="none" autocomplete="off" spellcheck="false"></label>
           </details>
           <label class="check"><input id="sample" type="checkbox"> Preview a sample palette</label>
+          <label class="check"><input id="smooth" type="checkbox"> Smooth away small color specks, so there is less to print</label>
           <button type="submit" id="print-preview" class="primary">Preview print colors</button>
           <section id="comparison" hidden>
             <h3>Print preview</h3>

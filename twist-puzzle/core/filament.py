@@ -25,6 +25,8 @@ from core.twist import pose, sign, twist
 
 FEWEST, MOST = 2, 8   # colours
 MOST_GIVEN = 12       # filaments to choose from
+SPECK = 25.0          # mm2: when small specks are smoothed away, patches smaller than this go too (5 x 5 mm)
+SOFTEN = 0.8          # mm: how far each colour is blurred first, which rounds ragged edges and drops thin lines
 JUST_SEEN = 2.3       # a difference in CIELAB that can just be seen, side by side
 HEX = re.compile(r"#?([0-9a-fA-F]{6}|[0-9a-fA-F]{3})")
 TO_XYZ = np.array([[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0721750], [0.0193339, 0.1191920, 0.9503041]])
@@ -222,7 +224,8 @@ def reduce(sheet, p, colours, filaments=(), narrowest=0.8, dot=0.1):
                    float((labels != first).mean()), shares)
 
 
-def reduce_ridged(a, b, p, colours, filaments=(), narrowest=0.8, dot=0.1, *, layer_height=LAYER, on_printer=False):
+def reduce_ridged(a, b, p, colours, filaments=(), narrowest=0.8, dot=0.1, *, layer_height=LAYER, on_printer=False,
+                  smooth=False):
     """Pictures A and B on V-ridged tiles (core/ridges.py) in `colours` filament colours, as a printer that changes
     filament could make them. `filaments` are as for `reduce`; without them the colours are picked from both pictures.
 
@@ -230,7 +233,9 @@ def reduce_ridged(a, b, p, colours, filaments=(), narrowest=0.8, dot=0.1, *, lay
     colour at each place along it: the colour its picture has there, as the seat sees it. Near the tip the ridge is too
     thin in a layer for its two sides to be two patches at least `narrowest` mm wide. There both sides take one colour,
     the darker of the two, and both views see it: that is where some of the wrong picture shows. Along each ridge, in
-    each layer, a run of one colour shorter than `narrowest` takes the colour of the nearer run that is long enough."""
+    each layer, a run of one colour shorter than `narrowest` takes the colour of the nearer run that is long enough.
+
+    With `smooth`, small specks are first taken out of both pictures (see `without_specks`)."""
     for one in (a, b):
         if one.width * p.rows != one.height * p.cols:
             raise ValueError(f"This picture doesn't divide into {p.rows} x {p.cols} square tiles.")
@@ -243,6 +248,8 @@ def reduce_ridged(a, b, p, colours, filaments=(), narrowest=0.8, dot=0.1, *, lay
                          colours, from_hex(filaments) if filaments else None)
     inks = lab(palette / 255).astype(np.float32)
     labels = [nearest(one, inks) for one in seen]
+    if smooth:
+        labels = [without_specks(one, len(palette), p.cols * p.tile / one.shape[1]) for one in labels]
     darker = np.argsort(np.argsort(inks[:, 0], kind="stable"))  # each colour's place from darkest to lightest
 
     n, gap = dots(p, dot)
@@ -497,6 +504,23 @@ def kmeans(points, weight, count, tries=8, steps=100):
 def nearest(seen, inks):
     """The palette colour closest to every dot. A tie goes to the first."""
     return (-2 * seen @ inks.T + (inks ** 2).sum(axis=1)).argmin(axis=-1).astype(np.uint8)
+
+
+def without_specks(labels, count, dot):
+    """A picture in filament colours with fewer, larger patches, so there is less to print. `dot` is mm a dot.
+
+    Each colour is blurred a little and every dot takes the strongest one. Then every patch that is still smaller than
+    SPECK takes the colours around it. A picture made only of specks is left as it was."""
+    parts = np.stack([ndimage.gaussian_filter((labels == k).astype(np.float32), SOFTEN / dot, mode="nearest") for k in range(count)])
+    out = parts.argmax(axis=0).astype(labels.dtype)
+    speck = np.zeros(out.shape, bool)
+    for k in range(count):
+        patch, _ = ndimage.label(out == k)
+        speck |= (np.bincount(patch.ravel())[patch] * dot ** 2 < SPECK) & (patch > 0)
+    if speck.all():
+        return labels
+    i, j = ndimage.distance_transform_edt(speck, return_distances=False, return_indices=True)
+    return out[i, j]
 
 
 def clean(labels, count, reach, steps=12):

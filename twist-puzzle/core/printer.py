@@ -40,6 +40,7 @@ class PrintSettings(BaseModel):
     locked: list[Colour] = Field(default_factory=list, max_length=MOST)
     override: list[Colour] = Field(default_factory=list, max_length=MOST)
     sample: bool = False
+    smooth: bool = False
 
     @property
     def slots(self) -> int:

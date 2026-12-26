@@ -26,7 +26,7 @@ Drag the 16 pieces into place with a finger or mouse, or use the keyboard. **Rot
 
 ### Print (beta)
 
-Choose your printer from 342 models, or enter your own bed size, then preview the plates in 3D and download them. **View a downloaded model** opens a saved file again, without uploading it.
+Choose your printer from 342 models, or enter your own bed size, then preview the plates in 3D and download them. **View a downloaded model** opens a saved file again, without uploading it. Tick **Smooth away small color specks** to print fewer, larger patches of color.
 
 | Your printer | What you can print |
 | --- | --- |

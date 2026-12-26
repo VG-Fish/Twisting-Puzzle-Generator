@@ -133,9 +133,24 @@ const until = async (code, what, seconds = 90) => {
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await pause(200)) if (await phone.run(`Boolean(${code})`).catch(() => false)) return;
   throw new Error(`Gave up waiting for: ${what}. ${await phone.run("[location.href, document.body.innerText.slice(0, 500), ...(window.touches ?? []).slice(-40)].join('\\n')")}`);
 };
-const middle = (pick, n = 0) => phone.run(`(() => { const one = document.querySelectorAll(${JSON.stringify(pick)})[${n}]; let r = one.getBoundingClientRect();
-  if (r.top < 0 || r.bottom > innerHeight) { one.scrollIntoView({ block: "center", behavior: "instant" }); r = one.getBoundingClientRect(); }
-  return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+// The middle of an element, scrolled into view by a finger in the page's margin if it has to be.
+const middle = async (pick, n = 0) => {
+  const one = `document.querySelectorAll(${JSON.stringify(pick)})[${n}]`;
+  for (let tries = 0; ; tries += 1) {
+    const [x, y, top, bottom, width, height] = await phone.run(`(() => { const r = ${one}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.top, r.bottom, innerWidth, innerHeight]; })()`);
+    if (top >= 0 && bottom <= height) return [x, y];
+    if (tries < 12) {
+      const away = y - height / 2, move = Math.sign(away) * Math.min(height * .6, Math.max(60, Math.abs(away)));
+      await phone.drag([width - 8, (height + move) / 2], [width - 8, (height - move) / 2], false);
+      await pause(1200);
+    } else {
+      console.log("SCROLLED BY SCRIPT, not by touch, to", pick);
+      await phone.run(`${one}.scrollIntoView({ block: "center", behavior: "instant" })`);
+      await pause(400);
+    }
+    assert.ok(tries < 15, `${pick} can't be brought into view`);
+  }
+};
 const tap = async (pick, n) => { await middle(pick, n); await pause(400); await phone.tap(await middle(pick, n)); await pause(400); };
 const text = (id) => phone.run(`document.getElementById("${id}").textContent`);
 const listen = () => phone.run("window.touches ??= (['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'contextmenu'].forEach((name) => addEventListener(name, (e) => touches.push([name, Math.round(e.clientX), Math.round(e.clientY), Math.round(e.timeStamp), e.target.className].join(' ')), true)), []); window.problems ??= (addEventListener('error', (e) => problems.push(String(e.message))), addEventListener('unhandledrejection', (e) => problems.push(String(e.reason))), []); 0");

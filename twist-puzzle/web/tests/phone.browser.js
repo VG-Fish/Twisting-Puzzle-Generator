@@ -69,19 +69,35 @@ async function assertFits(page, where) {
 
 const inView = (page, pick) => page.run(`(() => { const r = document.querySelector(${JSON.stringify(pick)}).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`);
 
-test("the front page opens on Summer in 3D, turns once to Winter, and turns by touch", async () => {
-  const page = await openPhone(390, 664);
+test("the front page opens on Summer in 3D, turns once to Winter, and can be looked around by touch", async () => {
+  const page = await openPhone(390, 480);
+  const picture = async () => {
+    const clip = await page.run(`(() => { const stage = document.querySelector("#hero .preview-stage"); stage.scrollIntoView({ block: "center", behavior: "instant" });
+      const r = stage.getBoundingClientRect(); return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height, scale: 1 }; })()`);
+    await pause(200);
+    return (await page.send("Page.captureScreenshot", { format: "png", clip })).data;
+  };
   try {
     await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.turns = []; const look = () => {
       if (document.getElementById("hero")?.checkVisibility()) window.turns.push(Number(document.getElementById("hero-angle").value));
       requestAnimationFrame(look); }; look();` });
     await page.send("Page.reload");
-    await page.until("window.turns?.at(-1) === 90", "Winter", 30);
+    await page.until("window.turns?.at(-1) === 90", "Winter", 120); // a server that has just started builds the model first
     assert.equal(await page.run("window.turns[0]"), 0);
     await assertFits(page, "front page with the puzzle");
-    const [x, y] = await page.middle("#hero-puzzle");
+    const best = await picture(), [x, y] = await page.middle("#hero-puzzle"), top = await page.run("scrollY");
+    assert.ok(top > 60, "there is room to scroll back up");
+    await page.swipe([x, y], [x, y + 60]);
+    assert.ok(await page.run("scrollY") < top, "a finger moving down scrolls the page");
+    assert.ok(await picture() === best, "and leaves the puzzle as it was");
     await page.swipe([x + 60, y], [x - 60, y]);
-    assert.ok(await page.run("window.turns.at(-1)") < 70, "a sideways swipe turns the squares back");
+    assert.ok(await picture() !== best, "a sideways swipe looks around the puzzle");
+    assert.equal(await page.run("window.turns.at(-1)"), 90, "without turning its squares");
+    await page.tap("#winter");
+    await pause(1000);
+    assert.ok(await picture() === best, "the name of a picture goes back to its best view");
+    await page.tap("#summer");
+    await page.until("window.turns.at(-1) === 0", "Summer");
     assert.deepEqual(page.errors, []);
   } finally { await page.close(); }
 });
@@ -200,6 +216,35 @@ const seen = (page) => page.run(`new Promise((done) => requestAnimationFrame(() 
     done({ covered: covered / 1e4, colours: colours.size });
   });
 })))`);
+
+test("small color specks can be smoothed away, and the preview shows it at once", async () => {
+  const page = await openPhone(390, 664), shown = "document.querySelectorAll('#comparison-views figure figure:last-child img')[0]?.src";
+  try {
+    await page.tap("#example");
+    await page.until("!document.getElementById('make').disabled", "both pictures");
+    await page.tap("#make");
+    await page.until("!document.getElementById('preview').hidden", "the puzzle", 60);
+    await page.tap("#print-link");
+    await page.tap("#printer-options button", 1);
+    await page.tap("label:has(#smooth)");
+    assert.ok(await page.run("document.getElementById('comparison').hidden"), "nothing to compare yet");
+    await page.tap("label:has(#smooth)");
+    await page.tap("label:has(#sample)");
+    await page.tap("#print-preview");
+    await page.until(`!document.getElementById("print-preview").disabled && ${shown}`, "the print preview", 60);
+    const rough = await page.run(shown);
+    await pause(1000); // the page glides to the preview
+    await page.tap("label:has(#smooth)");
+    await page.until(`!document.getElementById("print-preview").disabled && ${shown} !== ${JSON.stringify(rough)}`, "a smoother preview", 60);
+    assert.ok(await page.run("document.getElementById('smooth').checked"));
+    await pause(1000);
+    await assertFits(page, "print preview");
+    if (process.env.PICTURES) await page.picture(join(process.env.PICTURES, "390-smooth.png"));
+    await page.tap("label:has(#smooth)");
+    await page.until(`!document.getElementById("print-preview").disabled && ${shown} === ${JSON.stringify(rough)}`, "the first preview again", 60);
+    assert.deepEqual(page.errors, []);
+  } finally { await page.close(); }
+});
 
 for (const [width, height] of [[320, 568], [390, 664], [844, 390], [768, 1024]]) {
   test(`look at the models before and after downloading them at ${width} x ${height}`, async () => {

@@ -225,6 +225,7 @@ def test_usual_models_skip_the_queue(tmp_path, monkeypatch):
             finish.wait(20)
         return b"glTF"
 
+    monkeypatch.setattr(release, "example_model", bytes)  # it asks for a model of its own the first time
     monkeypatch.setattr(release, "model", model)
     app = release.create_app(tmp_path, hosted=True, warm=True)
     with hosted_client(app) as client, ThreadPoolExecutor() as pool:
@@ -365,6 +366,9 @@ def test_palette_and_rectangular_print_envelope(tmp_path):
             materials = {node.attrib["name"]: node.attrib["displaycolor"] for node in model.findall(".//{*}base")}
             assert materials.keys() <= assignments.keys()
             assert all(assignments[slot] == code for slot, code in materials.items())
+    smooth = setup.model_copy(update={"smooth": True})
+    assert "specks" in plates(config, 1, smooth, palette(config, a, b, smooth))["print-notes.txt"].decode()
+    assert "specks" not in files["print-notes.txt"].decode()
     project.save_print(path, setup, list(selected.slots))
     project.save_print(path, setup, None)
     snapshot = project.print_snapshot(project.reopen(tmp_path, project.export_project(path)))
