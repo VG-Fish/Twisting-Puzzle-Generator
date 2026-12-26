@@ -67,7 +67,7 @@ export class Viewer {
       if (tile) this.tiles.push({ node, row: +tile[1], col: +tile[2] });
       const lid = /^lid_([ab])$/.exec(node.name);
       if (lid) this.lids.push({ node, view: lid[1] });
-      if (node.isMesh) this.prepare(node);
+      if (node instanceof THREE.Mesh) this.prepare(node);
     });
     this.scene.add(model);
     // Ridged tiles only work from a seat at the table. Flat ones are clearest from straight above.

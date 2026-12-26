@@ -120,15 +120,15 @@ test("settings are saved, and a change made outside the app is not overwritten",
   const file = join(PROJECT, "config.json");
   await page.click("#save");
   await page.until("document.getElementById('saved').textContent === 'All settings are saved.'");
-  assert.equal(JSON.parse(readFileSync(file)).puzzle.tile, 80);
-  const byHand = JSON.parse(readFileSync(file));
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).puzzle.tile, 80);
+  const byHand = JSON.parse(readFileSync(file, "utf8"));
   byHand.puzzle.tile = 65;
   writeFileSync(file, JSON.stringify(byHand));
   await page.type("puzzle-tile", 70);
   await page.until("!document.getElementById('save').disabled");
   await page.click("#save");
   await page.until("document.getElementById('saved').textContent.includes('outside the app')");
-  assert.equal(JSON.parse(readFileSync(file)).puzzle.tile, 65);
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).puzzle.tile, 65);
   byHand.puzzle.tile = 80;
   writeFileSync(file, JSON.stringify(byHand, null, 2));
   await page.click("#undo");

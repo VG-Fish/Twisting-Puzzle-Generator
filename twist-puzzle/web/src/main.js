@@ -1,10 +1,10 @@
 import { ask } from "./api.js";
+import { $, target } from "./dom.js";
 import { GOOD } from "./seat.js";
 import { get, groupsFor, parse, put, same, spoken } from "./settings.js";
 import { sizes } from "./twist.js";
 import { Viewer } from "./viewer.js";
 
-const $ = (id) => document.getElementById(id);
 const viewer = new Viewer($("view"));
 const MINE = "mine";  // the owner's two pictures, combined without the generator
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -180,7 +180,7 @@ function showCandidates() {
       ...(bothMine() ? [card(MINE, "Your pictures, combined", ["a", "b"].map((view) => [`/api/inputs/${config.picture[`image_${view}`]}`]))] : [])),
     ...kindsOf(runs).map(([name, group]) => showKind(name, group, ready)));
   box.scrollTop = at;
-  if (focus) box.querySelector(focus)?.focus({ preventScroll: true });
+  if (focus) /** @type {HTMLElement} */ (box.querySelector(focus))?.focus({ preventScroll: true });
 
   const entry = candidates.find((one) => one.seed === candidate), usable = onShow().candidate;
   $("picture-note").textContent = entry && usable === null ?
@@ -213,7 +213,7 @@ function combined() {
 
 // The list is rebuilt on every change, so this finds the same button again afterwards.
 function focusIn(list) {
-  const at = document.activeElement;
+  const at = /** @type {HTMLElement} */ (document.activeElement);
   if (!list.contains(at)) return null;
   const box = at.closest("details");
   return at.dataset.seed !== undefined ? `[data-seed="${at.dataset.seed}"]` :
@@ -383,7 +383,7 @@ function showBatch() {
   $("make-go-on").hidden = !batch || working() || batch.finished >= total;
   $("make-go-on").disabled = asking;
   $("make-bar").hidden = !working();
-  $("make-bar").value = total ? (batch.finished + (batch.part || 0)) / total : 0;
+  /** @type {HTMLProgressElement} */ (document.getElementById("make-bar")).value = total ? (batch.finished + (batch.part || 0)) / total : 0;
   if (asking || !batch) return;
   const trouble = batch.error ? ` ${batch.error}` : failed.length ? ` ${failed.length} failed: ${failed[0]}` : "";
   say($("make-note"),
@@ -496,8 +496,8 @@ function fill(path, text) {
 const unused = () => (config.filament.colours ? "" : " Set the filament colours to 2 or more to see the puzzle in them.");
 
 $("common-filament").addEventListener("change", (event) => {
-  const code = event.target.value;
-  event.target.value = "";
+  const code = target(event).value;
+  target(event).value = "";
   if (!code) return;
   const listed = fields.get("filament.filaments").input.value.split(/[\s,;]+/).filter(Boolean);
   if (listed.some((one) => one.toLowerCase() === code)) return say($("best-note"), `${common.get(code)} is already in your filaments.`);
@@ -666,8 +666,8 @@ const SLIDERS = [["seat-down", "down", "downs"], ["seat-aside", "aside", "asides
 function showGood() {
   if (!viewer.best) return;
   for (const [id, , range] of SLIDERS) {
-    const { min, max } = $(id), share = (angle) => `${((angle - min) / (max - min)) * 100}%`;
-    const [bar, mark] = $(id).nextElementSibling.children, good = viewer.best[range];
+    const min = Number($(id).min), max = Number($(id).max), share = (angle) => `${((angle - min) / (max - min)) * 100}%`;
+    const [bar, mark] = /** @type {HTMLCollectionOf<HTMLElement>} */ ($(id).nextElementSibling.children), good = viewer.best[range];
     bar.hidden = !good;
     if (good) Object.assign(bar.style, { left: share(good[0]), width: `${((good[1] - good[0]) / (max - min)) * 100}%` });
     mark.style.left = share(range === "downs" ? viewer.best.down : 0);
@@ -679,8 +679,8 @@ function showGood() {
 function showSeat() {
   if (!viewer.best) return;
   const seat = viewer.seat(), down = Math.round(seat.down), aside = Math.round(seat.aside);
-  $("seat-down").value = down;
-  $("seat-aside").value = aside;
+  $("seat-down").valueAsNumber = down;
+  $("seat-aside").valueAsNumber = aside;
   $("seat-down-is").textContent = `${down}°`;
   $("seat-aside-is").textContent = aside ? `${Math.abs(aside)}° ${aside > 0 ? "right" : "left"}` : "0°";
   const behind = seat.down <= 0;
@@ -702,7 +702,7 @@ viewer.controls.addEventListener("change", () => { // at most once for each fram
   seatWaiting = true;
   requestAnimationFrame(() => { seatWaiting = false; showSeat(); });
 });
-for (const [id, part] of SLIDERS) $(id).addEventListener("input", (event) => viewer.sit({ ...viewer.seat(), [part]: Number(event.target.value) }));
+for (const [id, part] of SLIDERS) $(id).addEventListener("input", (event) => viewer.sit({ ...viewer.seat(), [part]: Number(target(event).value) }));
 $("seat-best").addEventListener("click", () => viewer.front());
 const narrow = window.matchMedia("(max-width: 1250px)"); // where it would cover the puzzle, so it starts folded
 const fold = () => { $("seat").open = !narrow.matches; };
@@ -784,18 +784,18 @@ function run(frame) {
   requestAnimationFrame(step);
 }
 
-$("twist").addEventListener("input", (event) => { stop(); setTwist(Number(event.target.value)); });
+$("twist").addEventListener("input", (event) => { stop(); setTwist(Number(target(event).value)); });
 $("play").addEventListener("click", play);
 $("show-a").addEventListener("click", () => { viewer.front(); twistTo(0); });
 $("show-b").addEventListener("click", () => { viewer.front(); twistTo(90); });
-$("pins").addEventListener("change", (event) => viewer.set({ pins: event.target.checked }));
-$("lid").addEventListener("change", (event) => viewer.set({ lid: event.target.checked }));
-$("lamp").addEventListener("change", (event) => viewer.switchLamp(event.target.checked));
+$("pins").addEventListener("change", (event) => viewer.set({ pins: target(event).checked }));
+$("lid").addEventListener("change", (event) => viewer.set({ lid: target(event).checked }));
+$("lamp").addEventListener("change", (event) => viewer.switchLamp(target(event).checked));
 $("side").addEventListener("click", () => (viewer.seenFromBehind() ? viewer.front() : viewer.fromBehind()));
 viewer.controls.addEventListener("change", () => { $("side").textContent = viewer.seenFromBehind() ? "See the front" : "See the back"; });
 $("spread").addEventListener("input", (event) => {
   const before = viewer.spread;
-  viewer.set({ spread: Number(event.target.value) / 100 });
+  viewer.set({ spread: Number(target(event).value) / 100 });
   if (!before && viewer.spread) viewer.fromBehind();
   if (!before !== !viewer.spread) update();
 });
@@ -826,8 +826,8 @@ async function saveSettings() {
 $("save").addEventListener("click", () => saveSettings().catch((error) => say($("saved"), error.message, true)));
 $("undo").addEventListener("click", () => use(project.config));
 $("preset").addEventListener("change", async (event) => {
-  const choice = event.target.value;
-  event.target.value = "";
+  const choice = target(event).value;
+  target(event).value = "";
   if (!choice) return;
   try {
     const name = choice.slice("saved:".length);
@@ -871,4 +871,4 @@ try {
 } catch (error) {
   $("notice").textContent = error.message;
 }
-window.viewer = viewer; // for the tests, and for poking at in the console
+Object.assign(window, { viewer }); // for the tests, and for poking at in the console

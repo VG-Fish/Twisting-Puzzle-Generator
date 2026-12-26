@@ -10,6 +10,8 @@ import { openChrome, pause } from "./chrome.js";
 // Another site's link must not choose the workspace.
 const PLANTED = "&workspace=planted";
 
+const port = (server) => /** @type {import("node:net").AddressInfo} */ (server.address()).port;
+
 // localhost shows the outer page and 127.0.0.1 passes everything to the app, so the frame is on another site.
 async function serve(dropCookies) {
   const seen = [];
@@ -17,7 +19,7 @@ async function serve(dropCookies) {
     if (from.url === "/outer") {
       to.setHeader("content-type", "text/html");
       return to.end(`<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0">
-        <iframe style="border:0;display:block;width:100vw;height:100vh" src="http://127.0.0.1:${server.address().port}/#create${PLANTED}"></iframe>`);
+        <iframe style="border:0;display:block;width:100vw;height:100vh" src="http://127.0.0.1:${port(server)}/#create${PLANTED}"></iframe>`);
     }
     if (dropCookies) delete from.headers.cookie;
     const busy = from.url === "/api/catalog" && !seen.some((one) => one.url === from.url); // The page must ask again.
@@ -29,8 +31,8 @@ async function serve(dropCookies) {
       answer.pipe(to);
     }));
   });
-  await new Promise((done) => server.listen(0, done));
-  return { server, seen, address: `http://localhost:${server.address().port}/outer` };
+  await new Promise((done) => server.listen(0, () => done()));
+  return { server, seen, address: `http://localhost:${port(server)}/outer` };
 }
 
 async function visit({ dropCookies = false, blockEverything = false }) {
@@ -105,7 +107,7 @@ test("a working cookie keeps the token out of addresses", async () => {
   assert.ok(api(seen).slice(1).every((one) => one.headers.cookie));
 });
 
-for (const [name, how, storage] of [["cookies dropped", { dropCookies: true }, true], ["all site data blocked", { blockEverything: true }, false]]) {
+for (const { name, how, storage } of [{ name: "cookies dropped", how: { dropCookies: true }, storage: true }, { name: "all site data blocked", how: { blockEverything: true }, storage: false }]) {
   test(`create, play and return with ${name}`, async () => {
     const visited = await visit(how);
     assert.equal(visited.storage, storage);

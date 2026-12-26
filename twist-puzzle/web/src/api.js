@@ -1,3 +1,5 @@
+import { target } from "./dom.js";
+
 // The hosted app keeps each visitor's workspace in a cookie that scripts can't read. Inside the frame on huggingface.co,
 // browsers can drop it. Only then is its token kept here and sent with every request. It is empty while the cookie works.
 const HEADER = "x-workspace", KEY = "workspace", MARK = `&${KEY}=`;
@@ -14,7 +16,7 @@ function keep(next) {
 
 // With storage blocked too, links between our pages carry the token after the #, which browsers never send.
 document.addEventListener("click", (event) => {
-  const link = event.target.closest("a[href]");
+  const link = target(event).closest("a");
   if (!link || !token || stored || link.origin !== location.origin || link.pathname.startsWith("/api/")) return;
   if (link.hash && link.pathname === location.pathname) return; // stays on this page
   link.hash = link.hash.split(MARK)[0] + MARK + token;

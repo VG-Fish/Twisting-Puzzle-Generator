@@ -51,7 +51,7 @@ Work down the panel on the right:
    [Printing in filament colours](#printing-in-filament-colours).
 
 Tests: `uv run pytest tests/test_viewer.py` uses the page in an invisible Chrome and compares what is on screen
-with `core/twist.py`. `npm test` in `web/` checks the page's twist formula against positions written by Python;
+with `core/twist.py`. `npm run types` in `web/` checks the page's types, and `npm test` its twist formula against positions written by Python;
 after changing `core/twist.py`, refresh those with `uv run python -m export.glb`.
 
 ## Assemble the puzzle

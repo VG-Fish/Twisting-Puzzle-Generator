@@ -1,10 +1,10 @@
 import { ask, url } from "./api.js";
 import { AssemblyBoard } from "./assembly-board.js";
+import { $, find } from "./dom.js";
 import { FlatBoard } from "./flat-board.js";
 import { layeredPreview } from "./layers.js";
 import { pinnedPreview } from "./pinned-preview.js";
 
-const $ = (id) => document.getElementById(id);
 const groups = { board: $("slots"), tray: $("tray") };
 const controls = Object.fromEntries(["shuffle", "solve", "rotate", "reference", "check", "twist", "show-pins", "show-layers"].map((id) => [id, $(id)]));
 const instruction = "Drag a piece onto the board, or select a piece and its spot.";
@@ -64,7 +64,7 @@ function update(message) {
     : selected ? "Piece selected. Choose a spot or rotate it." : instruction);
   controls.solve.hidden = solved;
   controls.rotate.disabled = !selected;
-  controls.rotate.hidden = document.querySelector(".keys").hidden = solved;
+  controls.rotate.hidden = find(".keys").hidden = solved;
   controls.check.disabled = placed === 0;
   controls.check.hidden = solved;
   controls.twist.hidden = !solved;
@@ -345,7 +345,7 @@ async function start() {
   } catch (error) {
     $("loading").textContent = error.message;
     for (const id of ["progress", "status", "rotate", "check", "hint", "tray"]) $(id).hidden = true;
-    document.querySelector(".more").hidden = true;
+    find(".more").hidden = true;
     $("create-first").hidden = false;
     $("workspace").setAttribute("aria-busy", "false");
   }

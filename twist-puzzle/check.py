@@ -18,7 +18,7 @@ def main() -> None:
     tools = Path(sys.executable).parent
     subprocess.run([str(tools / "ruff"), "check", "twist-puzzle", "release"], cwd=ROOT.parent, check=True)
     subprocess.run([str(tools / "ty"), "check"], cwd=ROOT.parent, check=True)
-    for args in (["ci"], ["test"], ["run", "build"]):
+    for args in (["ci"], ["run", "types"], ["test"], ["run", "build"]):
         subprocess.run([node, *args], cwd=ROOT / "web", check=True)
     subprocess.run([sys.executable, "-m", "pytest", *sys.argv[1:]], cwd=ROOT, check=True)
 

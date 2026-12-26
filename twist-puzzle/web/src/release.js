@@ -1,8 +1,8 @@
 import { ask, url } from "./api.js";
+import { $, all, find, target } from "./dom.js";
 import { shrink } from "./photo.js";
 import { pose } from "./twist.js";
 
-const $ = (id) => document.getElementById(id);
 function el(tag, properties = {}, ...children) {
   const node = Object.assign(document.createElement(tag), properties);
   node.append(...children);
@@ -47,8 +47,8 @@ function step(name, focus = true) {
   $("start").hidden = name === "crop";
   const first = name === "start";
   $("hero").hidden = !first || !hero.ready;
-  for (const one of document.querySelectorAll("#start h1, #start h1 + p")) one.hidden = !first;
-  document.querySelector("#start h2").hidden = first;
+  for (const one of all("#start h1, #start h1 + p")) one.hidden = !first;
+  find("#start h2").hidden = first;
   $("example").classList.toggle("primary", first);
   if (first) hero.show();
   else hero.stop();
@@ -157,14 +157,14 @@ function cropCard(view) {
   const canvas = el("canvas", { width: 500, height: 500 });
   const input = el("input", { type: "file", accept: "image/*", id: `upload-${view}`, className: "file-input" });
   const label = el("label", { htmlFor: input.id, className: "button", textContent: `Choose picture ${view.toUpperCase()}` });
-  const values = Object.fromEntries([["x", "Horizontal"], ["y", "Vertical"], ["zoom", "Zoom"]].map(([key, title]) => {
-    const control = el("input", { type: "range", min: key === "zoom" ? 1 : 0, max: key === "zoom" ? 3 : 1,
-      step: key === "zoom" ? .01 : .001, value: key === "zoom" ? 1 : .5 });
-    return [key, { control, label: el("label", { className: "slide" }, title, control) }];
-  }));
+  const slide = (title, min, max, step, value) => {
+    const control = el("input", { type: "range", min, max, step, value });
+    return { control, label: el("label", { className: "slide" }, title, control) };
+  };
+  const values = { x: slide("Horizontal", 0, 1, .001, .5), y: slide("Vertical", 0, 1, .001, .5), zoom: slide("Zoom", 1, 3, .01, 1) };
   const card = el("section", { className: "crop-pic" }, el("h3", { textContent: `Picture ${view.toUpperCase()}` }),
     canvas, label, input, ...Object.values(values).map((one) => one.label));
-  const result = { input, img: null, source: null, load };
+  const result = { input, values, img: null, source: null, load };
   $("crop-pair").append(card);
 
   // How many of the picture's own pixels it can still move each way.
@@ -197,7 +197,6 @@ function cropCard(view) {
     $("make").disabled = !crops.a.source || !crops.b.source;
   }
 
-  result.values = values;
   input.addEventListener("click", () => {
     $("crop-pair").after($("privacy"));
     $("privacy").hidden = !hosted;
@@ -216,9 +215,9 @@ function cropCard(view) {
   canvas.addEventListener("pointermove", (event) => {
     if (!last || !event.isPrimary) return;
     const room = spare(), scale = room.side / canvas.clientWidth;
-    for (const [key, moved] of [["x", event.clientX - last.clientX], ["y", event.clientY - last.clientY]]) {
+    for (const [key, moved] of /** @type {const} */ ([["x", event.clientX - last.clientX], ["y", event.clientY - last.clientY]])) {
       const { control } = values[key];
-      if (room[key] >= 1) control.value = Number(control.value) - moved * scale / room[key];
+      if (room[key] >= 1) control.valueAsNumber -= moved * scale / room[key];
     }
     last = event;
     draw();
@@ -252,8 +251,8 @@ function cropCard(view) {
   return result;
 }
 
-function cropValue(crop) {
-  return { source: crop.source, ...Object.fromEntries(Object.entries(crop.values).map(([key, value]) => [key, Number(value.control.value)])) };
+function cropValue({ source, values: { x, y, zoom } }) {
+  return { source, x: x.control.valueAsNumber, y: y.control.valueAsNumber, zoom: zoom.control.valueAsNumber };
 }
 
 const crops = { a: cropCard("a"), b: cropCard("b") };
@@ -350,7 +349,7 @@ async function loadPreview() {
 }
 $("retry").addEventListener("click", loadPreview);
 $("angle").addEventListener("input", () => angle(Number($("angle").value)));
-for (const [id, value] of [["a", 0], ["b", 90]]) $(id).addEventListener("click", () => {
+for (const [id, value] of /** @type {const} */ ([["a", 0], ["b", 90]])) $(id).addEventListener("click", () => {
   angle(value);
   if (modelReady) viewer.front();
 });
@@ -508,19 +507,19 @@ $("hex").addEventListener("keydown", (event) => {
   addColor($("hex").value);
 });
 $("print-form").addEventListener("change", (event) => {
-  if (["width", "depth", "height"].includes(event.target.id)) $("confirmed").checked = false;
-  if (selectedProfile && event.target.id === "changer") {
+  if (["width", "depth", "height"].includes(target(event).id)) $("confirmed").checked = false;
+  if (selectedProfile && target(event).id === "changer") {
     if ($("changer").checked && $("capacity").valueAsNumber === 1) $("capacity").value = selectedProfile.changer;
-    else if (!$("changer").checked && $("capacity").valueAsNumber === selectedProfile.changer) $("capacity").value = 1;
+    else if (!$("changer").checked && $("capacity").valueAsNumber === selectedProfile.changer) $("capacity").valueAsNumber = 1;
   }
   // The sample is only worth seeing in several colors, so it borrows a printer that holds them all.
-  if (event.target.id === "capacity") raised = false;
-  if (event.target.id === "sample") {
+  if (target(event).id === "capacity") raised = false;
+  if (target(event).id === "sample") {
     if ($("sample").checked && $("capacity").valueAsNumber === 1) {
       $("capacity").value = catalog.sample.length;
       raised = true;
     } else if (!$("sample").checked && raised) {
-      $("capacity").value = 1;
+      $("capacity").valueAsNumber = 1;
       raised = false;
     }
   }
@@ -570,10 +569,10 @@ function point(field, message) {
 }
 
 // With one color there is no picture to see. Point at whatever allows only one.
-function onlyOne({ capacity, sample, override }) {
-  const colors = sample ? catalog.sample.length : owned.size, why = "One filament prints in one color, so the pictures only appear with two or more.";
+function onlyOne() {
+  const { override } = settings(), colors = $("sample").checked ? catalog.sample.length : owned.size, why = "One filament prints in one color, so the pictures only appear with two or more.";
   if (!colors) return false; // the server asks for some
-  if (capacity < 2) point($("capacity"), `${why} Raise the number of filaments if your printer can hold more.`);
+  if ($("capacity").valueAsNumber < 2) point($("capacity"), `${why} Raise the number of filaments if your printer can hold more.`);
   else if (colors < 2) point($("named"), `${why} Add another color.`);
   else if (new Set(override.map((code) => code.toLowerCase())).size === 1) point($("override"), `${why} List at least two slots, or none.`);
   else return false;
@@ -585,9 +584,9 @@ async function printAction(action) {
   if (!selectedProfile) return point($("search"), "Choose a printer first.");
   picking(false);
   $("layer").setCustomValidity($("layer").valueAsNumber > .8 * $("nozzle").valueAsNumber + 1e-9 ? "Use a layer height at most 80% of the nozzle diameter." : "");
-  const wrong = document.querySelector("#print-form input:invalid");
+  const wrong = find("#print-form input:invalid");
   if (wrong) return point(wrong, `${wrong.labels[0].textContent.trim()}: ${wrong.validationMessage}`);
-  if (action !== "fit" && onlyOne(settings())) return;
+  if (action !== "fit" && onlyOne()) return;
   if (action !== "preview" && !$("confirmed").checked) {
     $("bed").open = true;
     return point($("confirmed"), "Confirm the usable bed dimensions and build height first.");

@@ -28,20 +28,22 @@ def without_cookies(root):
     return filtered
 
 
-def photo(path):
-    """48 megapixels, over the upload limit, and stored on its side with a note to turn it, as phones do."""
-    pixels = np.random.default_rng(1).integers(0, 90, (6000, 8000, 3), np.uint8)
-    pixels[:, :4000, 0] += 160  # red on the left, which is the top once it is turned
-    pixels[:, 4000:, 2] += 160
+def photo(path, size=(6000, 8000)):
+    """48 megapixels unless told otherwise, and stored on its side with a note to turn it, as phones do."""
+    half = size[1] // 2
+    pixels = np.random.default_rng(1).integers(0, 90, (*size, 3), np.uint8)
+    pixels[:, :half, 0] += 160  # red on the left, which is the top once it is turned
+    pixels[:, half:, 2] += 160
     exif = Image.Exif()
     exif[ExifTags.Base.Orientation] = 6
     Image.fromarray(pixels).save(path, quality=90, exif=exif)
-    assert path.stat().st_size > release.UPLOAD_LIMIT
     return path
 
 
 @pytest.mark.skipif(not (shutil.which("node") and Path(CHROME).is_file() and (release.PAGE / "create/index.html").is_file()),
                     reason="needs Node, Chrome, and a production web build")
 def test_release_on_phones(tmp_path):
-    result = use_page("phone.browser.js", tmp_path, app_factory=without_cookies, PHOTO=str(photo(tmp_path / "photo.jpg")))
+    taken = photo(tmp_path / "photo.jpg")
+    assert taken.stat().st_size > release.UPLOAD_LIMIT
+    result = use_page("phone.browser.js", tmp_path, app_factory=without_cookies, PHOTO=str(taken))
     assert result.returncode == 0, result.stdout + result.stderr
