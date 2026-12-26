@@ -92,7 +92,17 @@ def create_app(project, page=PAGE):
     # Stops a website that points its own name at this Mac. Other sites are already stopped by the
     # browser, because every change here needs JSON or PUT and the server never grants cross-site access.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
-    app.include_router(experiment_routes(project / "research"))
+    package = Path(__file__).resolve().parents[1]
+    workspace = package.parent
+    research = (project / "research").resolve()
+    try:
+        relative = research.relative_to(package)
+        documents = workspace / "private-markdown" / "twist-puzzle" / relative
+    except ValueError:
+        documents = research
+    if not documents.is_dir():
+        documents = research
+    app.include_router(experiment_routes(research, documents))
     building, saving, starting = threading.Lock(), threading.Lock(), threading.Lock()
 
     def current():

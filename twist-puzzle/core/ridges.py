@@ -9,7 +9,7 @@ V-ridges ("v"): the ridges run from corner to corner, and both faces of each rid
 the seat looks at them from one side, and after it from the other, so each face only ever shows to one view. On even
 tiles the faces leaning south-east carry A and those leaning north-west carry B; odd tiles are mirrored. The faces
 where the ridges end, along the edges of the tile, carry whichever picture faces them. In simulation far less of the
-wrong picture shows than with saw-blades, over a far wider range of seats (JOURNAL.md, 18 December). Their tips can be
+wrong picture shows than with saw-blades, over a far wider range of seats. Their tips can be
 rounded for printing (p.ridge_tip). Both views see the top of a rounded tip, so each half of it shows the wrong picture to one.
 """
 import math

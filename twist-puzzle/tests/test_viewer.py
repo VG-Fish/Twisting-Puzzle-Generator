@@ -260,7 +260,7 @@ def test_v_ridges_show_less_of_the_wrong_picture_still(vridged, name, degrees):
 
 
 def test_v_ridges_look_clean_from_a_wide_range_of_seats(vridged):
-    """Simulated with another camera: good from 20 to 60 degrees down, and 22.5 degrees to either side (JOURNAL.md)."""
+    """Simulated with another camera: good from 20 to 60 degrees down, and 22.5 degrees to either side."""
     found = json.loads((vridged[1] / "seats.json").read_text())
     print(found)
     best = found["best"]
