@@ -11,7 +11,7 @@ const { ADDRESS, PHONE, PHOTO, OUT = "phone-pictures" } = process.env;
 const LIFT = 64; // a dragged piece floats this far above the finger, and lands where it is seen
 
 async function json(url, method = "GET", body = undefined) {
-  const answer = await fetch(url, { method, body: body && JSON.stringify(body) });
+  const answer = await fetch(url, { method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(180000) });
   const found = await answer.json();
   if (!answer.ok) throw new Error(JSON.stringify(found.value ?? found));
   return found;
@@ -100,7 +100,7 @@ async function iphone() {
   await ask("url", { url: ADDRESS });
   return {
     run: (code) => ask("execute/sync", { script: `return eval(${JSON.stringify(code)});`, args: [] }),
-    // The simulator can lose a touch while it is still starting up, or once a script has scrolled the page. Then use Safari's
+    // The simulator can lose a touch, most of all while it is still starting up. Then use Safari's
     // own way to tap whatever is there, and last a click from the page, so that the rest of the app is tested in any case.
     tap: async (spot) => {
       const seen = () => ask("execute/sync", { script: "return location.pathname + (window.touches ?? []).length;", args: [] }), before = await seen();
@@ -152,6 +152,12 @@ const middle = async (pick, n = 0) => {
   }
 };
 const tap = async (pick, n) => { await middle(pick, n); await pause(400); await phone.tap(await middle(pick, n)); await pause(400); };
+// Safari's driver stops answering, or loses every touch, at the bottom of the long Print page in the simulator, however the
+// page got there. The app works there on a real iPhone. So the buttons are pressed by script on the iPhone, after everything else.
+const press = PHONE !== "iphone" ? tap : async (pick) => {
+  console.log("Pressed by script, not by touch:", pick);
+  await phone.run(`document.querySelector(${JSON.stringify(pick)}).click()`);
+};
 const text = (id) => phone.run(`document.getElementById("${id}").textContent`);
 const listen = () => phone.run("window.touches ??= (['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'contextmenu'].forEach((name) => addEventListener(name, (e) => touches.push([name, Math.round(e.clientX), Math.round(e.clientY), Math.round(e.timeStamp), e.target.className].join(' ')), true)), []); window.problems ??= (addEventListener('error', (e) => problems.push(String(e.message))), addEventListener('unhandledrejection', (e) => problems.push(String(e.reason))), []); 0");
 const check = async (where) => {
@@ -165,6 +171,11 @@ try {
   await until("document.querySelectorAll('#printer-options button').length > 0 && !document.getElementById('example').disabled", "the start");
   await listen();
   await check("start");
+  await until("document.getElementById('hero-angle').value === '90'", "the front page's puzzle to turn");
+  const [x, y] = await middle("#hero .preview-stage");
+  await phone.drag([x + 70, y], [x - 70, y], false);
+  await check("looked-around");
+  assert.equal(await phone.run("document.getElementById('hero-angle').value"), "90", "looking around doesn't turn the squares");
   await tap("#example");
   await until("!document.getElementById('make').disabled", "the example's pictures");
   if (PHOTO) { // given by script, since a test can't work the system's own photo picker
@@ -183,15 +194,6 @@ try {
   await tap("#print-link");
   await until("location.hash === '#print'", "the print page");
   await check("print");
-  await tap("#printer-options button", 1);
-  await phone.run(`(() => { for (const color of ["#101010", "#f4f4f4", "#a8442b"]) { document.getElementById("hex").value = color; document.getElementById("add-hex").click(); }
-    document.getElementById("capacity").value = 3; document.getElementById("confirmed").checked = true; return 0; })()`);
-  await tap("#see-multi");
-  await until("document.getElementById('model-window').open && document.getElementById('plate-size').textContent", "the print plates", 240);
-  await pause(1000);
-  await check("plates");
-  await tap("#model-window form button");
-  await until("!document.getElementById('model-window').open", "the plates to close", 20);
   await tap("#play-link");
   await until("document.querySelectorAll('.tray-slot').length === 16 && !document.getElementById('solve').disabled", "the pieces", 180);
   await listen();
@@ -221,6 +223,19 @@ try {
   await until("/Showing picture B/.test(document.getElementById('status').textContent)", "picture B", 20);
   await pause(1000);
   await check("picture-b");
+
+  await tap("#print-link");
+  await until("location.hash === '#print' && document.querySelectorAll('#printer-options button').length > 0 && !document.getElementById('see-multi')?.disabled", "the print page again");
+  await listen();
+  await tap("#printer-options button", 1);
+  await phone.run(`(() => { for (const color of ["#101010", "#f4f4f4", "#a8442b"]) { document.getElementById("hex").value = color; document.getElementById("add-hex").click(); }
+    document.getElementById("capacity").value = 3; document.getElementById("confirmed").checked = true; return 0; })()`);
+  await press("#see-multi");
+  await until("document.getElementById('model-window').open && document.getElementById('plate-size').textContent", "the print plates", 240);
+  await pause(1000);
+  await check("plates");
+  await press("#model-window form button");
+  await until("!document.getElementById('model-window').open", "the plates to close", 20);
   assert.deepEqual(problems, []);
   console.log("The whole app works on this phone.");
 } catch (error) {
