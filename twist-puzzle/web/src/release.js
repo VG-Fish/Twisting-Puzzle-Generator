@@ -1,6 +1,7 @@
 import { ask, url } from "./api.js";
 import { $, all, find, target } from "./dom.js";
-import { showModel } from "./model-window.js";
+import { readDownload } from "./model-file.js";
+import { showModel, showPlates } from "./model-window.js";
 import { shrink } from "./photo.js";
 
 function el(tag, properties = {}, ...children) {
@@ -347,16 +348,26 @@ $("make").addEventListener("click", async () => {
   finally { $("make").disabled = false; }
 });
 $("open").addEventListener("change", async () => {
-  const file = $("open").files[0];
+  const input = $("open"), [file] = input.files;
   if (!file) return;
-  say("status", "Opening project…");
+  input.disabled = true;
+  say("status", "Opening file…");
   try {
+    const plates = await readDownload(file);
+    if (plates) {
+      say("status", "");
+      await showPlates(plates, file.name);
+      return;
+    }
     const next = await ask("POST", "release/open", file);
     say("status", "");
     void setProject(next);
     done("status", "Project opened");
   } catch (error) { say("status", error.message, true); }
-  finally { $("open").value = ""; }
+  finally {
+    input.value = "";
+    input.disabled = false;
+  }
 });
 
 const swatch = (color) => {

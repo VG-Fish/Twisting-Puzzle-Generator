@@ -29,19 +29,26 @@ async function unzip(blob) {
 
 const isModel = (name) => /^3D\/.*\.model$/i.test(name);
 
-/** The models in a file, each with a name and a way to get at it. @param {Blob & { name?: string }} file */
-export async function models(file) {
+/** The models in a download, or null for a saved project ZIP. @param {Blob & { name?: string }} file */
+export async function readDownload(file) {
   const start = String.fromCharCode(...new Uint8Array(await file.slice(0, 4).arrayBuffer())), name = file.name ?? "Model";
   if (start === "glTF") return [{ name, open: async () => file }];
   if (start !== "PK\x03\x04") throw new Error(OTHER);
   const files = await unzip(file);
   if ([...files.keys()].some(isModel)) return [{ name, open: async () => file }];
-  if (files.has("config.json")) throw new Error("This is a project, not a model. Open it with Open project on the Create page.");
+  if (files.has("config.json")) return null;
   const inside = [...files].filter(([one]) => /\.(3mf|glb)$/i.test(one) && !one.startsWith("__MACOSX/"));
   if (!inside.length) throw new Error(OTHER);
   // The tiles come first, and tiles-2 before tiles-10.
   return inside.sort(([a], [b]) => Number(a.startsWith("pins")) - Number(b.startsWith("pins")) || a.localeCompare(b, "en", { numeric: true }))
     .map(([one, unpack]) => ({ name: one, open: async () => new Response(await unpack()).blob() }));
+}
+
+/** The models in a file, each with a name and a way to get at it. @param {Blob & { name?: string }} file */
+export async function models(file) {
+  const plates = await readDownload(file);
+  if (!plates) throw new Error("This ZIP contains a saved project. Open it with Open project or model on the Create page.");
+  return plates;
 }
 
 const attribute = (tag, name) => new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)`).exec(tag)?.[1];

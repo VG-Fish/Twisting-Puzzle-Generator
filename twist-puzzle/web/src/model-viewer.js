@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { models, solids } from "./model-file.js";
+import { solids } from "./model-file.js";
 
 const PLAIN = "#d9d4c7"; // for parts printed in any one filament
 const FROM = new THREE.Vector3(0, -1, 1.1).normalize(); // seen from the front of the printer
@@ -10,8 +10,6 @@ const GRID = 10; // millimetres
 
 // 3MF writes a point as a row before the matrix, and three.js as a column after it.
 const matrix = ([a, b, c, d, e, f, g, h, i, x, y, z]) => new THREE.Matrix4().set(a, d, g, x, b, e, h, y, c, f, i, z, 0, 0, 0, 1);
-
-export { models };
 
 export class ModelViewer {
   constructor(canvas) {
