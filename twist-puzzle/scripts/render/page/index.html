@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Realistic print preview</title>
+<meta name="claude:search" content="Simulated photos of a 3D printed twisting squares puzzle in chocolate, grey and bone white filament. Drag a slider to twist the puzzle from one picture to the other, compare the planned pictures with the print, look at close-ups with layer lines, and see it at its real size. Chocolate brown and white layout with orange controls.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1310);--ink:light-dark(#2a1a14,#f3ece2);--soft:light-dark(#6d5a51,#bfaea3);--line:light-dark(#dccfc7,#46352d);--field:light-dark(#4a3027,#35221b);--mark:light-dark(#d9500b,#ff8240)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,Helvetica,Arial,sans-serif;overflow-x:clip}
+.band{padding:clamp(30px,4.5vw,64px) max(5vw,16px)}.in{max-width:1240px;margin:auto}.field{background:var(--field);color:#f6efe4;--mark:#ff8240}
+h1{font-size:clamp(32px,4.2vw,50px);line-height:1.05;margin:0 0 16px;text-wrap:balance}h2{font-size:clamp(24px,2.6vw,34px);line-height:1.12;margin:0 0 10px;text-wrap:balance}h3{font-size:19px;line-height:1.25;margin:0 0 8px}
+p{margin:0 0 14px;max-width:66ch}img{max-width:100%;display:block;width:100%;height:auto}figure{margin:0}figcaption{font-size:14px;padding-top:6px}
+.top{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:clamp(22px,3.5vw,48px);align-items:center}
+#turn{position:relative;aspect-ratio:1000/760;overflow:hidden;background:#b9ab9b}#turn img{position:absolute;inset:0;height:100%;opacity:0}#turn img.on{opacity:1}
+input[type=range]{width:100%;height:44px;accent-color:var(--mark);margin:0;touch-action:pan-y}
+button{font:500 16px Archivo,sans-serif;min-height:44px;padding:0 16px;border:1px solid #fff7;background:none;color:inherit;border-radius:4px;cursor:pointer}button[aria-pressed=true]{background:var(--mark);border-color:var(--mark);color:#1b1310}
+.btns{display:flex;flex-wrap:wrap;gap:8px}:is(input,button):focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+.facts{list-style:none;margin:18px 0 0;padding:0}.facts li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;padding:9px 0;border-top:1px solid #fff3}.facts b{font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,2vw,28px);margin-top:20px}.above{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:center;margin-top:clamp(24px,3vw,40px)}
+.wipe{position:relative;aspect-ratio:1}.wipe img{position:absolute;inset:0;height:100%}.wipe i{position:absolute;top:0;bottom:0;width:2px;background:#ff8240;transform:translateX(-1px);pointer-events:none}.wipe i::after{content:"";position:absolute;top:50%;left:50%;width:30px;height:30px;margin:-15px;border-radius:50%;background:#ff8240;border:3px solid #fff}
+.wipe input{position:absolute;inset:0;height:100%;opacity:0;cursor:ew-resize}.wipe:has(input:focus-visible){outline:3px solid var(--mark);outline-offset:3px}.ends{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding-top:6px}
+.shot{position:relative}.shot b{position:absolute;left:14px;bottom:12px;border-bottom:3px solid #fff;color:#fff;font-size:14px;line-height:1.5;text-align:center;text-shadow:0 0 5px #000,0 0 2px #000;filter:drop-shadow(0 0 2px #000)}
+.wide{margin-top:clamp(16px,2vw,28px)}
+.size{overflow-x:auto;margin:18px 0 0}#real{width:var(--w);max-width:none;margin:auto}.card{height:54mm;border:2px solid var(--mark);border-radius:3mm;display:grid;place-items:center;font-size:14px;color:var(--soft);margin:10px 0;max-width:none}
+.lists{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,44px);margin-top:18px}.lists ul{margin:0;padding-left:1.1em}.lists li{margin-bottom:8px}
+@media(max-width:820px){.top,.above,.lists{grid-template-columns:minmax(0,1fr)}}@media(max-width:560px){.two{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<header class="band field"><div class="in top"><div>
+<div id="turn"></div>
+<input id="twist" type="range" min="0" max="12" value="0" aria-label="Twist the puzzle">
+<div class="btns" role="group" aria-label="Position"><button type="button" data-v="0" aria-pressed="true">Sol</button><button type="button" data-v="6" aria-pressed="false">Halfway</button><button type="button" data-v="12" aria-pressed="false">Ayeon</button></div></div>
+<div><h1>What your print should look like</h1>
+<p>These are computer renders, not photos. Every line of plastic comes from the file your printer will run: its place, width, height and color.</p>
+<p>Drag the slider to twist the tiles. You stay in the same seat, looking down at 45° from 55 cm away.</p>
+<ul class="facts"><li><span>Picture</span><b>12.3 × 12.3 cm</b></li><li><span>Layers</span><b>0.28 mm</b></li><li><span>Print time</span><b>About 7 h 20 min</b></li><li><span>Filament, waste included</span><b>About 153 g</b></li><li><span>Filament changes</span><b>59</b></li></ul></div></div></header>
+
+<section class="band"><div class="in"><h2>On a table, by a window</h2><p>Neighboring tiles catch the light differently because their ridges run in different directions.</p>
+<div class="two"><figure><img src="img/hero-a.webp" width="1600" height="1200" alt="Render of the puzzle showing Sol"><figcaption>Sol, before the twist</figcaption></figure><figure><img src="img/hero-b.webp" width="1600" height="1200" loading="lazy" alt="Render of the puzzle showing Ayeon"><figcaption>Ayeon, after every tile turns 90°</figcaption></figure></div>
+<div class="above"><img src="img/top.webp" width="1200" height="1200" loading="lazy" alt="Render from straight above, with both pictures mixed"><div><h2>From straight above, the pictures mix</h2><p>You see both sides of every ridge at once, so neither picture is clear. Lean back or tilt the puzzle until only one side shows.</p></div></div></div></section>
+
+<section class="band field"><div class="in"><h2>Planned picture and print</h2><p>Drag across each picture. The print is straightened here so the two line up. The pale and dark diagonal stripes are the flat ridge tops, about 0.8 mm wide. They’re the clearest difference from the plan, and they will be there in the real print. A few white corners also stay along the front edge under Ayeon.</p>
+<div class="two"><div><div class="wipe"><img src="img/print-a.webp" alt="Sol as printed"><img class="over" src="img/design-a.webp" alt="Sol as planned"><i></i><input id="cut-a" type="range" min="0" max="100" value="50" aria-label="Sol: planned or print"></div><div class="ends"><span>Sol, planned</span><span>Print</span></div></div>
+<div><div class="wipe"><img src="img/print-b.webp" alt="Ayeon as printed"><img class="over" src="img/design-b.webp" alt="Ayeon as planned"><i></i><input id="cut-b" type="range" min="0" max="100" value="50" aria-label="Ayeon: planned or print"></div><div class="ends"><span>Ayeon, planned</span><span>Print</span></div></div></div></div></section>
+
+<section class="band"><div class="in"><h2>Up close, you’ll see the layers</h2><p>Curves become small steps, one for each 0.28 mm layer. Thin outlines are one or two lines of plastic wide.</p>
+<div class="two"><figure><div class="shot"><img src="img/close-a.webp" width="1500" height="1050" loading="lazy" alt="Close-up of Sol’s eye and hair"><b style="width:18.51%">1 cm</b></div><figcaption>Sol’s eye and hair</figcaption></figure><figure><div class="shot"><img src="img/close-b.webp" width="1500" height="1050" loading="lazy" alt="Close-up of Ayeon’s eye and hair"><b style="width:18.51%">1 cm</b></div><figcaption>Ayeon’s eye and hair</figcaption></figure></div>
+<figure class="wide"><div class="shot"><img src="img/macro-a.webp" width="1500" height="1050" loading="lazy" alt="Very close view of single lines of plastic"><b style="width:11%">2 mm</b></div><figcaption>Closer than you’d normally look: each stripe is one layer</figcaption></figure></div></section>
+
+<section class="band field"><div class="in"><h2>At its real size</h2><p>Hold your screen at arm’s length. The steps and layer lines mostly blend together. Screens differ, so check the size first: hold a bank card against the box and move the slider until they’re equally wide. On a phone, swipe the picture sideways to see all of it.</p>
+<div class="size"><div class="card" id="card">Bank card, 85.6 mm wide</div></div><input id="fit" type="range" min="60" max="180" value="100" step="0.5" aria-label="Match the box to a bank card">
+<div class="size"><img id="real" src="img/real-a.webp" loading="lazy" alt="The puzzle at its real size"></div>
+<div class="btns" role="group" aria-label="Picture at real size" style="margin-top:12px"><button type="button" data-r="a" aria-pressed="true">Sol</button><button type="button" data-r="b" aria-pressed="false">Ayeon</button></div></div></section>
+
+<section class="band"><div class="in"><h2>How far to trust this</h2><div class="lists">
+<div><h3>Taken from the print file</h3><ul><li>Every line of plastic and its filament</li><li>Layer steps, color edges and ridge tops</li><li>Gaps between tiles, the hinges and where each loop starts</li></ul></div>
+<div><h3>My guesses</h3><ul><li>How shiny each filament is, and the table and light</li><li>How far lines squash together, and tiny differences in width and shade</li><li>The pins, drawn from the model instead of the print file</li></ul></div>
+<div><h3>Not shown</h3><ul><li>The exact shade of your filament. Bone white may look a little darker or beiger, because PLA lets some light through and there’s chocolate 1.75 mm behind it</li><li>Fine strings, small blobs and faint traces of the last color after a change</li><li>Rough marks under the hinges and tile edges where supports come off</li></ul></div></div></div></section>
+<script>{
+const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],turn=$('#turn'),tw=$('#twist');
+turn.innerHTML=Array.from({length:13},(_,i)=>`<img src="img/twist-${String(i).padStart(2,'0')}.webp" alt="${i?'':'The puzzle showing Sol'}"${i?'':' class="on"'}>`).join('');
+const fr=[...turn.children];let raf=0;
+const show=n=>{const f=fr[n],go=()=>{if(+tw.value!==n)return;fr.forEach(x=>x.classList.toggle('on',x===f))};f.complete?go():f.addEventListener('load',go,{once:true});all('[data-v]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===n));tw.setAttribute('aria-valuetext',Math.round(n*7.5)+' degrees')};
+tw.addEventListener('input',()=>{clearInterval(raf);show(+tw.value)});
+all('[data-v]').forEach(b=>b.addEventListener('click',()=>{clearInterval(raf);const to=+b.dataset.v;if(matchMedia('(prefers-reduced-motion:reduce)').matches){tw.value=to;show(to);return}raf=setInterval(()=>{const n=+tw.value;if(n===to){clearInterval(raf);return}tw.value=n+Math.sign(to-n);show(+tw.value)},70)}));
+all('.wipe').forEach(w=>{const r=w.querySelector('input'),set=()=>{w.querySelector('.over').style.clipPath=`inset(0 ${100-r.value}% 0 0)`;w.querySelector('i').style.left=r.value+'%'};r.addEventListener('input',set);set()});
+const fit=$('#fit'),size=()=>{const k=fit.value/100;$('#card').style.width=85.6*k+'mm';$('#card').style.height=54*k+'mm';$('#real').style.setProperty('--w',145.47*k+'mm')};
+try{fit.value=localStorage.getItem('print-fit')||100}catch{}fit.addEventListener('input',()=>{size();try{localStorage.setItem('print-fit',fit.value)}catch{}});size();
+all('[data-r]').forEach(b=>b.addEventListener('click',()=>{$('#real').src=`img/real-${b.dataset.r}.webp`;all('[data-r]').forEach(x=>x.setAttribute('aria-pressed',x===b))}));
+}</script></body></html>
