@@ -56,5 +56,9 @@ extend-exclude = ["projects"]
 select = ["E", "F", "W", "B", "I", "UP", "PIE", "SIM", "RUF", "PLE", "PLW"]
 ignore = ["E501"]  # long lines are on purpose: hand-aligned comments, prompts and tables
 
+[tool.ruff.lint.per-file-ignores]
+# Kept as they were used: star imports share setup between experiments. Syntax errors and undefined names still count.
+"scripts/**" = ["B", "E", "I", "UP", "PIE", "SIM", "RUF", "PLW", "F401", "F403", "F405", "F841"]
+
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Body"]

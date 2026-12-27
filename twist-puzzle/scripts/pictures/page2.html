@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Puzzle splotch threshold</title>
+<meta name="claude:search" content="Test of merging small color splotches in a three-filament twisting puzzle print: bone white, grey and chocolate. Slider through merge thresholds with simulated prints of both pictures, facial lines kept, pieces to print, filament changes by layer height. Chocolate brown and white layout with orange highlights.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1310);--ink:light-dark(#2a1a14,#f3ece2);--soft:light-dark(#6d5a51,#bfaea3);--line:light-dark(#dccfc7,#46352d);--field:light-dark(#4a3027,#35221b);--mark:light-dark(#d9500b,#ff8240);--dim:light-dark(#8d7c73,#9c8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,Helvetica,Arial,sans-serif;overflow-x:clip}
+.band{padding:clamp(30px,4.5vw,64px) max(5vw,16px)}.in{max-width:1240px;margin:auto}.flush{padding-top:0}
+.field{background:var(--field);color:#f6efe4}
+h1{font-size:clamp(32px,4.2vw,50px);line-height:1.06;margin:0 0 18px;font-weight:700;text-wrap:balance}
+h2{font-size:clamp(24px,2.6vw,34px);line-height:1.12;margin:0 0 10px;text-wrap:balance}h3{font-size:19px;line-height:1.25;margin:0}
+p{margin:0 0 14px;max-width:66ch}img{max-width:100%;display:block;width:100%;aspect-ratio:1}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center}
+.four{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}figure{margin:0}figcaption{font-size:14px;padding-top:4px}
+.facts{list-style:none;margin:24px 0 0;padding:0}.facts li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;padding:10px 0;border-top:1px solid #fff3}.facts b{font-weight:700;font-variant-numeric:tabular-nums}
+.try{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:start;margin-top:22px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+label{font-weight:500;display:block}input[type=range]{width:100%;height:44px;accent-color:var(--mark);margin:0}input:focus-visible,summary:focus-visible,.scroll:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+.now{font-size:34px;font-weight:700;line-height:1.1}.now small{font-size:16px;font-weight:500;color:var(--mark);margin-left:8px;white-space:nowrap}
+dl{margin:8px 0 0}dl div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:9px 0;border-top:1px solid var(--line)}dt{color:var(--soft)}dd{margin:0;font-weight:500;font-variant-numeric:tabular-nums}
+svg{display:block;width:100%;overflow:visible}svg text{fill:var(--soft);font:14px Archivo,sans-serif}svg .n{fill:var(--ink);font-weight:500}
+.row{display:grid;grid-template-columns:minmax(0,21em) minmax(0,1fr);gap:4px 20px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}.row small{display:block;color:var(--soft);font-size:14px;line-height:1.4}.track{display:flex;align-items:center;gap:10px}.track i{height:16px;border-radius:0 4px 4px 0;background:var(--dim);flex:none}.top .track i{background:var(--mark)}.track b{font-size:19px}
+.trio{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:36px;margin-top:22px}.trio h3{margin-bottom:8px}.trio p{margin:8px 0 0;color:var(--soft)}
+.scroll{overflow:auto;max-height:480px}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}th{font-weight:500;color:var(--soft);position:sticky;top:0;background:var(--bg)}th:first-child,td:first-child{text-align:left}
+summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:500}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px 40px;margin-top:18px}.notes p{margin:6px 0 0}
+@media(max-width:820px){.hero,.try,.row{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<header class="band field"><div class="in hero"><div>
+<h1>Merge splotches below 0.4, and print 0.28 mm layers</h1>
+<p>Merging clears the background specks and keeps the faces. But it saves no filament changes by itself, because every layer still needs all three colors. Thicker layers are what cut the changes and the waste.</p>
+<ul class="facts" id="facts"></ul></div>
+<div class="four" id="hero"></div></div></header>
+<section class="band"><div class="in"><h2>Above 0.4, the mouth starts to disappear</h2>
+<p>Move the slider to merge bigger splotches into the color around them. The threshold is a splotch’s size in mm², scaled by how visible it is, so a faint speck goes before a thin dark line of the same size.</p>
+<div class="try"><div class="pair"><figure><img id="ia" alt=""><figcaption>Before the twist</figcaption></figure><figure><img id="ib" alt=""><figcaption>After the twist</figcaption></figure></div>
+<div><label for="t">Merge threshold</label><div class="now" id="now" aria-live="polite"></div><input id="t" type="range" min="0" step="1"><dl id="stats"></dl></div></div>
+<h3 style="margin:38px 0 6px">Face lines kept at each threshold</h3><svg id="plot" role="img" aria-label="Share of mouth and eye lines kept at each threshold. The table at the end has the values."></svg></div></section>
+<section class="band flush"><div class="in"><h2>Judging by size alone breaks up the eyes</h2>
+<p>Both versions leave about 26,000 pieces to print. Going by size alone breaks the eye outlines, because they are thin. Weighing how visible each splotch is keeps them.</p><div class="trio" id="rules"></div></div></section>
+<section class="band flush"><div class="in"><h2>Thicker layers cut the filament changes</h2>
+<p>The printer changes filament up to twice in every ridge layer, across all 16 tiles at once. Purge waste falls roughly in step with the number of changes.</p><div id="ladder"></div>
+<div class="trio" id="pick"></div></div></section>
+<section class="band flush"><div class="in"><details><summary>Every run as a table</summary><div class="scroll" tabindex="0"><table><thead><tr><th>Rule</th><th>Threshold</th><th>Layer</th><th>Grey in</th><th>Changes</th><th>Color areas</th><th>Pieces</th><th>Mouth kept</th><th>Eyes kept</th><th>Error 1</th><th>Error 2</th></tr></thead><tbody id="rows"></tbody></table></div></details></div></section>
+<footer class="band field"><div class="in"><h2>Before you print</h2><div class="notes">
+<div><h3>Try two tiles at 0.28 mm first</h3><p>Your v5 files are made for 0.2 mm layers, and so are their hinge gaps. I haven’t tested the hinges at 0.28 mm, and nothing has been printed yet.</p></div>
+<div><h3>How I chose 0.4</h3><p>It is the highest threshold tested before the mouth in picture 2 loses more lines. I marked the mouth and eye areas by hand, so this number only suits these two pictures at 12.3 cm.</p></div>
+<div><h3>What the counts mean</h3><p>Changes are the minimum with all 16 tiles on one plate. A piece is one separate area of color in one layer of one ridge. Fewer pieces means fewer stops and starts.</p></div>
+<div><h3>Colors are estimates</h3><p>The simulation uses typical color codes for your bone white, grey and chocolate spools, not measurements.</p></div></div></div></footer>
+<script>{
+const R=/*DATA*/;
+const $=i=>document.getElementById(i),g=(rule,T,h,p)=>R.find(r=>r.rule===rule&&r.T===T&&r.h===h&&r.pat===p),n=x=>x.toLocaleString('en-US'),pc=x=>Math.round(100*x)+'%',sum=r=>r.patches[0]+r.patches[1];
+const src=(r,v)=>`img/${r.name}-${v}.webp`,base=g('smart',0,.2,'all'),best=g('smart',.4,.28,'top'),few=g('smart',.4,.28,'h');
+const pair=(r,t)=>`<div class="pair"><img src="${src(r,'a')}" alt="Picture 1, ${t}"><img src="${src(r,'b')}" alt="Picture 2, ${t}"></div>`;
+$('hero').innerHTML=[[base,'No merging'],[best,'Recommended']].flatMap(([r,t])=>['a','b'].map(v=>`<figure><img src="${src(r,v)}" alt="Picture ${v==='a'?1:2}, ${t.toLowerCase()}"><figcaption>${t}</figcaption></figure>`)).join('');
+$('facts').innerHTML=[['Filament changes',base.ch,best.ch],['Color areas in both pictures',sum(base),sum(best)],['Separate pieces to print',base.pieces,best.pieces]].map(([t,a,b])=>`<li><span>${t}</span><b>${n(a)} → ${n(b)}</b></li>`).join('');
+const S=R.filter(r=>r.rule==='smart'&&r.h===.2&&r.pat==='all').sort((a,b)=>a.T-b.T),t=$('t');t.max=S.length-1;t.value=S.findIndex(r=>r.T===.4);
+function show(){const r=S[t.value],s=r.T?`threshold ${r.T}`:'no merging';$('now').innerHTML=(r.T||'Off')+(r.T===.4?'<small>Recommended</small>':'');t.setAttribute('aria-valuetext',s);
+for(const v of 'ab'){$('i'+v).src=src(r,v);$('i'+v).alt=`Picture ${v==='a'?1:2}, ${s}`}
+$('stats').innerHTML=[['Color areas in both pictures',n(sum(r))],['Pieces to print',n(r.pieces)],['Mouth lines kept',pc(r.kept[0])],['Eye lines kept',pc(r.kept[1])],['Filament changes at 0.2 mm',r.ch]].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');draw()}
+function draw(){const W=$('plot').clientWidth;if(!W)return;const l=44,H=210,x=i=>l+i*(W-l-60)/(S.length-1),y=v=>10+(1-v)*(H-20);let o='';
+for(const v of [0,.5,1])o+=`<line x1="${l}" x2="${W-60}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${l-8}" y="${y(v)+5}" text-anchor="end">${pc(v)}</text>`;
+const k=S.findIndex(r=>r.T===.4);o+=`<line x1="${x(+t.value)}" x2="${x(+t.value)}" y1="0" y2="${H}" stroke="var(--ink)" stroke-dasharray="3 4"/>`;
+[['Eyes',1,'var(--dim)'],['Mouth',0,'var(--mark)']].forEach(([m,j,c])=>{o+=`<polyline points="${S.map((r,i)=>x(i)+','+y(r.kept[j])).join(' ')}" fill="none" stroke="${c}" stroke-width="2"/>`+S.map((r,i)=>`<circle cx="${x(i)}" cy="${y(r.kept[j])}" r="4.5" fill="${c}" stroke="var(--bg)" stroke-width="2"><title>${m}, threshold ${r.T}: ${pc(r.kept[j])}</title></circle>`).join('')+`<text class="n" x="${x(S.length-1)+12}" y="${y(S.at(-1).kept[j])+5}">${m}</text>`});
+const step=W<560?3:1;S.forEach((r,i)=>{if(i%step===k%step)o+=`<text x="${x(i)}" y="${H+20}" text-anchor="middle"${i===k?' class="n"':''}>${r.T||'Off'}</text>`});
+o+=`<text x="${l}" y="${H+44}">Merge threshold (steps are not evenly spaced)</text>`;$('plot').setAttribute('height',H+50);$('plot').innerHTML=o}
+t.oninput=show;show();new ResizeObserver(draw).observe($('plot'));
+$('rules').innerHTML=[['By size alone',g('size',1,.2,'all'),'Threshold 1 mm²'],['By size and visibility',g('smart',.2,.2,'all'),'Threshold 0.2']].map(([h,r,s])=>`<div><h3>${h}</h3>${pair(r,h.toLowerCase())}<p>${s}. Eye lines kept: ${pc(r.kept[1])}. Mouth lines kept: ${pc(r.kept[0])}.</p></div>`).join('');
+const L=[['As it is now','0.2 mm layers, no merging',base],['Merge splotches below 0.4','Fewer pieces, same changes',g('smart',.4,.2,'all')],['Also drop bone white at the ridge tips','It covers about 3% there',g('smart',.4,.2,'top')],['Also print 0.28 mm layers','Recommended',best,1],['Also leave grey out of every other layer','Fewest changes, but it lightens the face in picture 2',few]];
+$('ladder').innerHTML=L.map(([a,b,r,top])=>`<div class="row${top?' top':''}"><div><b>${a}</b><small>${b}</small></div><div class="track"><i style="width:${82*r.ch/84}%"></i><b>${r.ch}</b></div></div>`).join('');
+$('pick').innerHTML=[['Recommended',best,'Grey in every layer.'],['Fewest changes',few,'Bone white or chocolate fills in for grey in every other layer. Up close, the grey areas show fine stripes.']].map(([h,r,s])=>`<div><h3>${h}: ${r.ch} changes</h3>${pair(r,h.toLowerCase())}<p>${s}</p></div>`).join('');
+$('rows').innerHTML=R.map(r=>`<tr><td>${r.rule==='smart'?'Size and visibility':'Size alone'}</td><td>${r.T||'Off'}</td><td>${r.h} mm</td><td>${{all:'Every layer',top:'Every layer',q:'3 of 4 layers',h:'Every other layer'}[r.pat]}${r.pat==='all'?'':', no bone white at tips'}</td><td>${r.ch}</td><td>${n(sum(r))}</td><td>${n(r.pieces)}</td><td>${pc(r.kept[0])}</td><td>${pc(r.kept[1])}</td><td>${r.err[0].toFixed(1)}</td><td>${r.err[1].toFixed(1)}</td></tr>`).join('');
+}</script></body></html>

@@ -5,4 +5,5 @@ python-version = "3.12"
 
 [src]
 # The Gradio launcher runs with the dependencies provided by its own Space.
-exclude = ["release/zerogpu/**"]
+# The helper scripts share names through star imports, which ty can't follow.
+exclude = ["release/zerogpu/**", "twist-puzzle/scripts/**"]
