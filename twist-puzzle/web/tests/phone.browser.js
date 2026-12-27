@@ -315,6 +315,18 @@ for (const [width, height] of [[320, 568], [390, 664], [844, 390], [768, 1024]])
       assert.equal(await page.run("document.getElementById('model-window').open"), false);
 
       if (width === 390) {
+        await page.tap("#create-link");
+        const project = await page.run("document.getElementById('project-download').href"), beforeOpen = page.requests.length;
+        await page.file("open", zip);
+        await page.until("document.getElementById('model-window').open || document.getElementById('status').classList.contains('wrong')", "the result of opening the ZIP from Create");
+        assert.equal(await page.run("document.getElementById('model-window').open"), true, await page.text("status"));
+        await opened("the ZIP opened from Create");
+        assert.deepEqual(await page.run("[...document.getElementById('plate').options].map((one) => one.textContent)"), plates);
+        assert.equal(page.requests.slice(beforeOpen).some((url) => url.includes("/api/release/open")), false);
+        assert.equal(await page.run("document.getElementById('project-download').href"), project);
+        await page.tap("#model-window form button");
+        await page.tap("#print-link");
+
         await page.tap("#see-glb");
         await opened("the 3D model");
         assert.equal(await page.run("document.getElementById('plate').closest('label').hidden"), true);

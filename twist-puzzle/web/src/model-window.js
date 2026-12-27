@@ -1,5 +1,6 @@
 // The window that shows a model before it is downloaded, or after.
 import { $ } from "./dom.js";
+import { models } from "./model-file.js";
 
 const NAMES = { "pins.3mf": "Pins" };
 const nameOf = (file) => NAMES[file] ?? file.replace(/^tiles-(\d+)\.3mf$/, "Tiles, plate $1").replace(/^pins-(\d+)\.3mf$/, "Pins, plate $1");
@@ -26,8 +27,16 @@ async function showPlate() {
  * @param {{ bed?: { width: number, depth: number }, download?: () => void }} [options]
  */
 export async function showModel(file, title, options = {}) {
-  const { ModelViewer, models } = await import("./model-viewer.js");
-  found = await models(file);
+  await showPlates(await models(file), title, options);
+}
+
+/**
+ * @param {Awaited<ReturnType<typeof models>>} plates @param {string} title
+ * @param {{ bed?: { width: number, depth: number }, download?: () => void }} [options]
+ */
+export async function showPlates(plates, title, options = {}) {
+  const { ModelViewer } = await import("./model-viewer.js");
+  found = plates;
   ({ bed, download: save } = options);
   $("model-title").textContent = title;
   choice.replaceChildren(...found.map(({ name }) => new Option(nameOf(name))));
